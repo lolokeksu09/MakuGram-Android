@@ -97,6 +97,26 @@ public final class SpamFilterTest {
         check(f.preview(atSampleLimit).matches(), "preview accepts sample at matcher limit");
         SpamFilter.PreviewSummary oversized = f.preview(atSampleLimit + " ");
         check(oversized.ruleCount() == 3 && !oversized.matches(), "oversized sample retains count but cannot match");
+        SpamFilter.DraftValidation validDraft = SpamFilter.validateDraft("ЁЛКА, spam");
+        check(validDraft.isValid() && validDraft.error() == null, "valid draft has no error");
+        check(validDraft.filter().ruleCount() == 2 && validDraft.filter().matches("елка"), "validated filter uses existing matching rules");
+        SpamFilter.DraftValidation blankDraft = SpamFilter.validateDraft(" , *** ; ");
+        check(blankDraft.isValid() && blankDraft.filter().ruleCount() == 0, "empty draft valid");
+        check(SpamFilter.validateDraft(null).isValid(), "null draft valid");
+        check(SpamFilter.validateDraft(atRawLimit).isValid(), "raw draft boundary accepted");
+        check(SpamFilter.validateDraft(" ".repeat(rawLimit + 1)).error() == SpamFilter.DraftError.RAW_INPUT_TOO_LONG,
+                "raw input overflow reported precisely");
+        check(SpamFilter.validateDraft("a".repeat(256)).isValid(), "rule length boundary accepted");
+        SpamFilter.DraftValidation invalidDraft = SpamFilter.validateDraft("spam, " + "a".repeat(257));
+        check(!invalidDraft.isValid() && invalidDraft.error() == SpamFilter.DraftError.RULE_TOO_LONG,
+                "rule overflow reported precisely");
+        boolean partialRejected = false;
+        try { invalidDraft.filter(); } catch (IllegalStateException e) { partialRejected = true; }
+        check(partialRejected, "invalid draft cannot expose partial filter");
+        check(SpamFilter.validateDraft(atRuleLimit).isValid(), "rule count boundary accepted");
+        check(SpamFilter.validateDraft(atRuleLimit + "advert").error() == SpamFilter.DraftError.TOO_MANY_RULES,
+                "rule count overflow reported precisely");
+        check(validDraft.filter().matches("елка"), "invalid draft does not mutate prior validated filter");
         System.out.println("PASS: " + count + " cases");
     }
 }

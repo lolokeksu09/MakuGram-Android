@@ -39,9 +39,47 @@ public final class SpamFilter {
         this.rules = Collections.unmodifiableList(new ArrayList<>(rules));
     }
 
+    /** Stable validation codes for the editor; do not expose exception text to users. */
+    public enum DraftError { RAW_INPUT_TOO_LONG, RULE_TOO_LONG, TOO_MANY_RULES }
+
+    private static final class InvalidRulesException extends IllegalArgumentException {
+        final DraftError error;
+        InvalidRulesException(DraftError error, String message) {
+            super(message);
+            this.error = error;
+        }
+    }
+
+    /** A validated, immutable draft; invalid input never produces a partial filter. */
+    public static final class DraftValidation {
+        private final SpamFilter filter;
+        private final DraftError error;
+
+        private DraftValidation(SpamFilter filter, DraftError error) {
+            this.filter = filter;
+            this.error = error;
+        }
+
+        public boolean isValid() { return error == null; }
+        public DraftError error() { return error; }
+
+        public SpamFilter filter() {
+            if (!isValid()) throw new IllegalStateException("Invalid filter draft");
+            return filter;
+        }
+    }
+
+    public static DraftValidation validateDraft(String raw) {
+        try {
+            return new DraftValidation(compile(raw), null);
+        } catch (InvalidRulesException e) {
+            return new DraftValidation(null, e.error);
+        }
+    }
+
     public static SpamFilter compile(String raw) {
         if (raw != null && raw.length() > MAX_RAW_RULE_INPUT_LENGTH) {
-            throw new IllegalArgumentException("Filter rule input is too long");
+            throw new InvalidRulesException(DraftError.RAW_INPUT_TOO_LONG, "Filter rule input is too long");
         }
         List<Rule> rules = new ArrayList<>();
         if (raw == null || raw.trim().isEmpty()) return new SpamFilter(rules);
@@ -52,8 +90,11 @@ public final class SpamFilter {
             for (String part : line.split(delimiter)) {
                 String s = normalize(part.trim());
                 if (s.isEmpty()) continue;
-                if (s.length() > MAX_RULE_LENGTH || rules.size() >= MAX_RULES) {
-                    throw new IllegalArgumentException("Too many or too long filter rules");
+                if (s.length() > MAX_RULE_LENGTH) {
+                    throw new InvalidRulesException(DraftError.RULE_TOO_LONG, "Too many or too long filter rules");
+                }
+                if (rules.size() >= MAX_RULES) {
+                    throw new InvalidRulesException(DraftError.TOO_MANY_RULES, "Too many or too long filter rules");
                 }
                 boolean left = s.startsWith("*"), right = s.endsWith("*");
                 Kind kind;

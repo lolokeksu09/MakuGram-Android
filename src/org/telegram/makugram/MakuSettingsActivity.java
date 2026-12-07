@@ -4,6 +4,8 @@ package org.telegram.makugram;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.InputFilter;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -97,27 +99,39 @@ public final class MakuSettingsActivity extends BaseFragment {
                 sample.setSaveEnabled(false);
                 TextView result = label("", false);
                 result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                String invalidRules = tr("Недопустимые правила", "Invalid rules");
-                button(tr("Проверить", "Test"), () -> {
-                    try {
-                        SpamFilter.PreviewSummary preview = SpamFilter.compile(rules.getText().toString())
-                                .preview(sample.getText().toString());
+                label(tr("До 256 правил, не более 256 символов UTF-16 в нормализованном правиле. Пустой список допустим.", "Up to 256 rules, at most 256 UTF-16 code units per normalized rule. An empty list is allowed."), false);
+                TextWatcher invalidatePreview = new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
                         rules.setError(null);
-                        result.setText(tr("Правил для проверки: ", "Preview rules: ") + preview.ruleCount() + "\n"
-                                + (preview.matches() ? tr("Совпадение найдено", "Match found") : tr("Совпадений нет", "No match")));
-                    } catch (IllegalArgumentException e) {
-                        rules.setError(invalidRules);
-                        result.setText(invalidRules);
+                        result.setText(tr("Черновик изменён. Нажмите «Проверить».", "Draft changed. Tap Test."));
                     }
+                    @Override public void afterTextChanged(Editable s) {}
+                };
+                rules.addTextChangedListener(invalidatePreview);
+                sample.addTextChangedListener(invalidatePreview);
+                button(tr("Проверить", "Test"), () -> {
+                    if (!accountValid()) return;
+                    SpamFilter.DraftValidation validation = SpamFilter.validateDraft(rules.getText().toString());
+                    if (!validation.isValid()) {
+                        String error = filterDraftError(validation.error());
+                        rules.setError(error);
+                        result.setText(error);
+                        return;
+                    }
+                    SpamFilter.PreviewSummary preview = validation.filter().preview(sample.getText().toString());
+                    rules.setError(null);
+                    result.setText(tr("Правил для проверки: ", "Preview rules: ") + preview.ruleCount() + "\n"
+                            + (preview.matches() ? tr("Совпадение найдено", "Match found") : tr("Совпадений нет", "No match")));
                 });
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     String raw = rules.getText().toString();
-                    try {
-                        SpamFilter.compile(raw);
-                    } catch (IllegalArgumentException e) {
-                        rules.setError(invalidRules);
-                        result.setText(tr("Недопустимые правила. Изменения не сохранены.", "Invalid rules. Changes were not saved."));
+                    SpamFilter.DraftValidation validation = SpamFilter.validateDraft(raw);
+                    if (!validation.isValid()) {
+                        String error = filterDraftError(validation.error());
+                        rules.setError(error);
+                        result.setText(error + "\n" + tr("Изменения не сохранены.", "Changes were not saved."));
                         return;
                     }
                     prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).apply();
@@ -225,6 +239,18 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
         }
         return fragmentView;
+    }
+    private String filterDraftError(SpamFilter.DraftError error) {
+        switch (error) {
+            case RAW_INPUT_TOO_LONG:
+                return tr("Список правил слишком длинный.", "The rule list is too long.");
+            case RULE_TOO_LONG:
+                return tr("Правило превышает 256 символов UTF-16 после нормализации.", "A rule exceeds 256 UTF-16 code units after normalization.");
+            case TOO_MANY_RULES:
+                return tr("Допускается не более 256 правил.", "At most 256 rules are allowed.");
+            default:
+                return tr("Недопустимые правила.", "Invalid rules.");
+        }
     }
     private String streamerPreviewText(SharedPreferences prefs, boolean streamer) {
         int visibility = PrivacyPolicy.effectiveLocalVisibility(
