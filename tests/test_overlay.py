@@ -11,6 +11,7 @@ class OverlayTest(unittest.TestCase):
         self.assertIn('SettingCell.Factory.of(19001,', result)
         self.assertIn('case 19001:', result)
         self.assertIn('getUserConfig().getClientUserId()', result)
+        self.assertIn('presentSettingFragment(maku)', result)
         self.assertIn('MakuSettings.hidePhoneInSettings', result)
         self.assertIn('if (sb.length() > 0)', result)
         self.assertIn(ROW, result)
