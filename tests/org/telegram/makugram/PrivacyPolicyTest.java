@@ -75,6 +75,17 @@ public final class PrivacyPolicyTest {
                 throw new AssertionError("Expected exactly one valid signed dialog ID");
             } catch (IllegalArgumentException expected) { }
         }
+        int phoneHidden = PrivacyPolicy.PHONE_HEADER_HIDDEN;
+        int profileIdVisible = PrivacyPolicy.PROFILE_ID_VISIBLE;
+        check(phoneHidden != 0 && profileIdVisible != 0 && (phoneHidden & profileIdVisible) == 0);
+        check(PrivacyPolicy.effectiveLocalVisibility(false, false, false) == 0);
+        check(PrivacyPolicy.effectiveLocalVisibility(false, true, false) == profileIdVisible);
+        check(PrivacyPolicy.effectiveLocalVisibility(true, false, false) == phoneHidden);
+        check(PrivacyPolicy.effectiveLocalVisibility(true, true, false) == (phoneHidden | profileIdVisible));
+        check(PrivacyPolicy.effectiveLocalVisibility(false, false, true) == phoneHidden);
+        check(PrivacyPolicy.effectiveLocalVisibility(false, true, true) == phoneHidden);
+        check(PrivacyPolicy.effectiveLocalVisibility(true, false, true) == phoneHidden);
+        check(PrivacyPolicy.effectiveLocalVisibility(true, true, true) == phoneHidden);
         System.out.println("PrivacyPolicy checks passed");
     }
 }

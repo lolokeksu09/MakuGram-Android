@@ -7,6 +7,9 @@ import java.util.Set;
 
 /** Local privacy preferences only. Dialog IDs are internal signed Telegram IDs, not Bot API IDs. */
 public final class PrivacyPolicy {
+    public static final int PHONE_HEADER_HIDDEN = 1;
+    public static final int PROFILE_ID_VISIBLE = 1 << 1;
+
     private PrivacyPolicy() {}
     public static boolean hidePhone(boolean configured, boolean streamer) {
         return configured || streamer;
@@ -14,6 +17,13 @@ public final class PrivacyPolicy {
     public static boolean showProfileDetails(boolean configured, boolean streamer) {
         return configured && !streamer;
     }
+
+    /** Returns the effective local visibility flags for the settings header and profile menu only. */
+    public static int effectiveLocalVisibility(boolean hidePhoneConfigured, boolean showProfileDetailsConfigured, boolean streamer) {
+        return (hidePhone(hidePhoneConfigured, streamer) ? PHONE_HEADER_HIDDEN : 0)
+                | (showProfileDetails(showProfileDetailsConfigured, streamer) ? PROFILE_ID_VISIBLE : 0);
+    }
+
     public static Set<Long> hiddenDialogs(String raw) {
         if (raw == null || raw.isEmpty()) return Collections.emptySet();
         if (raw.length() > 16384) throw new IllegalArgumentException("Too much dialog ID input");

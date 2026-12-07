@@ -206,6 +206,12 @@ public final class MakuSettingsActivity extends BaseFragment {
             case STREAMER:
                 Switch streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
                 label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
+                TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
+                streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                streamer.setOnCheckedChangeListener((view, checked) -> {
+                    if (!accountValid()) return;
+                    streamerPreview.setText(streamerPreviewText(prefs, checked));
+                });
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("streamerMode", streamer.isChecked()).apply();
@@ -219,6 +225,18 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
         }
         return fragmentView;
+    }
+    private String streamerPreviewText(SharedPreferences prefs, boolean streamer) {
+        int visibility = PrivacyPolicy.effectiveLocalVisibility(
+                prefs.getBoolean("hidePhoneNumberInSettings", false),
+                prefs.getBoolean("showProfileDetails", true), streamer);
+        boolean phoneHidden = (visibility & PrivacyPolicy.PHONE_HEADER_HIDDEN) != 0;
+        boolean profileIdVisible = (visibility & PrivacyPolicy.PROFILE_ID_VISIBLE) != 0;
+        return tr("Предпросмотр: видимость после сохранения", "Preview: visibility after saving") + "\n"
+                + tr("Номер телефона в шапке настроек: ", "Phone number in settings header: ")
+                + (phoneHidden ? tr("скрыт", "hidden") : tr("виден", "visible")) + "\n"
+                + tr("ID в меню профиля: ", "ID in profile menu: ")
+                + (profileIdVisible ? tr("виден", "visible") : tr("скрыт", "hidden"));
     }
     private String title() {
         switch (page) {
