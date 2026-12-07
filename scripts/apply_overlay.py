@@ -108,6 +108,43 @@ def desktop_icons(checkout):
         files.append((target, raw))
     return files
 
+COMPACT_CELL_BLOB = '9811cf85a270f4323fd14428776da1b4e9741cc8'
+COMPACT_ADAPTER_BLOB = '42c618cb40fb57911b72042b1cee24a093021f4b'
+COMPACT_CELL_REPLACEMENTS = [
+    ("    private boolean updateLayout;", "    private boolean updateLayout;\n    private boolean makuCompactRequested;\n    private boolean makuCompactLayout;\n    private boolean makuCompactLayoutDirty;\n\n    public void setMakuCompactRequested(boolean enabled) {\n        if (makuCompactRequested != enabled) {\n            makuCompactRequested = enabled;\n            requestLayout();\n            invalidate();\n        }\n    }\n\n    private boolean makuCompactEligible() {\n        return makuCompactRequested && isDialogCell && currentDialogId != 0 && customDialog == null\n                && currentDialogFolderId == 0 && currentDialogCommunityId == 0\n                && !isTopic && !isForumCell() && !isTransitionSupport && !inPreviewMode\n                && !collapsed && !hasTags() && !insideCommunityList && !insideCommunityListNoDialog\n                && !isSavedDialogCell && !isShareToStoryCell;\n    }"),
+    ("    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {\n        if (emojiStatusView != null) {", "    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {\n        boolean compact = makuCompactEligible();\n        if (makuCompactLayout != compact) {\n            makuCompactLayout = compact;\n            makuCompactLayoutDirty = true;\n            updateLayout = true;\n        }\n        if (emojiStatusView != null) {"),
+    ("    private int getCollapsedHeight() {\n        int height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault);", "    private int getCollapsedHeight() {\n        if (makuCompactLayout) {\n            return dp(org.telegram.makugram.CompactDialogPolicy.heightDp(useForceThreeLines || SharedConfig.useThreeLinesLayout)) + 1;\n        }\n        int height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault);"),
+    ("            checkBox.layout(x, y, x + checkBox.getMeasuredWidth(), y + checkBox.getMeasuredHeight());", "            if (makuCompactLayout) {\n                y = Math.max(0, getMeasuredHeight() - checkBox.getMeasuredHeight() - dp(2));\n            }\n            checkBox.layout(x, y, x + checkBox.getMeasuredWidth(), y + checkBox.getMeasuredHeight());"),
+    ("            if (!needUpdate && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && encryptedChat == null) {", "            if (!needUpdate && !makuCompactLayoutDirty && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && encryptedChat == null) {"),
+    ("        if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {", "        makuCompactLayoutDirty = false;\n        if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {"),
+    ("        if (LocaleController.isRTL) {\n            tagsRight = getMeasuredWidth() - dp(messagePaddingStart);", "        if (makuCompactLayout) {\n            final int size = dp(org.telegram.makugram.CompactDialogPolicy.avatarDp(useForceThreeLines || SharedConfig.useThreeLinesLayout));\n            final float centerX = storyParams.originalAvatarRect.centerX();\n            final float centerY = (getMeasuredHeight() - 1) / 2f;\n            storyParams.originalAvatarRect.set(centerX - size / 2f, centerY - size / 2f,\n                    centerX + size / 2f, centerY + size / 2f);\n            countTop -= dp(4);\n            errorTop -= dp(4);\n            pinTop -= dp(4);\n        }\n        if (LocaleController.isRTL) {\n            tagsRight = getMeasuredWidth() - dp(messagePaddingStart);"),
+    ("            if (!LocaleController.isRTL) {\n                openButtonRect.set(getMeasuredWidth() - buttonWidth - dp(13), y, getMeasuredWidth() - dp(13), y + dp(28));", "            if (makuCompactLayout) y -= dp(4);\n            if (!LocaleController.isRTL) {\n                openButtonRect.set(getMeasuredWidth() - buttonWidth - dp(13), y, getMeasuredWidth() - dp(13), y + dp(28));"),
+    ("            if (messageNameLayout != null && !isForumCell()) {", "            if (!makuCompactLayout && messageNameLayout != null && !isForumCell()) {"),
+    ("            if (messageLayout != null) {\n                if (currentDialogFolderId != 0) {", "            if (!makuCompactLayout && messageLayout != null) {\n                if (currentDialogFolderId != 0) {"),
+    ("            if (thumbsCount > 0 && updateHelper.typingProgres != 1f) {", "            if (!makuCompactLayout && thumbsCount > 0 && updateHelper.typingProgres != 1f) {"),
+    ("        if (chat != null && !message.isOut() && message.isFromUser() && message.messageOwner.action == null) {", "        if (makuCompactLayout) {\n            event.setContentDescription(sb);\n            setContentDescription(sb);\n            return;\n        }\n        if (chat != null && !message.isOut() && message.isFromUser() && message.messageOwner.action == null) {"),
+]
+COMPACT_ADAPTER_REPLACEMENTS = [
+    ("    public int fixScrollGap(RecyclerListView animationSupportListView, int p, int offset, boolean hasHiddenArchive, boolean hasStories, boolean hasTabs, boolean oppened) {", "    private boolean makuCompactFor(ItemInternal item) {\n        if (item.dialog == null || item.viewType != VIEW_TYPE_DIALOG) return false;\n        boolean main = dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT && folderId == 0\n                && communityId == 0 && !isOnlySelect && !collapsedView && !isTransitionSupport;\n        if (!main) return false;\n        if (!org.telegram.makugram.MakuSettings.compactChatList(mContext,\n                UserConfig.getInstance(currentAccount).getClientUserId())) return false;\n        MessagesController controller = MessagesController.getInstance(currentAccount);\n        // Keep tagged rows and their native height model intact.\n        if (controller.folderTags && UserConfig.getInstance(currentAccount).isPremium()) return false;\n        TLRPC.Chat chat = item.dialog.id < 0 ? controller.getChat(-item.dialog.id) : null;\n        boolean special = item.isFolder || item.isForumCell || item.dialog instanceof TLRPC.TL_dialogCommunity\n                || (chat != null && (chat.forum || chat.monoforum || ChatObject.isCommunity(chat)));\n        return org.telegram.makugram.CompactDialogPolicy.eligible(true, main, special);\n    }\n\n    public int fixScrollGap(RecyclerListView animationSupportListView, int p, int offset, boolean hasHiddenArchive, boolean hasStories, boolean hasTabs, boolean oppened) {"),
+    ("        int top = offset + animationSupportListView.getPaddingTop() - p * cellHeight - p;", "        int top = offset + animationSupportListView.getPaddingTop() - p * cellHeight - p;\n        for (int i = 0; i < Math.min(p, itemInternals.size()); i++) {\n            if (makuCompactFor(itemInternals.get(i))) {\n                top += cellHeight - AndroidUtilities.dp(org.telegram.makugram.CompactDialogPolicy.heightDp(SharedConfig.useThreeLinesLayout));\n            }\n        }"),
+    ("                    cell.setDialog(dialog, dialogsType, folderId);\n                    cell.checkHeight();", "                    cell.setDialog(dialog, dialogsType, folderId);\n                    cell.setMakuCompactRequested(makuCompactFor(itemInternals.get(position)));\n                    cell.checkHeight();"),
+    ("                        } else {\n                            dialogsHeight += cellHeight;\n                        }\n                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER) {", "                        } else if (makuCompactFor(itemInternals.get(i))) {\n                            dialogsHeight += AndroidUtilities.dp(org.telegram.makugram.CompactDialogPolicy.heightDp(SharedConfig.useThreeLinesLayout));\n                        } else {\n                            dialogsHeight += cellHeight;\n                        }\n                    } else  if (itemInternals.get(i).viewType == VIEW_TYPE_FLICKER) {"),
+    ("            } else {\n                return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;\n            }", "            } else if (makuCompactFor(itemInternals.get(position))) {\n                return AndroidUtilities.dp(org.telegram.makugram.CompactDialogPolicy.heightDp(SharedConfig.useThreeLinesLayout)) + 1;\n            } else {\n                return AndroidUtilities.dp(SharedConfig.useThreeLinesLayout ? 76 : 70) + 1;\n            }"),
+]
+
+def patch_compact(text, replacements):
+    for old, new in replacements:
+        text = once(text, old, new)
+    return text
+
+def checked_compact(checkout, relative, expected, replacements):
+    path = checkout / JAVA / relative
+    raw = path.read_bytes()
+    blob = hashlib.sha1(f'blob {len(raw)}\0'.encode('ascii') + raw).hexdigest()
+    if blob != expected:
+        raise ValueError('Compact source differs: ' + relative)
+    return path, patch_compact(raw.decode('utf-8'), replacements)
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -140,11 +177,15 @@ def main():
     if clock_blob != CLOCK_BLOB:
         raise SystemExit('ChatMessageCell.java differs from inspected upstream blob; refusing patch')
     clock_patched = patch_clock(clock_raw.decode('utf-8'))
+    compact_cell, compact_cell_source = checked_compact(checkout, 'ui/Cells/DialogCell.java', COMPACT_CELL_BLOB, COMPACT_CELL_REPLACEMENTS)
+    compact_adapter, compact_adapter_source = checked_compact(checkout, 'ui/Adapters/DialogsAdapter.java', COMPACT_ADAPTER_BLOB, COMPACT_ADAPTER_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
+    compact_cell.write_text(compact_cell_source, encoding='utf-8')
+    compact_adapter.write_text(compact_adapter_source, encoding='utf-8')
     clock.write_text(clock_patched, encoding='utf-8')
     search.write_text(search_patched, encoding='utf-8')
     profile.write_text(profile_patched, encoding='utf-8')

@@ -30,7 +30,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, STREAMER, ABOUT }
+    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, APPEARANCE, STREAMER, ABOUT }
     private final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -83,7 +83,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Модерация чатов", "Chat Moderation"), R.drawable.maku_menu_admin, null);
                 category(tr("Профиль и информация", "Profile & Info"), R.drawable.maku_menu_profile, Page.PROFILE);
                 category(tr("Скрытие пользователей", "Hidden Users"), R.drawable.maku_menu_spoiler_on, Page.HIDDEN_DIALOGS);
-                category(tr("Внешний вид", "Appearance"), R.drawable.maku_menu_colors, null);
+                category(tr("Внешний вид", "Appearance"), R.drawable.maku_menu_colors, Page.APPEARANCE);
                 category(tr("Медиа", "Media"), R.drawable.maku_menu_image, null);
                 category(tr("Режим невидимки", "Ghost Mode"), R.drawable.maku_menu_stealth, null);
                 category(tr("Режим стримера", "Streamer Mode"), R.drawable.maku_menu_permissions, Page.STREAMER);
@@ -226,6 +226,15 @@ public final class MakuSettingsActivity extends BaseFragment {
                     finishFragment();
                 });
                 break;
+            case APPEARANCE:
+                CheckBox compact = toggle(tr("Компактный список чатов", "Compact chat list"), prefs.getBoolean("compactChatList", false));
+                label(tr("Уменьшает высоту обычных строк основного списка и скрывает предпросмотр сообщений. Архив, форумы, сообщества, папки и специальные режимы сохраняют обычный вид. При включённых премиум-метках папок компактный режим не применяется. Перезапустите клиент после сохранения.", "Reduces ordinary main-list row height and hides message previews. Archive, forums, communities, folders and special modes keep their native layout. Compact mode is not applied when premium folder tags are enabled. Restart the client after saving."), false);
+                button(tr("Сохранить", "Save"), () -> {
+                    if (!accountValid()) return;
+                    prefs.edit().putBoolean("compactChatList", compact.isChecked()).apply();
+                    finishFragment();
+                });
+                break;
             case STREAMER:
                 CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
                 label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
@@ -279,6 +288,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case PRIVACY: return tr("Приватность и безопасность", "Privacy & Security");
             case PROFILE: return tr("Профиль и информация", "Profile & Info");
             case HIDDEN_DIALOGS: return tr("Скрытие пользователей", "Hidden Users");
+            case APPEARANCE: return tr("Внешний вид", "Appearance");
             case STREAMER: return tr("Режим стримера", "Streamer Mode");
             case ABOUT: return tr("О клиенте", "About MakuGram");
             default: return tr("Функции MakuGram", "MakuGram Features");

@@ -64,4 +64,16 @@ class DesktopIconTest(unittest.TestCase):
             self.assertEqual(len(icons), 10)
             self.assertTrue(all(path.name.startswith('maku_menu_') for path, _ in icons))
 
+class CompactOverlayTest(unittest.TestCase):
+    def test_exact_source_anchors(self):
+        from apply_overlay import COMPACT_CELL_REPLACEMENTS, COMPACT_ADAPTER_REPLACEMENTS
+        self.assertEqual(len(COMPACT_CELL_REPLACEMENTS), 12)
+        self.assertEqual(len(COMPACT_ADAPTER_REPLACEMENTS), 5)
+    def test_missing_and_duplicate_anchor(self):
+        from apply_overlay import patch_compact
+        with self.assertRaises(ValueError):
+            patch_compact('other', [('old', 'new')])
+        with self.assertRaises(ValueError):
+            patch_compact('old old', [('old', 'new')])
+
 if __name__ == '__main__': unittest.main()
