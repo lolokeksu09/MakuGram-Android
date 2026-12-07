@@ -21,6 +21,19 @@ def patch_settings(text):
     text = once(text, PHONE, '        if (user != null && !org.telegram.makugram.MakuSettings.hidePhoneInSettings(ApplicationLoader.applicationContext, user.id)) {\n            sb.append(PhoneFormat.getInstance().format("+" + user.phone));\n        }\n        final String username = UserObject.getPublicUsername(user);')
     return once(text, '            sb.append(" • @").append(username);', '            if (sb.length() > 0) sb.append(" • ");\n            sb.append("@").append(username);')
 
+PROFILE_DECL = "    private final static int copy_link_profile = 42;"
+PROFILE_MENU = "        if (imageUpdater != null) {\n            otherItem.addSubItem(set_as_main, R.drawable.msg_openprofile, LocaleController.getString(R.string.SetAsMain));"
+PROFILE_CLICK = "                } else if (id == copy_link_profile) {"
+PROFILE_BLOB = '0211b26bcabe4cae63ff00aed806d636e125eeff'
+
+def patch_profile(text):
+    if 'maku_copy_peer_id' in text or '19002' in text:
+        raise ValueError('MakuGram profile menu ID already in use')
+    text = once(text, PROFILE_DECL, PROFILE_DECL + "\n    private final static int maku_copy_peer_id = 19002;")
+    text = once(text, PROFILE_MENU, "        if (userId > 0 || chatId > 0) {\n            long peerId = userId > 0 ? userId : -chatId;\n            otherItem.addSubItem(maku_copy_peer_id, R.drawable.msg_copy,\n                (LocaleController.getInstance().getCurrentLocale().getLanguage().equals(\"ru\") ? \"Копировать ID: \" : \"Copy ID: \") + peerId);\n        }\n\n" + PROFILE_MENU)
+    return once(text, PROFILE_CLICK, "                } else if (id == maku_copy_peer_id) {\n                    long peerId = userId > 0 ? userId : -chatId;\n                    if (peerId != 0) {\n                        AndroidUtilities.addToClipboard(Long.toString(peerId));\n                    }\n" + PROFILE_CLICK)
+
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -35,8 +48,15 @@ def main():
         raise SystemExit('SettingsActivity.java differs from inspected upstream blob; refusing patch')
     source = raw.decode('utf-8')
     patched = patch_settings(source)
+    profile = checkout / JAVA / 'ui/ProfileActivity.java'
+    profile_raw = profile.read_bytes()
+    profile_blob = hashlib.sha1(f'blob {len(profile_raw)}\0'.encode('ascii') + profile_raw).hexdigest()
+    if profile_blob != PROFILE_BLOB:
+        raise SystemExit('ProfileActivity.java differs from inspected upstream blob; refusing patch')
+    profile_patched = patch_profile(profile_raw.decode('utf-8'))
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
+    profile.write_text(profile_patched, encoding='utf-8')
     path.write_text(patched, encoding='utf-8')
-    print('Applied MakuGram settings row, account-scoped settings and settings header phone hiding')
+    print('Applied MakuGram settings row, account-scoped settings and settings header phone hiding, and copy peer ID in profile menu')
 
 if __name__ == '__main__': main()

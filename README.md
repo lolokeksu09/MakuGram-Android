@@ -1,4 +1,4 @@
-# MakuGram Android — bootstrap / Port 002
+# MakuGram Android — bootstrap / Port 003
 
 Независимая адаптация MakuGram на базе Telegram Android. Это исходный overlay-проект, **не готовый APK**. Не связан с официальным Telegram или авторами MakuGram.
 
@@ -40,3 +40,7 @@
 3. Подключить фильтрацию к реальным сообщениям и поиску с сохранением пагинации, скрытие пользователей, локальную маскировку и уведомления, режим стримера, модерацию с подтверждением, профиль, компактный список, медиа, конвертер. Не удалять историю и не менять серверное состояние ради локальных фильтров.
 4. Пересмотреть функции Ghost Mode и обхода защиты контента с учётом условий Telegram API и прав пользователей; не обещать полную эквивалентность несовместимых механизмов.
 5. Отдельный постоянный ключ подписи, тесты интеграции, аудит внешних сервисов и обновления с проверкой подписи, полноценный релиз APK.
+
+## Port 003 — profile details
+
+Adds the original MakuGram-style numeric identifier to the profile overflow menu with a copy action. User IDs are positive; chat IDs are negative internal peer IDs (not Bot API IDs). No estimated registration date is shown: the desktop thresholds are heuristic and cannot establish a real date. The patch checks the pinned ProfileActivity blob `0211b26bcabe4cae63ff00aed806d636e125eeff`; verification checks both real upstream files and five new profile-anchor tests. Android compilation and device acceptance are separate gates.
