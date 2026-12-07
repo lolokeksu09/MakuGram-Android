@@ -69,6 +69,7 @@ class CompactOverlayTest(unittest.TestCase):
         from apply_overlay import COMPACT_CELL_REPLACEMENTS, COMPACT_ADAPTER_REPLACEMENTS
         self.assertEqual(len(COMPACT_CELL_REPLACEMENTS), 12)
         self.assertEqual(len(COMPACT_ADAPTER_REPLACEMENTS), 5)
+        self.assertTrue(any('cell.setMakuCompactRequested(makuCompactFor(itemInternals.get(i)))' in new for _, new in COMPACT_ADAPTER_REPLACEMENTS))
     def test_missing_and_duplicate_anchor(self):
         from apply_overlay import patch_compact
         with self.assertRaises(ValueError):
