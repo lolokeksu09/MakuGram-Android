@@ -41,4 +41,27 @@ class ProfileOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError): patch_profile(self.fixture() + '19002')
     def test_reapply(self):
         with self.assertRaises(ValueError): patch_profile(patch_profile(self.fixture()))
+class ClockOverlayTest(unittest.TestCase):
+    def test_clock_hooks(self):
+        from apply_overlay import patch_clock, CLOCK_EDITED, CLOCK_FINAL
+        result = patch_clock(CLOCK_EDITED + '\n' + CLOCK_FINAL)
+        self.assertEqual(result.count('MakuSettings.messageTime('), 2)
+        self.assertIn('UserConfig.getInstance(current.currentAccount).getClientUserId()', result)
+        self.assertIn('getString(R.string.EditedMessage)', result)
+    def test_clock_anchor_rejection(self):
+        from apply_overlay import patch_clock, CLOCK_EDITED, CLOCK_FINAL
+        with self.assertRaises(ValueError):
+            patch_clock(CLOCK_EDITED)
+        with self.assertRaises(ValueError):
+            patch_clock(CLOCK_EDITED + '\n' + CLOCK_EDITED + '\n' + CLOCK_FINAL)
+
+class DesktopIconTest(unittest.TestCase):
+    def test_exact_desktop_icons(self):
+        import tempfile
+        from apply_overlay import desktop_icons
+        with tempfile.TemporaryDirectory() as tmp:
+            icons = desktop_icons(pathlib.Path(tmp))
+            self.assertEqual(len(icons), 10)
+            self.assertTrue(all(path.name.startswith('maku_menu_') for path, _ in icons))
+
 if __name__ == '__main__': unittest.main()

@@ -69,6 +69,45 @@ def patch_search(text):
     return before + SEARCH_UI_START + after
 
 
+CLOCK_BLOB = '112b1421fd58ab8304eba81caeb678e1e26b69c0'
+CLOCK_EDITED = "            return getString(R.string.EditedMessage) + \" \" + LocaleController.getInstance().getFormatterDay().format((long) (message.messageOwner.date) * 1000);"
+CLOCK_FINAL = "        return LocaleController.getInstance().getFormatterDay().format((long) (message.messageOwner.date) * 1000);\n    }\n\n    void measureTime(MessageObject messageObject) {"
+CLOCK_EXPRESSION = 'org.telegram.makugram.MakuSettings.messageTime(ApplicationLoader.applicationContext, UserConfig.getInstance(current.currentAccount).getClientUserId(), message.messageOwner.date, LocaleController.getInstance().getFormatterDay().format((long) (message.messageOwner.date) * 1000))'
+
+def patch_clock(text):
+    if 'MakuSettings.messageTime(' in text:
+        raise ValueError('Message clock overlay already applied')
+    text = once(text, CLOCK_EDITED, '            return getString(R.string.EditedMessage) + " " + ' + CLOCK_EXPRESSION + ';')
+    return once(text, CLOCK_FINAL, '        return ' + CLOCK_EXPRESSION + ';\n    }\n\n    void measureTime(MessageObject messageObject) {')
+
+DESKTOP_ICONS = {
+    'maku_menu_chats.png': '7ac3ab7d0a286bf7b4f9b8ffa358697a0ae77239',
+    'maku_menu_lock.png': 'f960d6a5de50a6e172d057142e03bc7ccde2375a',
+    'maku_menu_admin.png': '20dd81cc45bc08da7c19a6d8c5a3c5b78761c536',
+    'maku_menu_profile.png': 'f760db92b79e12bd5f38308fa60261afd5b14a45',
+    'maku_menu_spoiler_on.png': '23c83bbbae30565d78ea9ff2e1f29d5bd4fc52f4',
+    'maku_menu_colors.png': '4acf319aa577e533aa8a6573f6f62b6606109b6e',
+    'maku_menu_image.png': '7f6ebd3781e957fcbe2b972febf76b678f6ad5b1',
+    'maku_menu_stealth.png': 'c659d25b83a75d30e458772f5e0d926aafafe772',
+    'maku_menu_permissions.png': 'cf92707d06f8f8013a901012456c34e33e195695',
+    'maku_menu_info.png': 'e707aa012e548c4a81291e5797ef66e367bf6460',
+}
+
+def desktop_icons(checkout):
+    source_dir = ROOT / 'resources/drawable-nodpi'
+    target_dir = checkout / 'TMessagesProj/src/main/res/drawable-nodpi'
+    files = []
+    for name, expected in DESKTOP_ICONS.items():
+        raw = (source_dir / name).read_bytes()
+        blob = hashlib.sha1(f'blob {len(raw)}\0'.encode('ascii') + raw).hexdigest()
+        if blob != expected or not raw.startswith(b'\x89PNG\r\n\x1a\n'):
+            raise ValueError('Desktop icon changed: ' + name)
+        target = target_dir / name
+        if target.exists():
+            raise ValueError('Resource collision: ' + name)
+        files.append((target, raw))
+    return files
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -95,7 +134,18 @@ def main():
     if search_blob != SEARCH_BLOB:
         raise SystemExit('DialogsSearchAdapter.java differs from inspected upstream blob; refusing patch')
     search_patched = patch_search(search_raw.decode('utf-8'))
+    clock = checkout / JAVA / 'ui/Cells/ChatMessageCell.java'
+    clock_raw = clock.read_bytes()
+    clock_blob = hashlib.sha1(f'blob {len(clock_raw)}\0'.encode('ascii') + clock_raw).hexdigest()
+    if clock_blob != CLOCK_BLOB:
+        raise SystemExit('ChatMessageCell.java differs from inspected upstream blob; refusing patch')
+    clock_patched = patch_clock(clock_raw.decode('utf-8'))
+    icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
+    for target, raw in icon_files:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+    clock.write_text(clock_patched, encoding='utf-8')
     search.write_text(search_patched, encoding='utf-8')
     profile.write_text(profile_patched, encoding='utf-8')
     path.write_text(patched, encoding='utf-8')

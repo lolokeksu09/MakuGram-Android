@@ -3,16 +3,22 @@ package org.telegram.makugram;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.text.InputFilter;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
+import android.widget.CheckBox;
+import android.widget.ImageView;
 import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
@@ -71,20 +77,23 @@ public final class MakuSettingsActivity extends BaseFragment {
         switch (page) {
             case HOME:
                 label(tr("Категории настроек", "Setting Categories"), true);
-                category(tr("Сообщения", "Messages"), Page.MESSAGES);
-                category(tr("Приватность и безопасность", "Privacy & Security"), Page.PRIVACY);
-                pending(tr("Модерация чатов", "Chat Moderation"));
-                category(tr("Профиль и информация", "Profile & Info"), Page.PROFILE);
-                category(tr("Скрытие пользователей", "Hidden Users"), Page.HIDDEN_DIALOGS);
-                pending(tr("Внешний вид", "Appearance"));
-                pending(tr("Медиа", "Media"));
-                pending(tr("Режим невидимки", "Ghost Mode"));
-                category(tr("Режим стримера", "Streamer Mode"), Page.STREAMER);
-                category(tr("О клиенте", "About MakuGram"), Page.ABOUT);
-                label(tr("Доступные категории работают; остальные ещё переносятся.", "Available categories work; others are being ported."), false);
+                // Original desktop category order and menu icon masks (MakuGram v1.1.0).
+                category(tr("Сообщения", "Messages"), R.drawable.maku_menu_chats, Page.MESSAGES);
+                category(tr("Приватность и безопасность", "Privacy & Security"), R.drawable.maku_menu_lock, Page.PRIVACY);
+                category(tr("Модерация чатов", "Chat Moderation"), R.drawable.maku_menu_admin, null);
+                category(tr("Профиль и информация", "Profile & Info"), R.drawable.maku_menu_profile, Page.PROFILE);
+                category(tr("Скрытие пользователей", "Hidden Users"), R.drawable.maku_menu_spoiler_on, Page.HIDDEN_DIALOGS);
+                category(tr("Внешний вид", "Appearance"), R.drawable.maku_menu_colors, null);
+                category(tr("Медиа", "Media"), R.drawable.maku_menu_image, null);
+                category(tr("Режим невидимки", "Ghost Mode"), R.drawable.maku_menu_stealth, null);
+                category(tr("Режим стримера", "Streamer Mode"), R.drawable.maku_menu_permissions, Page.STREAMER);
+                category(tr("О клиенте", "About MakuGram"), R.drawable.maku_menu_info, Page.ABOUT);
+                label(tr("Нажмите на категорию для настройки параметров MakuGram.", "Tap a category to configure MakuGram settings."), false);
                 break;
             case MESSAGES:
-                Switch enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
+                CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
+                label(tr("Время отправки обычных сообщений в формате ЧЧ:ММ:СС. Применяется при повторном открытии чата. Особые метки времени сохраняются.", "Ordinary message send times use HH:mm:ss. Reopen the chat to apply. Special timestamp labels are preserved."), false);
+                CheckBox enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
                 label(tr("Локальный фильтр текста сообщений. Не удаляет историю и не меняет серверные данные. Применяется при новом поиске.", "Local message text filter. Does not delete history or change server data. Applies to a new search."), false);
                 String savedRules = prefs.getString("spamKeywords", "");
                 EditText rules = field(tr("Правила: спам*, *реклама*", "Rules: spam*, *advert*"), savedRules, 65536);
@@ -134,12 +143,12 @@ public final class MakuSettingsActivity extends BaseFragment {
                         result.setText(error + "\n" + tr("Изменения не сохранены.", "Changes were not saved."));
                         return;
                     }
-                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).apply();
+                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).apply();
                     finishFragment();
                 });
                 break;
             case PRIVACY:
-                Switch phone = toggle(tr("Скрывать номер в шапке настроек", "Hide phone in settings header"), prefs.getBoolean("hidePhoneNumberInSettings", false));
+                CheckBox phone = toggle(tr("Скрывать номер в шапке настроек", "Hide phone in settings header"), prefs.getBoolean("hidePhoneNumberInSettings", false));
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("hidePhoneNumberInSettings", phone.isChecked()).apply();
@@ -148,7 +157,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case PROFILE:
-                Switch ids = toggle(tr("Показывать ID в меню профиля", "Show ID in profile menu"), prefs.getBoolean("showProfileDetails", true));
+                CheckBox ids = toggle(tr("Показывать ID в меню профиля", "Show ID in profile menu"), prefs.getBoolean("showProfileDetails", true));
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("showProfileDetails", ids.isChecked()).apply();
@@ -156,7 +165,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case HIDDEN_DIALOGS:
-                Switch hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
+                CheckBox hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
                 label(tr("Введите внутренние числовые ID из меню профиля: положительные для пользователей, отрицательные для чатов. Скрываются только результаты поиска по диалогу, не авторы внутри групп. История и серверные данные не изменяются.", "Enter internal numeric IDs from the profile menu: positive for users, negative for chats. Only search results belonging to those dialogs are hidden, not authors inside groups. History and server data are unchanged."), false);
                 EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
                 TextView dialogPreview = label("", false);
@@ -218,7 +227,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case STREAMER:
-                Switch streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
+                CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
                 label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
                 TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
                 streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -284,28 +293,79 @@ public final class MakuSettingsActivity extends BaseFragment {
         content.addView(v, new LinearLayout.LayoutParams(-1, -2));
         return v;
     }
-    private void category(String text, Page next) {
-        button(text, () -> open(next));
+    private void category(String text, int iconRes, Page next) {
+        Context context = content.getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(AndroidUtilities.dp(54));
+        row.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
+        ImageView icon = new ImageView(context);
+        icon.setImageBitmap(desktopIcon(iconRes));
+        icon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(AndroidUtilities.dp(24), AndroidUtilities.dp(24));
+        iconParams.setMarginEnd(AndroidUtilities.dp(18));
+        row.addView(icon, iconParams);
+        LinearLayout words = new LinearLayout(context);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(context);
+        title.setText(text);
+        title.setTextSize(16);
+        title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        words.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        if (next == null) {
+            TextView detail = new TextView(context);
+            detail.setText(tr("В разработке", "Not ported"));
+            detail.setTextSize(12);
+            detail.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+            words.addView(detail, new LinearLayout.LayoutParams(-1, -2));
+            row.setAlpha(0.65f);
+        } else {
+            row.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)));
+            row.setOnClickListener(v -> open(next));
+            row.setFocusable(true);
+        }
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
-    private void pending(String text) {
-        label(text + " · " + tr("В разработке", "Not ported"), false);
+
+    /** Qt's white-on-black icon masks become alpha masks before theme tinting. */
+    private Bitmap desktopIcon(int iconRes) {
+        Bitmap source = BitmapFactory.decodeResource(content.getResources(), iconRes);
+        int width = source.getWidth(), height = source.getHeight();
+        int[] pixels = new int[width * height];
+        source.getPixels(pixels, 0, width, 0, 0, width, height);
+        for (int i = 0; i < pixels.length; i++) {
+            int p = pixels[i];
+            int luminance = (Color.red(p) + Color.green(p) + Color.blue(p)) / 3;
+            pixels[i] = Color.argb(Color.alpha(p) * luminance / 255, 255, 255, 255);
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
     }
     private void button(String text, Runnable callback) {
         Button b = new Button(content.getContext());
         b.setAllCaps(false);
         b.setText(text);
-        b.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        b.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteValueText));
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         b.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)));
         b.setMinHeight(AndroidUtilities.dp(48));
         b.setOnClickListener(v -> callback.run());
         content.addView(b, new LinearLayout.LayoutParams(-1, -2));
     }
-    private Switch toggle(String text, boolean checked) {
-        Switch s = new Switch(content.getContext());
+    private CheckBox toggle(String text, boolean checked) {
+        CheckBox s = new CheckBox(content.getContext());
         s.setText(text);
         s.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         s.setChecked(checked);
-        s.setMinHeight(AndroidUtilities.dp(56));
+        s.setTextSize(16);
+        s.setButtonTintList(new ColorStateList(
+                new int[][] {{android.R.attr.state_checked}, {}},
+                new int[] {getThemedColor(Theme.key_windowBackgroundWhiteValueText),
+                        getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon)}));
+        s.setMinHeight(AndroidUtilities.dp(48));
         content.addView(s, new LinearLayout.LayoutParams(-1, -2));
         return s;
     }
