@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import sys, pathlib, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'scripts'))
-from apply_overlay import patch_settings, ROW, SWITCH, PHONE
+from apply_overlay import patch_settings, ROW, SWITCH, PHONE, patch_profile, PROFILE_DECL, PROFILE_MENU, PROFILE_CLICK
 class OverlayTest(unittest.TestCase):
     def fixture(self):
         # Exact anchors inspected from upstream, not the full source or a compile test.
@@ -11,6 +11,7 @@ class OverlayTest(unittest.TestCase):
         self.assertIn('SettingCell.Factory.of(19001,', result)
         self.assertIn('case 19001:', result)
         self.assertIn('getUserConfig().getClientUserId()', result)
+        self.assertIn('presentSettingFragment(maku)', result)
         self.assertIn('MakuSettings.hidePhoneInSettings', result)
         self.assertIn('if (sb.length() > 0)', result)
         self.assertIn(ROW, result)
@@ -22,4 +23,22 @@ class OverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError): patch_settings(patch_settings(self.fixture()))
     def test_id_collision(self):
         with self.assertRaises(ValueError): patch_settings(self.fixture() + '\ncase 19001:')
+class ProfileOverlayTest(unittest.TestCase):
+    def fixture(self):
+        return '\n'.join([PROFILE_DECL, PROFILE_MENU, PROFILE_CLICK])
+    def test_profile_hooks(self):
+        result = patch_profile(self.fixture())
+        self.assertIn('maku_copy_peer_id = 19002', result)
+        self.assertIn('otherItem.addSubItem(maku_copy_peer_id', result)
+        self.assertIn('AndroidUtilities.addToClipboard(Long.toString(peerId))', result)
+        self.assertIn('userId > 0 ? userId : -chatId', result)
+        self.assertIn(PROFILE_CLICK, result)
+    def test_missing_anchor(self):
+        with self.assertRaises(ValueError): patch_profile(self.fixture().replace(PROFILE_MENU, ''))
+    def test_duplicate_anchor(self):
+        with self.assertRaises(ValueError): patch_profile(self.fixture() + PROFILE_CLICK)
+    def test_id_collision(self):
+        with self.assertRaises(ValueError): patch_profile(self.fixture() + '19002')
+    def test_reapply(self):
+        with self.assertRaises(ValueError): patch_profile(patch_profile(self.fixture()))
 if __name__ == '__main__': unittest.main()
