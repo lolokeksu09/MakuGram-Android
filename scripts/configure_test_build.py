@@ -34,6 +34,16 @@ for gradle in ["TMessagesProj/build.gradle", "TMessagesProj_AppStandalone/build.
 edit("TMessagesProj_AppStandalone/build.gradle",
      'abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"',
      'abiFilters "arm64-v8a"')
+# The library owns the externalNativeBuild tasks; the app's filters alone
+# affect packaging, but do not prevent the library from compiling all ABIs.
+edit("TMessagesProj/build.gradle",
+     "    defaultConfig {\n        minSdk 23",
+     '    defaultConfig {\n        minSdk 23\n        ndk { abiFilters "arm64-v8a" }')
+# Use content-addressed compiler results, not cached APKs or CMake build trees.
+for gradle in ["TMessagesProj/build.gradle", "TMessagesProj_AppStandalone/build.gradle"]:
+    edit(gradle,
+         "arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23'",
+         "arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23', '-DCMAKE_C_COMPILER_LAUNCHER=/usr/bin/ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=/usr/bin/ccache'")
 push = "TMessagesProj/src/main/java/org/telegram/messenger/PushListenerController.java"
 edit(push, """        public boolean hasServices() {
             if (hasServices == null) {""", """        public boolean hasServices() {
