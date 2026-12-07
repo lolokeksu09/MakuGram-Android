@@ -1,6 +1,11 @@
 name: Android debug candidate
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - autodev/makugram-personal-01
+    paths:
+      - '.github/workflows/android-debug.yml'
 permissions:
   contents: read
 jobs:
@@ -18,18 +23,36 @@ jobs:
           bash test.sh
           python3 tests/test_overlay.py
       - name: Check configuration availability
+        id: config
         env:
           MAKU_API_ID: ${{ secrets.MAKU_API_ID }}
           MAKU_API_HASH: ${{ secrets.MAKU_API_HASH }}
           MAKU_FIREBASE_JSON: ${{ secrets.MAKU_FIREBASE_JSON }}
         run: |
-          test -n "$MAKU_API_ID" && test -n "$MAKU_API_HASH" && test -n "$MAKU_FIREBASE_JSON" || { echo 'Set the three required repository secrets first.'; exit 1; }
+          set -euo pipefail
+          if [[ -n "$MAKU_API_ID" && -n "$MAKU_API_HASH" && -n "$MAKU_FIREBASE_JSON" ]]; then
+            echo 'mode=apk' >> "$GITHUB_OUTPUT"
+            echo 'Mode: configured debug APK'
+          elif [[ -z "$MAKU_API_ID" && -z "$MAKU_API_HASH" && -z "$MAKU_FIREBASE_JSON" ]]; then
+            echo 'mode=compile' >> "$GITHUB_OUTPUT"
+            echo 'Mode: Android Java compilation only; no APK, no app authentication or runtime acceptance'
+            echo '::notice::Configure all three MAKU secrets before requesting an installable candidate.'
+          else
+            echo '::error::Incomplete MAKU configuration. Supply all three repository secrets.'
+            exit 1
+          fi
       - name: Prepare pinned Telegram Android checkout
         run: bash prepare.sh "$RUNNER_TEMP/telegram"
       - name: Install pinned Android SDK tools
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Compile Android library without building an APK
+        if: steps.config.outputs.mode == 'compile'
+        working-directory: ${{ runner.temp }}/telegram
+        run: |
+          bash gradlew :TMessagesProj:compileDebugJavaWithJavac --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
       - name: Configure separate app identity and debug signing
+        if: steps.config.outputs.mode == 'apk'
         env:
           MAKU_API_ID: ${{ secrets.MAKU_API_ID }}
           MAKU_API_HASH: ${{ secrets.MAKU_API_HASH }}
@@ -40,9 +63,11 @@ jobs:
           rm -f "$key"
           keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androidkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=MakuGram Android CI Debug' -storetype JKS
       - name: Compile debug APK
+        if: steps.config.outputs.mode == 'apk'
         working-directory: ${{ runner.temp }}/telegram
-        run: bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon
+        run: bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
       - name: Verify package and debug signature
+        if: steps.config.outputs.mode == 'apk'
         run: |
           set -euo pipefail
           mapfile -t apks < <(find "$RUNNER_TEMP/telegram/TMessagesProj_AppStandalone/build/outputs/apk" -type f -name '*.apk')
@@ -56,6 +81,7 @@ jobs:
           (cd candidate && sha256sum MakuGram-Android-debug.apk > SHA256SUMS.txt)
           printf 'Upstream: 7606ec2c479e52973bb7f6bee76ce30dfa925370\nOverlay: %s\n' "$GITHUB_SHA" > candidate/BUILD_INFO.txt
       - uses: actions/upload-artifact@v4
+        if: steps.config.outputs.mode == 'apk'
         with:
           name: makugram-android-debug-${{ github.sha }}
           path: candidate/

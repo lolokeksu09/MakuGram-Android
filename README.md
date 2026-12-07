@@ -48,3 +48,11 @@ Adds the original MakuGram-style numeric identifier to the profile overflow menu
 ## Port 004 — native settings and local search
 
 Replaces the prototype dialog with a native fragment and the ten desktop category names. Messages, Privacy, Profile and About are implemented; other categories are explicitly marked not ported. Global message search applies a snapshot of the enabled account-scoped text rules to original message text, retaining the raw upstream result list for pagination and offering an explicit continuation when every result is hidden. Forum search, hashtag posts, translations, notification text and chat history are not filtered yet. No server state is changed. The profile menu can now be disabled per account. UI is a mobile adaptation using Telegram theme colors, not a verified pixel-identical replica. Six pure-Java projection checks and the pinned overlay verification cover source and pagination separation; APK/device checks remain required.
+
+## Port 011 — filter draft validation
+
+Typed validation distinguishes raw input, normalized rule length and rule count overflow. Editing rules or sample invalidates the displayed preview; invalid drafts do not update saved settings. The existing matcher and per-account persistence contract are unchanged. Port verification is green for `879f5d9a7aeb497f3b68828d39b46159ed739266` (run 47882515050). This does not establish Android compilation or device behavior.
+
+## Port 012 — Android build gate
+
+The existing Android debug workflow additionally runs on changes to its own file on `autodev/makugram-personal-01`. Manual dispatch remains available. When all three MAKU secrets exist, it builds the separately configured debug APK, verifies package/signature and uploads the candidate. When all are absent, it runs `:TMessagesProj:compileDebugJavaWithJavac` against the pinned upstream overlay: no installable artifact, no app login or runtime test. Partial configuration fails closed. Compile-only mode retains upstream build fixtures solely for compilation; it never packages or distributes an app using upstream service credentials. Both Gradle tasks use bounded worker count and heap for the hosted runner. A green compile-only run is not an APK acceptance result. Debug signing still uses an ephemeral key; do not treat it as an update-compatible release.
