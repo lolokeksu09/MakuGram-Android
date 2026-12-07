@@ -1,0 +1,42 @@
+# MakuGram Android — bootstrap / Port 002
+
+Независимая адаптация MakuGram на базе Telegram Android. Это исходный overlay-проект, **не готовый APK**. Не связан с официальным Telegram или авторами MakuGram.
+
+## Создание репозитория из Termux
+
+Распакуйте архив в новую папку внутри `$HOME` (не в общей памяти Android) и выполните `bash scripts/create-repo.sh`. Нужны git и gh с авторизацией на github.com, правом создания репозитория и записи workflow. Скрипт создаёт приватный `MakuGram-Android` у авторизованного пользователя, не меняет существующие репозитории и не выполняет force push. При наличии одноимённого репозитория прекращает работу. Внутри репозитория находятся только исходники портирования и конфигурации CI; полный Telegram Android загружается отдельно по фиксированному SHA.
+
+## Источники и лицензия
+
+- [MakuGram 1.1.0](https://github.com/MarkAdderly/MakuGram/tree/v1.1.0), commit `d66b02157f6402bb1da3c80b4f3efbfac9e0ed11` — оригинальные авторы и GPLv3 с исключением OpenSSL.
+- [Telegram Android 13.4.4](https://github.com/TelegramMessenger/Telegram-Android/tree/7606ec2c479e52973bb7f6bee76ce30dfa925370) — базовый commit `7606ec2c479e52973bb7f6bee76ce30dfa925370`.
+- [MakuGram settings](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/settings_makugram.cpp), [filter](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_filter.cpp), [settings logic](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_settings.cpp).
+- [Android SettingsActivity](https://github.com/TelegramMessenger/Telegram-Android/blob/7606ec2c479e52973bb7f6bee76ce30dfa925370/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java), blob `58639adf6146a6918c05a362f6baeb18bd579944`.
+- [Android build instructions](https://github.com/TelegramMessenger/Telegram-Android/blob/7606ec2c479e52973bb7f6bee76ce30dfa925370/README.md).
+
+Код overlay — GPL-3.0-only; лицензии и уведомления upstream сохраняются. Перед любым распространением APK необходимо обеспечить предоставление полного соответствующего исходного кода и соблюдение лицензий, включая зависимости; права на бренд и графику проверяются отдельно. Не использовать оригинальный логотип Telegram для публичного продукта.
+
+## Что добавлено
+
+- `SpamFilter.java`: перенесён фильтр из Port 001 с нормализацией регистра, ё, русским стеммингом, масками и правилами поиска. Маски реализованы без regex-бэктрекинга; есть ограничения на длину правил и текста. Точное соответствие всем Qt-особенностям не установлено.
+- `MakuSettings.java`: диалог в светлой/тёмной теме, сохранение параметров отдельно по Telegram user ID, проверка фильтра на введённом тексте, скрытие номера в **шапке** экрана настроек (не в других разделах). Текст примера не сохраняется. Фильтрация реальных чатов и результатов поиска ещё не подключена.
+- `scripts/apply_overlay.py`: добавляет строку MakuGram в реальный SettingsActivity, обработчик открытия и проверку скрытия телефона. Отказывается работать на другой ревизии, при изменении blob или неоднозначности анкоров. Android-код не компилировался и не запускался.
+- `prepare.sh`: получает фиксированный checkout и подмодули, применяет overlay. Не перезаписывает существующую директорию.
+- `.github/workflows/verify.yml`: проверяет локальные тесты и применимость патча к реальному исходнику. Сеть и GitHub Actions здесь не проверены.
+- `.github/workflows/android-debug.yml`: ручная сборка отдельного APK на GitHub Actions; SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, CMake 3.22.1, JDK17, Gradle wrapper 9.9.2. Команда: `:TMessagesProj_AppStandalone:assembleAfatDebug`. Проверяет package ID, подпись и SHA-256 APK. Это **кандидат debug**, не релиз. Каждая CI-сборка подписывается новым временным ключом, поэтому обновление поверх предыдущего APK может быть невозможно; постоянный ключ подписи требуется для дальнейших релизов.
+
+## Настройка сборки
+
+Получить собственные Telegram API ID/hash: https://my.telegram.org/apps . Создать Firebase Android app с package `dev.ventry.makugram.web`, включить Firebase Messaging и скачать конфигурацию. Добавить GitHub Actions secrets `MAKU_API_ID`, `MAKU_API_HASH`, `MAKU_FIREBASE_JSON` (полный JSON); не размещать секреты в Git, чате или общих архивах. `gh secret set MAKU_API_ID` и `gh secret set MAKU_API_HASH` запрашивают ввод; `gh secret set MAKU_FIREBASE_JSON < /path/to/google-services.json` — из файла. Затем вручную запустить `gh workflow run android-debug.yml` в репозитории. Upstream BuildVars содержит тестовые/официальные значения; скрипт заменяет API ID/hash, отключает флаги CHECK_UPDATES, SUPPORTS_PASSKEYS, SUPPORTS_FPNV и Play billing для кандидата. Полный аудит внешних сервисов, идентификаторов и обновлений ещё не сделан. Не использовать кандидат для реального аккаунта до проверки безопасности и авторизации.
+
+## Проверки
+
+Локально: `bash test.sh` (23 сценария), `python3 tests/test_overlay.py` (5 проверок), синтаксис shell/Python и YAML. Проверки Python используют анкоры, а не полный Android runtime. Все четыре анкора в исходнике проверены через GitHub API, конфликт ID 19001 не найден. Реальная сборка, установка, скриншоты и сетевые тесты **NOT RUN**.
+
+## Последующие этапы
+
+1. Получить зелёный CI базовой сборки, установить на тестовый Android, проверить вход с тестовым аккаунтом, переключение аккаунтов и восстановление настроек.
+2. Воссоздать UI категорий MakuGram и графические ресурсы с учётом мобильной компоновки; перенести дизайн по оригинальным исходникам/скриншотам. Пока используется простой нативный диалог, не воспроизведение всего интерфейса.
+3. Подключить фильтрацию к реальным сообщениям и поиску с сохранением пагинации, скрытие пользователей, локальную маскировку и уведомления, режим стримера, модерацию с подтверждением, профиль, компактный список, медиа, конвертер. Не удалять историю и не менять серверное состояние ради локальных фильтров.
+4. Пересмотреть функции Ghost Mode и обхода защиты контента с учётом условий Telegram API и прав пользователей; не обещать полную эквивалентность несовместимых механизмов.
+5. Отдельный постоянный ключ подписи, тесты интеграции, аудит внешних сервисов и обновления с проверкой подписи, полноценный релиз APK.

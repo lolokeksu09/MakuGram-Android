@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/SpamFilter.java tests/org/telegram/makugram/SpamFilterTest.java
+java -cp "$work" org.telegram.makugram.SpamFilterTest

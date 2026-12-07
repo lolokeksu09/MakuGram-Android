@@ -1,0 +1,6 @@
+PASS: SpamFilter JVM — 23 cases
+PASS: overlay anchor tests — 5 cases
+PASS: four exact source anchors unique; row ID 19001 unused in inspected upstream SettingsActivity.java (GitHub API)
+PASS: shell syntax and Python byte compilation
+PASS: YAML parsed (2 workflows)
+NOT RUN: repository creation; GitHub Actions; checkout/apply to real local source; Android compilation; signing; emulator/device tests

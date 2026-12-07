@@ -1,0 +1,63 @@
+name: Android debug candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run local port tests
+        run: |
+          bash test.sh
+          python3 tests/test_overlay.py
+      - name: Check configuration availability
+        env:
+          MAKU_API_ID: ${{ secrets.MAKU_API_ID }}
+          MAKU_API_HASH: ${{ secrets.MAKU_API_HASH }}
+          MAKU_FIREBASE_JSON: ${{ secrets.MAKU_FIREBASE_JSON }}
+        run: |
+          test -n "$MAKU_API_ID" && test -n "$MAKU_API_HASH" && test -n "$MAKU_FIREBASE_JSON" || { echo 'Set the three required repository secrets first.'; exit 1; }
+      - name: Prepare pinned Telegram Android checkout
+        run: bash prepare.sh "$RUNNER_TEMP/telegram"
+      - name: Install pinned Android SDK tools
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Configure separate app identity and debug signing
+        env:
+          MAKU_API_ID: ${{ secrets.MAKU_API_ID }}
+          MAKU_API_HASH: ${{ secrets.MAKU_API_HASH }}
+          MAKU_FIREBASE_JSON: ${{ secrets.MAKU_FIREBASE_JSON }}
+        run: |
+          python3 scripts/configure_build.py "$RUNNER_TEMP/telegram"
+          key="$RUNNER_TEMP/telegram/TMessagesProj/config/release.keystore"
+          rm -f "$key"
+          keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androidkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=MakuGram Android CI Debug' -storetype JKS
+      - name: Compile debug APK
+        working-directory: ${{ runner.temp }}/telegram
+        run: bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon
+      - name: Verify package and debug signature
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find "$RUNNER_TEMP/telegram/TMessagesProj_AppStandalone/build/outputs/apk" -type f -name '*.apk')
+          test "${#apks[@]}" = 1
+          mkdir -p candidate
+          cp "${apks[0]}" candidate/MakuGram-Android-debug.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs candidate/MakuGram-Android-debug.apk
+          "$tools/aapt" dump badging candidate/MakuGram-Android-debug.apk > candidate/manifest.txt
+          grep -q "^package: name='dev.ventry.makugram.web'" candidate/manifest.txt
+          (cd candidate && sha256sum MakuGram-Android-debug.apk > SHA256SUMS.txt)
+          printf 'Upstream: 7606ec2c479e52973bb7f6bee76ce30dfa925370\nOverlay: %s\n' "$GITHUB_SHA" > candidate/BUILD_INFO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: makugram-android-debug-${{ github.sha }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 7

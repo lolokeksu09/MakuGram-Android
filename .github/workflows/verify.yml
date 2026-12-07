@@ -1,0 +1,29 @@
+name: Port verification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash test.sh
+      - run: python3 tests/test_overlay.py
+      - run: bash -n prepare.sh scripts/create-repo.sh
+      - name: Check overlay against exact upstream source
+        run: |
+          git init "$RUNNER_TEMP/telegram"
+          git -C "$RUNNER_TEMP/telegram" remote add origin https://github.com/TelegramMessenger/Telegram-Android.git
+          git -C "$RUNNER_TEMP/telegram" config core.sparseCheckout true
+          printf '%s\n' '/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java' > "$RUNNER_TEMP/telegram/.git/info/sparse-checkout"
+          git -C "$RUNNER_TEMP/telegram" fetch --depth=1 origin 7606ec2c479e52973bb7f6bee76ce30dfa925370
+          git -C "$RUNNER_TEMP/telegram" checkout --detach FETCH_HEAD
+          python3 scripts/apply_overlay.py "$RUNNER_TEMP/telegram"
+          git -C "$RUNNER_TEMP/telegram" diff --check
