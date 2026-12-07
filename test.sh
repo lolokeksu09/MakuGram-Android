@@ -7,3 +7,6 @@ javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/SpamFilt
 java -cp "$work" org.telegram.makugram.SpamFilterTest
 
 java -cp "$work" org.telegram.makugram.SearchProjectionTest
+
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/PrivacyPolicy.java tests/org/telegram/makugram/PrivacyPolicyTest.java
+java -cp "$work" org.telegram.makugram.PrivacyPolicyTest

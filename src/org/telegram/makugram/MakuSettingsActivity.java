@@ -22,7 +22,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, ABOUT }
+    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, STREAMER, ABOUT }
     private final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -73,11 +73,11 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Приватность и безопасность", "Privacy & Security"), Page.PRIVACY);
                 pending(tr("Модерация чатов", "Chat Moderation"));
                 category(tr("Профиль и информация", "Profile & Info"), Page.PROFILE);
-                pending(tr("Скрытие пользователей", "Hidden Users"));
+                category(tr("Скрытие пользователей", "Hidden Users"), Page.HIDDEN_DIALOGS);
                 pending(tr("Внешний вид", "Appearance"));
                 pending(tr("Медиа", "Media"));
                 pending(tr("Режим невидимки", "Ghost Mode"));
-                pending(tr("Режим стримера", "Streamer Mode"));
+                category(tr("Режим стримера", "Streamer Mode"), Page.STREAMER);
                 category(tr("О клиенте", "About MakuGram"), Page.ABOUT);
                 label(tr("Доступные категории работают; остальные ещё переносятся.", "Available categories work; others are being ported."), false);
                 break;
@@ -120,6 +120,30 @@ public final class MakuSettingsActivity extends BaseFragment {
                     finishFragment();
                 });
                 break;
+            case HIDDEN_DIALOGS:
+                Switch hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
+                label(tr("Введите внутренние числовые ID из меню профиля: положительные для пользователей, отрицательные для чатов. Скрываются только результаты поиска по диалогу, не авторы внутри групп. История и серверные данные не изменяются.", "Enter internal numeric IDs from the profile menu: positive for users, negative for chats. Only search results belonging to those dialogs are hidden, not authors inside groups. History and server data are unchanged."), false);
+                EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
+                button(tr("Сохранить", "Save"), () -> {
+                    if (!accountValid()) return;
+                    try {
+                        String raw = dialogIds.getText().toString();
+                        PrivacyPolicy.hiddenDialogs(raw);
+                        prefs.edit().putString("hiddenDialogIds", raw).putBoolean("hideDialogsInSearch", hideDialogs.isChecked()).apply();
+                        finishFragment();
+                    } catch (IllegalArgumentException e) { dialogIds.setError(tr("Недопустимый список ID", "Invalid ID list")); }
+                });
+                break;
+            case STREAMER:
+                Switch streamer = toggle(tr("Режим стримера", "Streamer mode"), prefs.getBoolean("streamerMode", false));
+                label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in the settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
+                button(tr("Сохранить", "Save"), () -> {
+                    if (!accountValid()) return;
+                    prefs.edit().putBoolean("streamerMode", streamer.isChecked()).apply();
+                    if (onSaved != null) onSaved.run();
+                    finishFragment();
+                });
+                break;
             case ABOUT:
                 label("MakuGram Android", true);
                 label(tr("Независимая адаптация MakuGram 1.1.0. Основа: Telegram Android. Авторы оригинала: Mark Adderly, pon4ikisdonut и участники Telegram. GPLv3.", "Independent adaptation of MakuGram 1.1.0. Based on Telegram Android. Original authors: Mark Adderly, pon4ikisdonut and Telegram contributors. GPLv3."), false);
@@ -132,6 +156,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MESSAGES: return tr("Сообщения", "Messages");
             case PRIVACY: return tr("Приватность и безопасность", "Privacy & Security");
             case PROFILE: return tr("Профиль и информация", "Profile & Info");
+            case HIDDEN_DIALOGS: return tr("Скрытие пользователей", "Hidden Users");
+            case STREAMER: return tr("Режим стримера", "Streamer Mode");
             case ABOUT: return tr("О клиенте", "About MakuGram");
             default: return tr("Функции MakuGram", "MakuGram Features");
         }
