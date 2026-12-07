@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -43,9 +43,24 @@ jobs:
           fi
       - name: Prepare pinned Telegram Android checkout
         run: bash prepare.sh "$RUNNER_TEMP/telegram"
+      # ubuntu-latest moved to 26.04, where sdkmanager was not on PATH.
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Install pinned Android SDK tools
         run: |
+          set -euo pipefail
+          command -v sdkmanager
+          sdkmanager --version
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -f "$ANDROID_HOME/ndk/27.2.12479018/source.properties"
+          test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"
       - name: Compile Android library without building an APK
         if: steps.config.outputs.mode == 'compile'
         working-directory: ${{ runner.temp }}/telegram
