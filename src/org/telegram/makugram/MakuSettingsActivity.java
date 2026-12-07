@@ -159,6 +159,36 @@ public final class MakuSettingsActivity extends BaseFragment {
                         dialogPreview.setText(invalidDialogIds);
                     }
                 });
+                EditText removalId = field(tr("Один ID для удаления (например, -456)", "One ID to remove (e.g. -456)"), "", 16384);
+                removalId.setSaveEnabled(false);
+                button(tr("Убрать ID из списка", "Remove ID from list"), () -> {
+                    if (!accountValid()) return;
+                    final long targetId;
+                    try {
+                        targetId = PrivacyPolicy.parseDialogId(removalId.getText().toString().trim());
+                    } catch (IllegalArgumentException e) {
+                        String invalidRemovalId = tr("Введите один допустимый числовой ID, например -456.", "Enter one valid numeric dialog ID, such as -456.");
+                        removalId.setError(invalidRemovalId);
+                        dialogPreview.setText(invalidRemovalId);
+                        return;
+                    }
+                    removalId.setError(null);
+                    String draft = dialogIds.getText().toString();
+                    try {
+                        boolean present = PrivacyPolicy.hiddenDialogs(draft).contains(targetId);
+                        dialogIds.setError(null);
+                        if (!present) {
+                            dialogPreview.setText(tr("Этого ID нет в текущем списке.", "That ID is not in the current list."));
+                            return;
+                        }
+                        dialogIds.setText(PrivacyPolicy.removeHiddenDialog(draft, targetId));
+                        removalId.setText("");
+                        dialogPreview.setText(tr("ID убран из списка. Нажмите «Сохранить», чтобы применить изменение.", "ID removed from the list. Tap Save to apply the change."));
+                    } catch (IllegalArgumentException e) {
+                        dialogIds.setError(invalidDialogIds);
+                        dialogPreview.setText(invalidDialogIds);
+                    }
+                });
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     final String canonical;

@@ -47,6 +47,34 @@ public final class PrivacyPolicyTest {
                 throw new AssertionError("Expected canonical serialization to reject invalid input");
             } catch (IllegalArgumentException expected) { }
         }
+        check(PrivacyPolicy.removeHiddenDialog(mixed, 42L).equals("9,-4,-9,4"));
+        check(PrivacyPolicy.removeHiddenDialog(mixed, 9L).equals("-4,-9,4"));
+        check(PrivacyPolicy.removeHiddenDialog(mixed, -4L).equals("9,-9,4"));
+        check(PrivacyPolicy.removeHiddenDialog("-9", 9L).equals("-9"));
+        check(PrivacyPolicy.removeHiddenDialog("9,009", 9L).isEmpty());
+        check(PrivacyPolicy.removeHiddenDialog("", 9L).isEmpty());
+        check(PrivacyPolicy.removeHiddenDialog(null, 9L).isEmpty());
+        for (String raw : new String[]{"1,0", "1,@username", "1,9223372036854775808", "1,-9223372036854775808",
+                " ".repeat(16385), many.toString()}) {
+            try {
+                PrivacyPolicy.removeHiddenDialog(raw, 1L);
+                throw new AssertionError("Expected removal to validate the entire original list");
+            } catch (IllegalArgumentException expected) { }
+        }
+        for (long id : new long[]{0L, Long.MIN_VALUE}) {
+            try {
+                PrivacyPolicy.removeHiddenDialog("", id);
+                throw new AssertionError("Expected removal to reject an invalid target even on an empty list");
+            } catch (IllegalArgumentException expected) { }
+        }
+        check(PrivacyPolicy.parseDialogId("-004") == -4L);
+        for (String token : new String[]{"", "9,9", "9;", "9 9", "+9", "-0", "@username",
+                "9223372036854775808", "-9223372036854775808"}) {
+            try {
+                PrivacyPolicy.parseDialogId(token);
+                throw new AssertionError("Expected exactly one valid signed dialog ID");
+            } catch (IllegalArgumentException expected) { }
+        }
         System.out.println("PrivacyPolicy checks passed");
     }
 }
