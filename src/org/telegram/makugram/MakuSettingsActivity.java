@@ -84,23 +84,43 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MESSAGES:
                 Switch enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
                 label(tr("Локальный фильтр текста сообщений. Не удаляет историю и не меняет серверные данные. Применяется при новом поиске.", "Local message text filter. Does not delete history or change server data. Applies to a new search."), false);
-                EditText rules = field(tr("Правила: спам*, *реклама*", "Rules: spam*, *advert*"), prefs.getString("spamKeywords", ""), 65536);
+                String savedRules = prefs.getString("spamKeywords", "");
+                EditText rules = field(tr("Правила: спам*, *реклама*", "Rules: spam*, *advert*"), savedRules, 65536);
+                String savedSummary;
+                try {
+                    savedSummary = tr("Сохранено правил: ", "Saved rules: ") + SpamFilter.compile(savedRules).ruleCount();
+                } catch (IllegalArgumentException e) {
+                    savedSummary = tr("Сохранённые правила недопустимы", "Saved rules are invalid");
+                }
+                label(savedSummary, false);
                 EditText sample = field(tr("Текст для проверки", "Sample text"), "", 4096);
                 TextView result = label("", false);
                 result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                String invalidRules = tr("Недопустимые правила", "Invalid rules");
                 button(tr("Проверить", "Test"), () -> {
                     try {
-                        result.setText(SpamFilter.compile(rules.getText().toString()).matches(sample.getText().toString()) ? tr("Совпадение найдено", "Match found") : tr("Совпадений нет", "No match"));
-                    } catch (IllegalArgumentException e) { rules.setError(tr("Недопустимые правила", "Invalid rules")); }
+                        SpamFilter filter = SpamFilter.compile(rules.getText().toString());
+                        boolean match = filter.matches(sample.getText().toString());
+                        rules.setError(null);
+                        result.setText(tr("Правил для проверки: ", "Preview rules: ") + filter.ruleCount() + "\n"
+                                + (match ? tr("Совпадение найдено", "Match found") : tr("Совпадений нет", "No match")));
+                    } catch (IllegalArgumentException e) {
+                        rules.setError(invalidRules);
+                        result.setText(invalidRules);
+                    }
                 });
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
+                    String raw = rules.getText().toString();
                     try {
-                        String raw = rules.getText().toString();
                         SpamFilter.compile(raw);
-                        prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).apply();
-                        finishFragment();
-                    } catch (IllegalArgumentException e) { rules.setError(tr("Недопустимые правила", "Invalid rules")); }
+                    } catch (IllegalArgumentException e) {
+                        rules.setError(invalidRules);
+                        result.setText(tr("Недопустимые правила. Изменения не сохранены.", "Invalid rules. Changes were not saved."));
+                        return;
+                    }
+                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).apply();
+                    finishFragment();
                 });
                 break;
             case PRIVACY:
@@ -135,7 +155,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case STREAMER:
-                Switch streamer = toggle(tr("Режим стримера", "Streamer mode"), prefs.getBoolean("streamerMode", false));
+                Switch streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
                 label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in the settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;

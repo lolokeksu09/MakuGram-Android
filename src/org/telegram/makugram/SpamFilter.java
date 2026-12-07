@@ -79,6 +79,11 @@ public final class SpamFilter {
         return new SpamFilter(rules);
     }
 
+    /** Returns the number of compiled rules, counting duplicates but not generated variants. */
+    public int ruleCount() {
+        return rules.size();
+    }
+
     public boolean shouldHide(boolean enabled, boolean outgoing, String text) {
         return enabled && !outgoing && matches(text);
     }

@@ -67,6 +67,18 @@ public final class SpamFilterTest {
         check(SpamFilter.compile("a*\\b").matches("axy\\b"), "literal backslash after glob star");
         check(!SpamFilter.compile("a*/b").matches("ax/y/b"), "glob star cannot skip an earlier slash");
         check(!SpamFilter.compile("a*\\b").matches("ax\\y\\b"), "glob star cannot skip an earlier backslash");
+
+        check(f.ruleCount() == 3, "compiled rule count excludes generated variants");
+        check(SpamFilter.compile(null).ruleCount() == 0, "null input counts as zero rules");
+        check(SpamFilter.compile(" \t\n").ruleCount() == 0, "blank input counts as zero rules");
+        check(SpamFilter.compile(" , * ; ** ; *** ; \n").ruleCount() == 0, "empty and all-star parts are not counted");
+        check(SpamFilter.compile("ЁЛКА, ; елка, ***\nрекл* *бот *ad* a?c").ruleCount() == 6,
+                "rule count includes duplicates and all rule kinds");
+        String atRuleLimit = "spam ".repeat(256);
+        check(SpamFilter.compile(atRuleLimit).ruleCount() == 256, "rule count at the limit");
+        rejected = false;
+        try { SpamFilter.compile(atRuleLimit + "advert"); } catch (IllegalArgumentException e) { rejected = true; }
+        check(rejected, "rule count above the limit is rejected");
         System.out.println("PASS: " + count + " cases");
     }
 }
