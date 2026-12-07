@@ -84,6 +84,29 @@ public final class SpamFilter {
         return rules.size();
     }
 
+    /** Summarizes the compiled rule count and match status without retaining the sample. */
+    public PreviewSummary preview(String sample) {
+        return new PreviewSummary(ruleCount(), matches(sample));
+    }
+
+    public static final class PreviewSummary {
+        private final int ruleCount;
+        private final boolean match;
+
+        private PreviewSummary(int ruleCount, boolean match) {
+            this.ruleCount = ruleCount;
+            this.match = match;
+        }
+
+        public int ruleCount() {
+            return ruleCount;
+        }
+
+        public boolean matches() {
+            return match;
+        }
+    }
+
     public boolean shouldHide(boolean enabled, boolean outgoing, String text) {
         return enabled && !outgoing && matches(text);
     }

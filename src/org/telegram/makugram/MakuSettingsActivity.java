@@ -94,16 +94,17 @@ public final class MakuSettingsActivity extends BaseFragment {
                 }
                 label(savedSummary, false);
                 EditText sample = field(tr("Текст для проверки", "Sample text"), "", 4096);
+                sample.setSaveEnabled(false);
                 TextView result = label("", false);
                 result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 String invalidRules = tr("Недопустимые правила", "Invalid rules");
                 button(tr("Проверить", "Test"), () -> {
                     try {
-                        SpamFilter filter = SpamFilter.compile(rules.getText().toString());
-                        boolean match = filter.matches(sample.getText().toString());
+                        SpamFilter.PreviewSummary preview = SpamFilter.compile(rules.getText().toString())
+                                .preview(sample.getText().toString());
                         rules.setError(null);
-                        result.setText(tr("Правил для проверки: ", "Preview rules: ") + filter.ruleCount() + "\n"
-                                + (match ? tr("Совпадение найдено", "Match found") : tr("Совпадений нет", "No match")));
+                        result.setText(tr("Правил для проверки: ", "Preview rules: ") + preview.ruleCount() + "\n"
+                                + (preview.matches() ? tr("Совпадение найдено", "Match found") : tr("Совпадений нет", "No match")));
                     } catch (IllegalArgumentException e) {
                         rules.setError(invalidRules);
                         result.setText(invalidRules);
@@ -174,7 +175,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case STREAMER:
                 Switch streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
-                label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in the settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
+                label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("streamerMode", streamer.isChecked()).apply();

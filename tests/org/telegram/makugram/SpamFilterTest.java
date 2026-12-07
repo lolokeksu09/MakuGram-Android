@@ -79,6 +79,24 @@ public final class SpamFilterTest {
         rejected = false;
         try { SpamFilter.compile(atRuleLimit + "advert"); } catch (IllegalArgumentException e) { rejected = true; }
         check(rejected, "rule count above the limit is rejected");
+
+        SpamFilter.PreviewSummary hit = f.preview("Нет РЕКЛАМЫ!");
+        check(hit.ruleCount() == 3 && hit.matches(), "preview reports count and stemmed match");
+        SpamFilter.PreviewSummary miss = f.preview("спамеры");
+        check(miss.ruleCount() == 3 && !miss.matches(), "preview preserves word boundaries");
+        check(hit.ruleCount() == 3 && hit.matches(), "later preview leaves earlier summary unchanged");
+        SpamFilter.PreviewSummary noRules = SpamFilter.compile(" , *** ; ").preview("спам");
+        check(noRules.ruleCount() == 0 && !noRules.matches(), "preview with zero compiled rules");
+        SpamFilter.PreviewSummary nullSample = f.preview(null);
+        check(nullSample.ruleCount() == 3 && !nullSample.matches(), "preview of null sample");
+        SpamFilter.PreviewSummary emptySample = f.preview("");
+        check(emptySample.ruleCount() == 3 && !emptySample.matches(), "preview of empty sample");
+        SpamFilter.PreviewSummary duplicates = SpamFilter.compile("ЁЛКА, елка, ***").preview("елка");
+        check(duplicates.ruleCount() == 2 && duplicates.matches(), "preview counts duplicates but not rejected rules");
+        String atSampleLimit = "спам" + " ".repeat(65536 - "спам".length());
+        check(f.preview(atSampleLimit).matches(), "preview accepts sample at matcher limit");
+        SpamFilter.PreviewSummary oversized = f.preview(atSampleLimit + " ");
+        check(oversized.ruleCount() == 3 && !oversized.matches(), "oversized sample retains count but cannot match");
         System.out.println("PASS: " + count + " cases");
     }
 }
