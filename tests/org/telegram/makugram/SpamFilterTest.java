@@ -32,6 +32,15 @@ public final class SpamFilterTest {
         boolean rejected = false;
         try { SpamFilter.compile("a".repeat(257)); } catch (IllegalArgumentException e) { rejected = true; }
         check(rejected, "rule length limit");
+        int rawLimit = 128 * 1024;
+        String atRawLimit = " ".repeat(rawLimit - "ЁЛКА".length()) + "ЁЛКА";
+        check(SpamFilter.compile(atRawLimit).matches("елка"), "normalized padded rule at raw limit");
+        rejected = false;
+        try { SpamFilter.compile(" ".repeat(rawLimit + 1)); } catch (IllegalArgumentException e) { rejected = true; }
+        check(rejected, "oversized whitespace-only rules rejected");
+        rejected = false;
+        try { SpamFilter.compile(", ".repeat(rawLimit / 2) + ";"); } catch (IllegalArgumentException e) { rejected = true; }
+        check(rejected, "oversized separator input with no rules rejected");
         System.out.println("PASS: " + count + " cases");
     }
 }

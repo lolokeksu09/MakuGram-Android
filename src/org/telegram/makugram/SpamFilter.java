@@ -18,6 +18,9 @@ public final class SpamFilter {
     private static final String[] ENDINGS = ("ами ями ою ею ейте уйте иями ьями ого его ому ему ыми ими ишь ешь ете ите ыла ила ыли или ыло ило ных ной ные ой ей ем им ом ым ам ям ах ях ов ев ая яя ое ее ые ие ый ий ую юю ся сь ть ти ла ло ли а е и о у ы э ю я").split(" ");
     private static final int MAX_RULE_LENGTH = 256;
     private static final int MAX_RULES = 256;
+    // Raw UTF-16 code units: room for 256 maximum-length rules plus separators and padding.
+    // Check before trimming or splitting: empty parts do not count toward MAX_RULES.
+    private static final int MAX_RAW_RULE_INPUT_LENGTH = 128 * 1024;
     private static final int MAX_INPUT_LENGTH = 65536;
     private final List<Rule> rules;
 
@@ -37,6 +40,9 @@ public final class SpamFilter {
     }
 
     public static SpamFilter compile(String raw) {
+        if (raw != null && raw.length() > MAX_RAW_RULE_INPUT_LENGTH) {
+            throw new IllegalArgumentException("Filter rule input is too long");
+        }
         List<Rule> rules = new ArrayList<>();
         if (raw == null || raw.trim().isEmpty()) return new SpamFilter(rules);
         for (String line : raw.split("[\\r\\n]+")) {
@@ -158,7 +164,7 @@ public final class SpamFilter {
     private static String trimStars(String s, boolean left, boolean right) {
         int a = 0, b = s.length();
         if (left) while (a < b && s.charAt(a) == '*') a++;
-        if (right) while (b > a && s.charAt(b - 1) == '*') b--;
+        if (right) while (a < b && s.charAt(b - 1) == '*') b--;
         return s.substring(a, b);
     }
     // Anchored wildcard matching, no untrusted regex compilation or exponential backtracking.
