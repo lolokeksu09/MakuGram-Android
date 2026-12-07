@@ -30,6 +30,23 @@ public final class PrivacyPolicyTest {
         invalid(many.toString());
         try { PrivacyPolicy.hiddenDialogs("123").add(456L); throw new AssertionError(); }
         catch (UnsupportedOperationException expected) { }
+        check(PrivacyPolicy.canonicalHiddenDialogs(null).isEmpty());
+        check(PrivacyPolicy.canonicalHiddenDialogs("").isEmpty());
+        check(PrivacyPolicy.canonicalHiddenDialogs("  , ; \n").isEmpty());
+        String mixed = "009, -004; 9\n-9, -4; 4";
+        String canonical = PrivacyPolicy.canonicalHiddenDialogs(mixed);
+        check(canonical.equals("9,-4,-9,4"));
+        check(PrivacyPolicy.hiddenDialogs(canonical).equals(PrivacyPolicy.hiddenDialogs(mixed)));
+        check(PrivacyPolicy.canonicalHiddenDialogs(canonical).equals(canonical));
+        check(PrivacyPolicy.canonicalHiddenDialogs("-9223372036854775807; 9223372036854775807")
+                .equals("-9223372036854775807,9223372036854775807"));
+        for (String raw : new String[]{"1,0", "@username", "9223372036854775808", "-9223372036854775808",
+                " ".repeat(16385), many.toString()}) {
+            try {
+                PrivacyPolicy.canonicalHiddenDialogs(raw);
+                throw new AssertionError("Expected canonical serialization to reject invalid input");
+            } catch (IllegalArgumentException expected) { }
+        }
         System.out.println("PrivacyPolicy checks passed");
     }
 }

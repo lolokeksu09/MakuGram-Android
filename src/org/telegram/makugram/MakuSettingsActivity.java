@@ -144,14 +144,32 @@ public final class MakuSettingsActivity extends BaseFragment {
                 Switch hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
                 label(tr("Введите внутренние числовые ID из меню профиля: положительные для пользователей, отрицательные для чатов. Скрываются только результаты поиска по диалогу, не авторы внутри групп. История и серверные данные не изменяются.", "Enter internal numeric IDs from the profile menu: positive for users, negative for chats. Only search results belonging to those dialogs are hidden, not authors inside groups. History and server data are unchanged."), false);
                 EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
-                button(tr("Сохранить", "Save"), () -> {
+                TextView dialogPreview = label("", false);
+                dialogPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                String invalidDialogIds = tr("Недопустимый список ID", "Invalid ID list");
+                button(tr("Проверить", "Validate"), () -> {
                     if (!accountValid()) return;
                     try {
-                        String raw = dialogIds.getText().toString();
-                        PrivacyPolicy.hiddenDialogs(raw);
-                        prefs.edit().putString("hiddenDialogIds", raw).putBoolean("hideDialogsInSearch", hideDialogs.isChecked()).apply();
-                        finishFragment();
-                    } catch (IllegalArgumentException e) { dialogIds.setError(tr("Недопустимый список ID", "Invalid ID list")); }
+                        int count = PrivacyPolicy.hiddenDialogs(dialogIds.getText().toString()).size();
+                        dialogIds.setError(null);
+                        dialogPreview.setText(tr("Выбрано диалогов: ", "Selected dialogs: ") + count);
+                    } catch (IllegalArgumentException e) {
+                        dialogIds.setError(invalidDialogIds);
+                        dialogPreview.setText(invalidDialogIds);
+                    }
+                });
+                button(tr("Сохранить", "Save"), () -> {
+                    if (!accountValid()) return;
+                    final String canonical;
+                    try {
+                        canonical = PrivacyPolicy.canonicalHiddenDialogs(dialogIds.getText().toString());
+                    } catch (IllegalArgumentException e) {
+                        dialogIds.setError(invalidDialogIds);
+                        dialogPreview.setText(invalidDialogIds);
+                        return;
+                    }
+                    prefs.edit().putString("hiddenDialogIds", canonical).putBoolean("hideDialogsInSearch", hideDialogs.isChecked()).apply();
+                    finishFragment();
                 });
                 break;
             case STREAMER:

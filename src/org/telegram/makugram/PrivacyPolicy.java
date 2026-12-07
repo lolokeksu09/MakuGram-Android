@@ -30,4 +30,14 @@ public final class PrivacyPolicy {
         }
         return Collections.unmodifiableSet(ids);
     }
+
+    /** Validates and serializes unique dialog IDs as comma-separated decimals in first-occurrence order. */
+    public static String canonicalHiddenDialogs(String raw) {
+        StringBuilder canonical = new StringBuilder();
+        for (long id : hiddenDialogs(raw)) {
+            if (canonical.length() > 0) canonical.append(',');
+            canonical.append(id);
+        }
+        return canonical.toString();
+    }
 }
