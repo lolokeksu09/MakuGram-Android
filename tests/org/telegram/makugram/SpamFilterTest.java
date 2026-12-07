@@ -41,6 +41,32 @@ public final class SpamFilterTest {
         rejected = false;
         try { SpamFilter.compile(", ".repeat(rawLimit / 2) + ";"); } catch (IllegalArgumentException e) { rejected = true; }
         check(rejected, "oversized separator input with no rules rejected");
+        check(!f.shouldHide(false, true, "спам"), "disabled filter on outgoing message");
+        check(!f.shouldHide(true, false, "safe"), "enabled filter keeps nonmatching incoming message");
+        check(!f.shouldHide(true, false, null), "enabled filter keeps null incoming text");
+
+        check(f.shouldHideInSearch(true, "спам", null, null), "original-only search hit");
+        check(f.shouldHideInSearch(true, "safe", "спам", null), "notification-only search hit with null translation");
+        check(f.shouldHideInSearch(true, "safe", null, "спам"), "translation-only search hit with null notification");
+        check(!f.shouldHideInSearch(true, "safe", null, null), "nonmatching original with null optional fields");
+        check(!f.shouldHideInSearch(true, null, null, null), "all search fields null");
+        check(!f.shouldHideInSearch(false, "safe", "спам", null), "disabled search ignores a notification-only hit");
+        check(!f.shouldHideInSearch(false, "safe", null, "спам"), "disabled search ignores a translation-only hit");
+
+        check(f.matches("前—СПАМ！後"), "Unicode punctuation separates words");
+        check(!f.matches("前спам"), "adjacent CJK letter is part of the word");
+        check(!f.matches("спам٣"), "adjacent Arabic-Indic digit is part of the word");
+        check(!f.matches("\uD801\uDC00спам"), "adjacent supplementary letter is part of the word");
+        check(f.matches("\uD801\uDC00😀спам"), "supplementary non-letter separates words");
+
+        SpamFilter question = SpamFilter.compile("a?c");
+        check(!question.matches("a/c"), "glob question cannot consume slash");
+        check(!question.matches("a\\c"), "glob question cannot consume backslash");
+        check(!SpamFilter.compile("a*b").matches("a\\x\\b"), "glob star cannot cross backslash");
+        check(SpamFilter.compile("a*/b").matches("axy/b"), "literal slash after glob star");
+        check(SpamFilter.compile("a*\\b").matches("axy\\b"), "literal backslash after glob star");
+        check(!SpamFilter.compile("a*/b").matches("ax/y/b"), "glob star cannot skip an earlier slash");
+        check(!SpamFilter.compile("a*\\b").matches("ax\\y\\b"), "glob star cannot skip an earlier backslash");
         System.out.println("PASS: " + count + " cases");
     }
 }
