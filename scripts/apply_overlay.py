@@ -31,16 +31,46 @@ def patch_profile(text):
         raise ValueError('MakuGram profile menu ID already in use')
     text = once(text, PROFILE_DECL, PROFILE_DECL + "\n    private final static int maku_copy_peer_id = 19002;")
     text = once(text, PROFILE_MENU, "        if ((userId > 0 || chatId > 0) && org.telegram.makugram.MakuSettings.showProfileDetails(context, getUserConfig().getClientUserId())) {\n            long peerId = userId > 0 ? userId : -chatId;\n            otherItem.addSubItem(maku_copy_peer_id, R.drawable.msg_copy,\n                (LocaleController.getInstance().getCurrentLocale().getLanguage().equals(\"ru\") ? \"Копировать ID: \" : \"Copy ID: \") + peerId);\n        }\n\n" + PROFILE_MENU)
+    text = patch_hidden_profile(text)
     return once(text, PROFILE_CLICK, "                } else if (id == maku_copy_peer_id) {\n                    long peerId = userId > 0 ? userId : -chatId;\n                    if (peerId != 0) {\n                        AndroidUtilities.addToClipboard(Long.toString(peerId));\n                    }\n" + PROFILE_CLICK)
+
+
+def patch_hidden_profile(text):
+    if 'maku_mask_user' in text or '19004' in text or '19005' in text:
+        raise ValueError('Hidden user menu ID already in use')
+    decl = PROFILE_DECL
+    text = once(text, decl, decl + "\\n    private final static int maku_mask_user = 19004;\\n    private final static int maku_full_hide_user = 19005;")
+    menu = '''        if (userId > 0 && userId != getUserConfig().getClientUserId()) {
+            boolean ruMaku = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
+            long ownerMaku = getUserConfig().getClientUserId();
+            boolean maskMaku = org.telegram.makugram.MakuSettings.isListed(context, currentAccount, ownerMaku, userId, org.telegram.makugram.HiddenUsers.Mode.MASK);
+            boolean fullMaku = org.telegram.makugram.MakuSettings.isListed(context, currentAccount, ownerMaku, userId, org.telegram.makugram.HiddenUsers.Mode.FULL);
+            otherItem.addSubItem(maku_mask_user, R.drawable.msg_copy, maskMaku ? (ruMaku ? "Убрать из скрытых" : "Remove from hidden list") : (ruMaku ? "В список маскировки" : "Add to mask list"));
+            otherItem.addSubItem(maku_full_hide_user, R.drawable.msg_copy, fullMaku ? (ruMaku ? "Убрать из полностью скрытых" : "Remove from fully hidden") : (ruMaku ? "В список полного скрытия" : "Add to full hidden list"));
+        }
+
+'''
+    text = once(text, PROFILE_MENU, menu + PROFILE_MENU)
+    click = '''                } else if (id == maku_mask_user || id == maku_full_hide_user) {
+                    if (getParentActivity() != null) {
+                        try {
+                            org.telegram.makugram.MakuSettings.toggleHiddenPeer(getParentActivity(), currentAccount, getUserConfig().getClientUserId(), userId, id == maku_mask_user ? org.telegram.makugram.HiddenUsers.Mode.MASK : org.telegram.makugram.HiddenUsers.Mode.FULL);
+                            createActionBarMenu(false);
+                        } catch (IllegalArgumentException ignored) {
+                            android.widget.Toast.makeText(getParentActivity(), "MakuGram: list limit", android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    }
+'''
+    return once(text, PROFILE_CLICK, click + PROFILE_CLICK)
 
 
 SEARCH_BLOB = '46ea8f0048d84ad099d858d6435ba6664bd40c9c'
 SEARCH_REPLACEMENTS = [
-    ("    private final ArrayList<MessageObject> searchResultMessages = new ArrayList<>();", "    private final org.telegram.makugram.SearchProjection<MessageObject> makuSearchProjection = new org.telegram.makugram.SearchProjection<>();\n    private final java.util.List<MessageObject> searchResultMessages = makuSearchProjection.raw();\n    private final java.util.List<MessageObject> makuVisibleMessages = makuSearchProjection.visible();\n    private org.telegram.makugram.SpamFilter makuSearchFilter;\n    private java.util.Set<Long> makuHiddenDialogs = java.util.Collections.emptySet();\n    private boolean makuHiddenOnly() {\n        return !searchResultMessages.isEmpty() && makuVisibleMessages.isEmpty();\n    }"),
+    ("    private final ArrayList<MessageObject> searchResultMessages = new ArrayList<>();", "    private final org.telegram.makugram.SearchProjection<MessageObject> makuSearchProjection = new org.telegram.makugram.SearchProjection<>();\n    private final java.util.List<MessageObject> searchResultMessages = makuSearchProjection.raw();\n    private final java.util.List<MessageObject> makuVisibleMessages = makuSearchProjection.visible();\n    private org.telegram.makugram.SpamFilter makuSearchFilter;\n    private java.util.Set<Long> makuHiddenDialogs = java.util.Collections.emptySet();\n    private org.telegram.makugram.HiddenUsers makuFullHidden = org.telegram.makugram.HiddenUsers.empty();\n    private long makuHiddenOwner;\n    private boolean makuHiddenOnly() {\n        return !searchResultMessages.isEmpty() && makuVisibleMessages.isEmpty();\n    }"),
     ("    public final static int VIEW_TYPE_EMPTY_RESULT = 10;", "    public final static int VIEW_TYPE_EMPTY_RESULT = 10;\n    private static final int VIEW_TYPE_MAKU_HIDDEN = 19003;"),
     ("    public void loadMoreSearchMessages() {\n        if (reqForumId != 0 && reqId != 0) {", "    public void loadMoreSearchMessages() {\n        if (makuHiddenOnly() || reqId != 0 || reqForumId != 0) {\n            return;\n        }\n        if (reqForumId != 0 && reqId != 0) {"),
-    ("                        if (req.offset_id == 0) {\n                            searchResultMessages.clear();\n                        }", "                        if (req.offset_id == 0) {\n                            makuSearchProjection.clear();\n                            makuSearchFilter = org.telegram.makugram.MakuSettings.searchFilter(mContext, UserConfig.getInstance(currentAccount).getClientUserId());\n                            makuHiddenDialogs = org.telegram.makugram.MakuSettings.hiddenDialogs(mContext, UserConfig.getInstance(currentAccount).getClientUserId());\n                        }"),
-    ("                            searchResultMessages.add(msg);", "                            makuSearchProjection.add(msg, value -> !makuHiddenDialogs.contains(value.getDialogId()) && (makuSearchFilter == null || !makuSearchFilter.matches(value.messageOwner.message)));"),
+    ("                        if (req.offset_id == 0) {\n                            searchResultMessages.clear();\n                        }", "                        if (req.offset_id == 0) {\n                            makuSearchProjection.clear();\n                            makuSearchFilter = org.telegram.makugram.MakuSettings.searchFilter(mContext, UserConfig.getInstance(currentAccount).getClientUserId());\n                            makuHiddenDialogs = org.telegram.makugram.MakuSettings.hiddenDialogs(mContext, UserConfig.getInstance(currentAccount).getClientUserId());\n                            makuHiddenOwner = UserConfig.getInstance(currentAccount).getClientUserId();\n                            makuFullHidden = org.telegram.makugram.MakuSettings.activeHiddenUsers(mContext, makuHiddenOwner, org.telegram.makugram.HiddenUsers.Mode.FULL);\n                        }"),
+    ("                            searchResultMessages.add(msg);", "                            makuSearchProjection.add(msg, value -> !makuHiddenDialogs.contains(value.getDialogId()) && !org.telegram.makugram.MakuSettings.matchesHiddenPeer(makuFullHidden, currentAccount, makuHiddenOwner, value.getDialogId()) && !org.telegram.makugram.MakuSettings.matchesHiddenPeer(makuFullHidden, currentAccount, makuHiddenOwner, value.getFromChatId()) && (makuSearchFilter == null || !makuSearchFilter.matches(value.messageOwner.message)));"),
     ("        int messagesCount = searchResultMessages.size();\n        if ((currentMessagesFilter != Filter.All || forceLoadingMessages) && searchResultMessages.isEmpty()) {\n            messagesCount = forceLoadingMessages ? 3 : 1;\n        }", "        int messagesCount = makuVisibleMessages.size();\n        if (makuHiddenOnly()) {\n            messagesCount = 1;\n        } else if ((currentMessagesFilter != Filter.All || forceLoadingMessages) && makuVisibleMessages.isEmpty()) {\n            messagesCount = forceLoadingMessages ? 3 : 1;\n        }"),
     ("            count += 1 + messagesCount + (messagesSearchEndReached ? 0 : 1);", "            count += 1 + messagesCount + (messagesSearchEndReached || makuHiddenOnly() ? 0 : 1);"),
     ("            case VIEW_TYPE_EMPTY_RESULT:\n                view = messagesEmptyLayout", "            case VIEW_TYPE_MAKU_HIDDEN:\n                TextView hidden = new TextView(mContext);\n                hidden.setGravity(Gravity.CENTER);\n                hidden.setPadding(dp(20), dp(16), dp(20), dp(16));\n                hidden.setMinHeight(dp(64));\n                hidden.setTextSize(15);\n                ThemeBind.textColor(hidden, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);\n                view = hidden;\n                break;\n            case VIEW_TYPE_EMPTY_RESULT:\n                view = messagesEmptyLayout"),

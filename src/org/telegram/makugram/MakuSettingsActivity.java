@@ -30,7 +30,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, APPEARANCE, STREAMER, ABOUT }
+    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, STREAMER, ABOUT }
     private final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -165,6 +165,21 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case HIDDEN_DIALOGS:
+                label(tr("Скрытые пользователи (спойлер и маска)", "Hidden users (spoiler and mask)"), true);
+                label(tr("Список и переключатель перенесены. Маска текста, имени и аватара пока не подключена.", "List and switch ported. Text, name and avatar masking is not yet wired."), false);
+                button(tr("Настроить скрытых пользователей…", "Manage hidden users…"), () -> open(Page.MASK_USERS));
+                label(tr("Полное скрытие пользователей (исчезновение)", "Fully hidden users (disappearance)"), true);
+                label(tr("Сейчас исключает автора и личный диалог из обычного глобального поиска. История и список участников пока не скрываются.", "Currently excludes authors and private dialogs from ordinary global message search. History and member lists are not yet hidden."), false);
+                button(tr("Настроить полностью скрытых…", "Manage fully hidden users…"), () -> open(Page.FULL_USERS));
+                button(tr("Прежний фильтр диалогов", "Legacy dialog filter"), () -> open(Page.LEGACY_HIDDEN_DIALOGS));
+                break;
+            case MASK_USERS:
+                hiddenManager(HiddenUsers.Mode.MASK);
+                break;
+            case FULL_USERS:
+                hiddenManager(HiddenUsers.Mode.FULL);
+                break;
+            case LEGACY_HIDDEN_DIALOGS:
                 CheckBox hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
                 label(tr("Введите внутренние числовые ID из меню профиля: положительные для пользователей, отрицательные для чатов. Скрываются только результаты поиска по диалогу, не авторы внутри групп. История и серверные данные не изменяются.", "Enter internal numeric IDs from the profile menu: positive for users, negative for chats. Only search results belonging to those dialogs are hidden, not authors inside groups. History and server data are unchanged."), false);
                 EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
@@ -260,6 +275,41 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         return fragmentView;
     }
+    private void hiddenManager(HiddenUsers.Mode mode) {
+        Context context = content.getContext();
+        CheckBox enabled = toggle(tr("Включено", "Enabled"), MakuSettings.hiddenUsersEnabled(context, userId, mode));
+        enabled.setOnCheckedChangeListener((v, checked) -> {
+            if (accountValid()) MakuSettings.setHiddenUsersEnabled(context, userId, mode, checked);
+        });
+        label(tr("Добавляйте по @username или положительному ID. Изменения сохраняются сразу. Для нового поиска повторите запрос.", "Add by @username or positive user ID. Changes save immediately. Restart a search to refresh results."), false);
+        TextView list = label("", false);
+        Runnable refresh = () -> {
+            if (!accountValid()) return;
+            StringBuilder rows = new StringBuilder();
+            MakuSettings.hiddenUsers(context, userId, mode).entries().forEach((key, date) -> {
+                rows.append(key).append("  ·  ").append(java.text.DateFormat.getDateInstance().format(new java.util.Date(date * 1000L))).append('\n');
+            });
+            list.setText(rows.length() == 0 ? tr("Список пуст", "List is empty") : rows.toString());
+        };
+        EditText identifier = field("@username / ID", "", 64);
+        identifier.setSaveEnabled(false);
+        Runnable add = () -> editHiddenEntry(context, mode, identifier, true, refresh);
+        Runnable remove = () -> editHiddenEntry(context, mode, identifier, false, refresh);
+        button(tr("Добавить", "Add"), add);
+        button(tr("Убрать", "Remove"), remove);
+        refresh.run();
+    }
+    private void editHiddenEntry(Context context, HiddenUsers.Mode mode, EditText identifier, boolean add, Runnable refresh) {
+        if (!accountValid()) return;
+        try {
+            MakuSettings.editHiddenUser(context, userId, mode, identifier.getText().toString(), add);
+            identifier.setError(null);
+            identifier.setText("");
+            refresh.run();
+        } catch (IllegalArgumentException error) {
+            identifier.setError(tr("Недопустимый ID, username или лимит списка", "Invalid ID, username or list limit"));
+        }
+    }
     private String filterDraftError(SpamFilter.DraftError error) {
         switch (error) {
             case RAW_INPUT_TOO_LONG:
@@ -290,6 +340,9 @@ public final class MakuSettingsActivity extends BaseFragment {
             case PRIVACY: return tr("Приватность и безопасность", "Privacy & Security");
             case PROFILE: return tr("Профиль и информация", "Profile & Info");
             case HIDDEN_DIALOGS: return tr("Скрытие пользователей", "Hidden Users");
+            case MASK_USERS: return tr("Скрытые пользователи", "Hidden users");
+            case FULL_USERS: return tr("Полностью скрытые", "Fully hidden users");
+            case LEGACY_HIDDEN_DIALOGS: return tr("Фильтр диалогов", "Dialog filter");
             case APPEARANCE: return tr("Внешний вид", "Appearance");
             case STREAMER: return tr("Режим стримера", "Streamer Mode");
             case ABOUT: return tr("О клиенте", "About MakuGram");

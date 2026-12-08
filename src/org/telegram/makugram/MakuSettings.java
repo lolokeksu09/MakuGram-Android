@@ -11,6 +11,55 @@ public final class MakuSettings {
         if (userId <= 0) throw new IllegalArgumentException("Invalid user ID");
         return context.getSharedPreferences("makugram_user_" + userId, Context.MODE_PRIVATE);
     }
+    private static String hiddenKey(HiddenUsers.Mode mode) {
+        return mode == HiddenUsers.Mode.MASK ? "hiddenUsers" : "fullHiddenUsers";
+    }
+    public static boolean hiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode) {
+        return userId > 0 && prefs(context, userId).getBoolean(hiddenKey(mode) + "Enabled", true);
+    }
+    public static HiddenUsers hiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
+        if (userId <= 0) return HiddenUsers.empty();
+        return HiddenUsers.decode(prefs(context, userId).getString(hiddenKey(mode) + "EntriesV1", ""));
+    }
+    public static HiddenUsers activeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
+        return hiddenUsersEnabled(context, userId, mode) ? hiddenUsers(context, userId, mode) : HiddenUsers.empty();
+    }
+    public static synchronized void setHiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode, boolean enabled) {
+        prefs(context, userId).edit().putBoolean(hiddenKey(mode) + "Enabled", enabled).apply();
+    }
+    private static void writeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode, HiddenUsers users) {
+        prefs(context, userId).edit().putString(hiddenKey(mode) + "EntriesV1", users.encode()).apply();
+    }
+    public static synchronized void editHiddenUser(Context context, long userId, HiddenUsers.Mode mode, String input, boolean add) {
+        HiddenUsers old = hiddenUsers(context, userId, mode);
+        String key = HiddenUsers.normalize(input);
+        if (add && key.equals(Long.toString(userId))) throw new IllegalArgumentException("Cannot hide own account");
+        writeHiddenUsers(context, userId, mode, add ? old.add(key, System.currentTimeMillis() / 1000L) : old.remove(key));
+    }
+    private static java.util.List<String> usernames(int account, long peerId) {
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        if (peerId <= 0) return names;
+        org.telegram.tgnet.TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(peerId);
+        if (user == null) return names;
+        if (user.username != null) names.add(user.username);
+        if (user.usernames != null) for (org.telegram.tgnet.TLRPC.TL_username name : user.usernames) {
+            if (name != null && name.active && name.username != null) names.add(name.username);
+        }
+        return names;
+    }
+    public static boolean matchesHiddenPeer(HiddenUsers list, int account, long owner, long peer) {
+        return !list.entries().isEmpty() && peer > 0 && peer != owner && list.matches(owner, peer, usernames(account, peer));
+    }
+    public static boolean isListed(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
+        return matchesHiddenPeer(hiddenUsers(context, owner, mode), account, owner, peer);
+    }
+    public static synchronized void toggleHiddenPeer(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
+        if (owner <= 0 || peer <= 0 || owner == peer || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner) return;
+        HiddenUsers list = hiddenUsers(context, owner, mode);
+        java.util.List<String> names = usernames(account, peer);
+        HiddenUsers changed = list.matches(owner, peer, names) ? list.removePeer(owner, peer, names) : list.add(Long.toString(peer), System.currentTimeMillis() / 1000L);
+        writeHiddenUsers(context, owner, mode, changed);
+    }
     public static boolean disableReactionAnimations(Context context, long userId) {
         return userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false);
     }

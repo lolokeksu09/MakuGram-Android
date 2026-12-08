@@ -16,3 +16,6 @@ java -cp "$work" org.telegram.makugram.MessageClockTest
 
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/CompactDialogPolicy.java tests/org/telegram/makugram/CompactDialogPolicyTest.java
 java -cp "$work" org.telegram.makugram.CompactDialogPolicyTest
+
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/HiddenUsers.java tests/org/telegram/makugram/HiddenUsersTest.java
+java -cp "$work" org.telegram.makugram.HiddenUsersTest
