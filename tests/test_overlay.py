@@ -183,6 +183,8 @@ class MaskContentOverlayTest(unittest.TestCase):
         self.assertIn("if (!makuContentConcealed()) super.dispatchDraw(canvas);", result)
         self.assertIn("if (makuContentConcealed()) return null;", result)
         self.assertIn("makuCoverTouch(event)", result)
+        self.assertIn("@Override\\n    public boolean onTouchEvent(MotionEvent event) {", result)
+        self.assertNotIn("@Override\\n    private MessageObject makuRevealedMessage", result)
         self.assertIn("ViewConfiguration.getLongPressTimeout()", result)
     def test_preview_removes_thumbnail_and_accessibility_text(self):
         from apply_overlay import MASK_CONTENT_PREVIEW, patch_mask_surface
