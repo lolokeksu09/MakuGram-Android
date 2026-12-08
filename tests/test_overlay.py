@@ -114,4 +114,34 @@ class HiddenUserOverlayTest(unittest.TestCase):
         self.assertIn("makuSearchProjection.add", replacement)
         self.assertEqual(replacement.count("MakuSettings.matchesHiddenPeer("), 2)
 
+class HiddenSurfaceOverlayTest(unittest.TestCase):
+    def test_dialog_projection_keeps_source_and_maps_reorder_ids(self):
+        from apply_overlay import patch_hidden_dialog_list, DIALOG_COUNT, CONTACTS, REORDER
+        source = "\n".join([DIALOG_COUNT, CONTACTS, REORDER])
+        result = patch_hidden_dialog_list(source)
+        self.assertIn("array = new ArrayList<>(array);", result)
+        self.assertIn("array.removeIf(", result)
+        self.assertIn("onlineContacts.removeIf(", result)
+        self.assertIn("dialogs.get(index).id == fromId", result)
+        self.assertIn("dialogs.get(index).id == toId", result)
+        self.assertIn("if (fromIndex < 0 || toIndex < 0) return;", result)
+        with self.assertRaises(ValueError):
+            patch_hidden_dialog_list(source + "\n" + DIALOG_COUNT)
+    def test_notification_projection_and_first_message_consistency(self):
+        from apply_overlay import patch_hidden_notifications, NOTIFICATION_START, NOTIFICATION_LOOP, NOTIFICATION_FIRST
+        source = "\n".join([NOTIFICATION_START, NOTIFICATION_LOOP, NOTIFICATION_FIRST])
+        result = patch_hidden_notifications(source)
+        self.assertIn("new ArrayList<>(messageObjects)", result)
+        self.assertIn("makuVisible.removeIf(", result)
+        self.assertIn("countDownLatch.countDown()", result)
+        self.assertIn("makuVisible.get(a)", result)
+        self.assertIn("makuVisible.get(0)", result)
+        self.assertNotIn("messageObjects.get(0)", result)
+        with self.assertRaises(ValueError):
+            patch_hidden_notifications(NOTIFICATION_START)
+    def test_notification_security_exclusions(self):
+        source = (pathlib.Path(__file__).resolve().parents[1] / "src/org/telegram/makugram/MakuSettings.java").read_text(encoding="utf-8")
+        for guard in ("isOauthPush", "isFcmMessage()", "isStoryPush", "isReactionPush", "TL_messageActionEmpty", "777000L", "489000L", "489001L"):
+            self.assertIn(guard, source)
+
 if __name__ == '__main__': unittest.main()

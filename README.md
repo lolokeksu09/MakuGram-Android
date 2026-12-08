@@ -83,3 +83,7 @@ Reference: MakuGram v1.1.0, `settings_makugram.cpp`, `ShowAppearanceBox`, origin
 ## Port 019 — hidden user lists and global message search
 
 Two independent account-local lists (mask/full) with default-enabled switches, normalized positive IDs and usernames, insertion dates, add/remove settings and profile menu actions. Profile adds stable numeric user IDs and removes matching aliases. Full mode filters cached user identities of dialog and author from ordinary global message search, preserving raw pagination; legacy dialog search settings remain separate. Mask mode only has management UI, not masking. Other search modes, chat/history/participant list, replies, typing and notification suppression remain unimplemented. No Telegram block/server state changes. Source and unit tests added; APK and device QA pending.
+
+### Port 019 follow-up — main list and notification projection
+
+Full hidden mode removes matched positive user dialogs and suggested contacts from the normal expanded main chat list using a local copy. Reordering resolves visible item IDs back to native indices. Both modes suppress ordinary incoming message notifications through a copied queue input; security/service, FCM synthetic, story/reaction and outgoing notifications retain upstream handling. Existing notifications are not purged. No server blocking, read/unread mutation or history changes. Archives, folders, selection, collapsed/transition, other search modes, members, typing, chat messages and visual masking remain pending. Device and APK checks required.

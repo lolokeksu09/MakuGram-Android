@@ -184,6 +184,30 @@ def patch_reaction_effects(text):
         raise ValueError('Reaction overlay already patched')
     return once(text, REACTION_ANCHOR, REACTION_GUARD + '\n' + REACTION_ANCHOR)
 
+
+# Port 019: filter only projected main-list rows and ordinary incoming notifications.
+NOTIFICATIONS_BLOB = 'ddf7585c15a3fef2983671379468f5b0b7da81f4'
+DIALOG_COUNT = "        dialogsCount = array.size();"
+CONTACTS = "                if (onlineContacts.isEmpty()) {\n                    onlineContacts = null;"
+REORDER = "        int fromIndex = fixPosition(fromPosition);\n        int toIndex = fixPosition(toPosition);"
+NOTIFICATION_START = "        notificationsQueue.postRunnable(() -> {\n            boolean added = false;\n            boolean edited = false;\n            boolean storiesUpdated = false;"
+NOTIFICATION_LOOP = "            for (int a = 0; a < messageObjects.size(); a++) {\n                MessageObject messageObject = messageObjects.get(a);"
+NOTIFICATION_FIRST = "                    MessageObject messageObject = messageObjects.get(0);"
+DIALOG_GUARD = "        final long makuOwner = UserConfig.getInstance(currentAccount).getClientUserId();\n        final org.telegram.makugram.HiddenUsers makuFull = !isOnlySelect && !collapsedView && !isTransitionSupport\n                && dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT && folderId == 0\n                ? org.telegram.makugram.MakuSettings.activeHiddenUsers(mContext, makuOwner, org.telegram.makugram.HiddenUsers.Mode.FULL)\n                : org.telegram.makugram.HiddenUsers.empty();\n        if (!makuFull.entries().isEmpty()) {\n            array = new ArrayList<>(array);\n            array.removeIf(dialog -> org.telegram.makugram.MakuSettings.matchesHiddenPeer(makuFull, currentAccount, makuOwner, dialog.id));\n        }\n"
+CONTACT_GUARD = "                if (!makuFull.entries().isEmpty()) {\n                    onlineContacts.removeIf(contact -> org.telegram.makugram.MakuSettings.matchesHiddenPeer(makuFull, currentAccount, makuOwner, contact.user_id));\n                }\n"
+REORDER_BY_ID = "        int fromIndex = fixPosition(fromPosition);\n        int toIndex = fixPosition(toPosition);\n        if (!isOnlySelect && !collapsedView && !isTransitionSupport && dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT && folderId == 0) {\n            Object fromItem = getItem(fromPosition);\n            Object toItem = getItem(toPosition);\n            if (!(fromItem instanceof TLRPC.Dialog) || !(toItem instanceof TLRPC.Dialog)) return;\n            fromIndex = -1;\n            toIndex = -1;\n            long fromId = ((TLRPC.Dialog) fromItem).id;\n            long toId = ((TLRPC.Dialog) toItem).id;\n            for (int index = 0; index < dialogs.size(); index++) {\n                if (dialogs.get(index).id == fromId) fromIndex = index;\n                if (dialogs.get(index).id == toId) toIndex = index;\n            }\n            if (fromIndex < 0 || toIndex < 0) return;\n        }"
+NOTIFICATION_GUARD = "        notificationsQueue.postRunnable(() -> {\n            final long makuOwner = UserConfig.getInstance(currentAccount).getClientUserId();\n            final org.telegram.makugram.HiddenUsers makuMask = org.telegram.makugram.MakuSettings.activeHiddenUsers(ApplicationLoader.applicationContext, makuOwner, org.telegram.makugram.HiddenUsers.Mode.MASK);\n            final org.telegram.makugram.HiddenUsers makuFull = org.telegram.makugram.MakuSettings.activeHiddenUsers(ApplicationLoader.applicationContext, makuOwner, org.telegram.makugram.HiddenUsers.Mode.FULL);\n            final ArrayList<MessageObject> makuVisible = new ArrayList<>(messageObjects);\n            if (!makuMask.entries().isEmpty() || !makuFull.entries().isEmpty()) {\n                makuVisible.removeIf(message -> org.telegram.makugram.MakuSettings.muteHiddenMessage(makuMask, makuFull, currentAccount, makuOwner, message));\n            }\n            if (makuVisible.isEmpty()) {\n                if (countDownLatch != null) countDownLatch.countDown();\n                return;\n            }\n            boolean added = false;\n            boolean edited = false;\n            boolean storiesUpdated = false;"
+
+def patch_hidden_dialog_list(text):
+    text = once(text, DIALOG_COUNT, DIALOG_GUARD + DIALOG_COUNT)
+    text = once(text, CONTACTS, CONTACT_GUARD + CONTACTS)
+    return once(text, REORDER, REORDER_BY_ID)
+
+def patch_hidden_notifications(text):
+    text = once(text, NOTIFICATION_START, NOTIFICATION_GUARD)
+    text = once(text, NOTIFICATION_LOOP, NOTIFICATION_LOOP.replace('messageObjects', 'makuVisible'))
+    return once(text, NOTIFICATION_FIRST, NOTIFICATION_FIRST.replace('messageObjects', 'makuVisible'))
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -224,11 +248,19 @@ def main():
     if reaction_blob != REACTION_BLOB:
         raise SystemExit('ReactionsEffectOverlay.java differs from inspected upstream blob; refusing patch')
     reaction_patched = patch_reaction_effects(reaction_raw.decode('utf-8'))
+    compact_adapter_source = patch_hidden_dialog_list(compact_adapter_source)
+    notifications = checkout / JAVA / 'messenger/NotificationsController.java'
+    notification_raw = notifications.read_bytes()
+    notification_blob = hashlib.sha1(f'blob {len(notification_raw)}\0'.encode('ascii') + notification_raw).hexdigest()
+    if notification_blob != NOTIFICATIONS_BLOB:
+        raise SystemExit('NotificationsController.java differs from inspected upstream blob; refusing patch')
+    notification_patched = patch_hidden_notifications(notification_raw.decode('utf-8'))
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
+    notifications.write_text(notification_patched, encoding='utf-8')
     reaction.write_text(reaction_patched, encoding='utf-8')
     compact_cell.write_text(compact_cell_source, encoding='utf-8')
     compact_adapter.write_text(compact_adapter_source, encoding='utf-8')

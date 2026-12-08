@@ -50,6 +50,18 @@ public final class MakuSettings {
     public static boolean matchesHiddenPeer(HiddenUsers list, int account, long owner, long peer) {
         return !list.entries().isEmpty() && peer > 0 && peer != owner && list.matches(owner, peer, usernames(account, peer));
     }
+    /** Ordinary incoming messages only. Security, service, story and reaction pushes retain native handling. */
+    public static boolean muteHiddenMessage(HiddenUsers mask, HiddenUsers full, int account, long owner, org.telegram.messenger.MessageObject message) {
+        if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
+                || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+        long dialog = message.getDialogId();
+        long author = message.getFromChatId();
+        if (dialog == 777000L || dialog == 489000L || dialog == 489001L
+                || author == 777000L || author == 489000L || author == 489001L) return false;
+        return matchesHiddenPeer(mask, account, owner, dialog) || matchesHiddenPeer(mask, account, owner, author)
+                || matchesHiddenPeer(full, account, owner, dialog) || matchesHiddenPeer(full, account, owner, author);
+    }
     public static boolean isListed(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
         return matchesHiddenPeer(hiddenUsers(context, owner, mode), account, owner, peer);
     }
