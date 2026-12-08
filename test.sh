@@ -29,3 +29,7 @@ java -cp "$work" org.telegram.makugram.CurrencyAmountsTest
 # Port 032: pure membership-period boundary checks.
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/NewbiePeriod.java tests/org/telegram/makugram/NewbiePeriodTest.java
 java -cp "$work" org.telegram.makugram.NewbiePeriodTest
+
+# Port 033: fit without enlarging known small photos.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/MediaFitPolicy.java tests/org/telegram/makugram/MediaFitPolicyTest.java
+java -cp "$work" org.telegram.makugram.MediaFitPolicyTest

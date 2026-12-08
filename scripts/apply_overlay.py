@@ -563,6 +563,26 @@ def patch_newbie_badge(text):
         raise ValueError('Newbie badge overlay already applied')
     return once(text, NEWBIE_NAME_ANCHOR, NEWBIE_NAME_ANCHOR + '\n' + NEWBIE_NAME_INSERT)
 
+# Port 033: ordinary message photo fit; match all known draw/blur paths.
+MEDIA_FIT_REPLACEMENTS = [
+    ("    private void drawCenterImageInternal(Canvas canvas, float currentMirror, float alpha) {", "    private float makuPhotoFitScale(MessageObject message, float bitmapWidth, float bitmapHeight, float nativeFit) {\n        if (currentEditMode != EDIT_MODE_NONE || switchingToMode != -1 || !imagesArrLocals.isEmpty()\n                || pageBlocksAdapter != null || sendPhotoType == SELECT_TYPE_AVATAR || sendPhotoType == SELECT_TYPE_STICKER\n                || parentActivity == null) return nativeFit;\n        return org.telegram.makugram.MakuSettings.photoFitScale(parentActivity, currentAccount, message, bitmapWidth, bitmapHeight, nativeFit);\n    }\n\n    private float makuAdjacentPhotoFitScale(int index, float bitmapWidth, float bitmapHeight, float nativeFit) {\n        return index >= 0 && index < imagesArr.size()\n                ? makuPhotoFitScale(imagesArr.get(index), bitmapWidth, bitmapHeight, nativeFit) : nativeFit;\n    }\n\n    private void drawCenterImageInternal(Canvas canvas, float currentMirror, float alpha) {", 1),
+    ("                        scale = Math.min(containerWidth / (float) width, containerHeight / (float) height);\n                    }\n                    width *= scale;", "                        scale = Math.min(containerWidth / (float) width, containerHeight / (float) height);\n                        if (!isCurrentVideo && !drawTextureView) scale = makuPhotoFitScale(currentMessageObject, width, height, scale);\n                    }\n                    width *= scale;", 1),
+    ("            float scale = Math.min(containerWidth / (float) originalWidth, containerHeight / (float) originalHeight);\n            int width = (int) (originalWidth * scale);", "            float scale = Math.min(containerWidth / (float) originalWidth, containerHeight / (float) originalHeight);\n            if (!isCurrentVideo && !drawTextureView) scale = makuPhotoFitScale(currentMessageObject, originalWidth, originalHeight, scale);\n            int width = (int) (originalWidth * scale);", 2),
+    ("                        S = Math.min(containerWidth / W, containerHeight / H);\n                    }\n                    W *= S;", "                        S = Math.min(containerWidth / W, containerHeight / H);\n                        if (!isCurrentVideo && !drawTextureView) S = makuPhotoFitScale(currentMessageObject, W, H, S);\n                    }\n                    W *= S;", 1),
+    ("                if (!rightImageIsVideo && rightCropState != null && rightCropTransform.hasViewTransform()) {\n                    applyCrop(canvas, containerWidth, containerHeight, bitmapWidth, bitmapHeight, 1f, rightCropTransform, rightCropState);\n                }\n                float scaleX = containerWidth / (float) bitmapWidth;\n                float scaleY = containerHeight / (float) bitmapHeight;\n                float scale = Math.min(scaleX, scaleY);", "                if (!rightImageIsVideo && rightCropState != null && rightCropTransform.hasViewTransform()) {\n                    applyCrop(canvas, containerWidth, containerHeight, bitmapWidth, bitmapHeight, 1f, rightCropTransform, rightCropState);\n                }\n                float scaleX = containerWidth / (float) bitmapWidth;\n                float scaleY = containerHeight / (float) bitmapHeight;\n                float scale = Math.min(scaleX, scaleY);\n                scale = makuAdjacentPhotoFitScale(currentIndex + 1, bitmapWidth, bitmapHeight, scale);", 1),
+    ("                if (!rightImageIsVideo && rightCropState != null && rightCropTransform.hasViewTransform()) {\n                    applyCrop(canvas, containerWidth, containerHeight, bitmapWidth, bitmapHeight, 1f, rightCropTransform, rightCropState);\n                }\n\n                float scaleX = containerWidth / (float) bitmapWidth;\n                float scaleY = containerHeight / (float) bitmapHeight;\n                float scale = Math.min(scaleX, scaleY);", "                if (!rightImageIsVideo && rightCropState != null && rightCropTransform.hasViewTransform()) {\n                    applyCrop(canvas, containerWidth, containerHeight, bitmapWidth, bitmapHeight, 1f, rightCropTransform, rightCropState);\n                }\n\n                float scaleX = containerWidth / (float) bitmapWidth;\n                float scaleY = containerHeight / (float) bitmapHeight;\n                float scale = Math.min(scaleX, scaleY);\n                scale = makuAdjacentPhotoFitScale(currentIndex + 1, bitmapWidth, bitmapHeight, scale);", 1),
+    ("                if (!leftImageIsVideo && leftCropState != null && leftCropTransform.hasViewTransform()) {\n                    applyCrop(canvas, containerWidth, containerHeight, bitmapWidth, bitmapHeight, currentScale, leftCropTransform, leftCropState);\n                }\n                float scaleX = containerWidth / (float) bitmapWidth;\n                float scaleY = containerHeight / (float) bitmapHeight;\n                float scale = Math.min(scaleX, scaleY);", "                if (!leftImageIsVideo && leftCropState != null && leftCropTransform.hasViewTransform()) {\n                    applyCrop(canvas, containerWidth, containerHeight, bitmapWidth, bitmapHeight, currentScale, leftCropTransform, leftCropState);\n                }\n                float scaleX = containerWidth / (float) bitmapWidth;\n                float scaleY = containerHeight / (float) bitmapHeight;\n                float scale = Math.min(scaleX, scaleY);\n                scale = makuAdjacentPhotoFitScale(currentIndex - 1, bitmapWidth, bitmapHeight, scale);", 2),
+]
+
+def patch_media_fit(text):
+    if 'private float makuPhotoFitScale(' in text:
+        raise ValueError('Media fit overlay already applied')
+    for old, new, count in MEDIA_FIT_REPLACEMENTS:
+        if text.count(old) != count:
+            raise ValueError('Unexpected media-fit anchor count: ' + old[:80])
+        text = text.replace(old, new)
+    return text
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -641,6 +661,7 @@ def main():
         target.write_bytes(raw)
     mask_search.write_text(mask_search_source, encoding='utf-8')
     mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
+    gallery_viewer_source = patch_media_fit(gallery_viewer_source)
     gallery_viewer.write_text(gallery_viewer_source, encoding='utf-8')
     media_attach.write_text(media_attach_source, encoding='utf-8')
     media_send_alert.write_text(media_send_alert_source, encoding='utf-8')

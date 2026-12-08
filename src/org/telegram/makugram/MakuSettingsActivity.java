@@ -389,7 +389,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case MEDIA:
                 label(tr("Просмотр и отправка медиа", "Media viewing and sending"), true);
-                label(tr("Штатный просмотрщик Android уже вписывает медиа в экран с сохранением пропорций.", "The native Android viewer already fits media to the screen while preserving aspect ratio."), false);
+                CheckBox mediaFit = toggle(tr("Всегда открывать медиа по размеру экрана", "Always open media fit to screen"), MakuSettings.alwaysZoomMediaToScreen(getContext(), userId));
+                label(tr("При выключении небольшие обычные фотографии открываются без увеличения сверх известного размера. Большие изображения вписываются в экран; ручной зум доступен. Видео и редактор работают штатно.", "When disabled, ordinary small photos do not upscale beyond their known dimensions. Large photos fit the screen; manual zoom remains available. Video and editor keep native behavior."), false);
                 CheckBox mediaResolution = toggle(tr("Показывать разрешение медиа", "Show media resolution"), prefs.getBoolean("showMediaResolution", false));
                 label(tr("Добавляет размер фото или метаданные видео в просмотрщике сообщений и предпросмотре неизменённых локальных медиа перед отправкой.", "Adds photo dimensions or video metadata to the message viewer and unedited local media preview before sending."), false);
                 CheckBox mediaWheel = toggle(tr("Громкость колесом мыши", "Mouse wheel volume control"), prefs.getBoolean("videoVolumeWheel", false));
@@ -402,7 +403,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Включает штатное HD при выборе фото или съёмке в обычном чате. Можно вручную выбрать обычное качество. Размер определяется Telegram Android.", "Uses native HD when selecting or capturing a photo in an ordinary chat. Standard quality remains selectable. Telegram Android determines the output size."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    prefs.edit().putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).putBoolean("expandMediaSendDialog", mediaExpand.isChecked()).putBoolean("fullscreenMediaSelection", fullscreenSelection.isChecked()).apply();
+                    prefs.edit().putBoolean("alwaysZoomMediaToScreen", mediaFit.isChecked()).putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).putBoolean("expandMediaSendDialog", mediaExpand.isChecked()).putBoolean("fullscreenMediaSelection", fullscreenSelection.isChecked()).apply();
                     finishFragment();
                 });
                 break;

@@ -357,6 +357,32 @@ public final class MakuSettings {
         catch (ClassCastException invalid) { return false; }
     }
 
+    public static boolean alwaysZoomMediaToScreen(Context context, long owner) {
+        if (context == null || owner <= 0) return true;
+        try { return prefs(context, owner).getBoolean("alwaysZoomMediaToScreen", true); }
+        catch (ClassCastException invalid) { return true; }
+    }
+
+    /** Preserve native fit when original dimensions are absent or the mode is not supported. */
+    public static float photoFitScale(Context context, int account,
+            org.telegram.messenger.MessageObject message, float bitmapWidth, float bitmapHeight, float nativeFit) {
+        if (context == null || message == null || message.currentAccount != account
+                || !ordinaryViewerMedia(message) || message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO
+                || message.isLivePhoto()) return nativeFit;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (alwaysZoomMediaToScreen(context, owner)) return nativeFit;
+        org.telegram.tgnet.TLRPC.Photo photo = message.getPhoto();
+        if (photo == null || photo.sizes == null) return nativeFit;
+        int w = 0, h = 0;
+        for (org.telegram.tgnet.TLRPC.PhotoSize size : photo.sizes) {
+            if (size != null && size.w > 0 && size.h > 0 && (long) size.w * size.h > (long) w * h) {
+                w = size.w;
+                h = size.h;
+            }
+        }
+        return MediaFitPolicy.cap(nativeFit, bitmapWidth, bitmapHeight, w, h);
+    }
+
     public static boolean videoVolumeWheel(Context context, int account) {
         if (context == null) return false;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();

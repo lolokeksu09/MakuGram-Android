@@ -641,4 +641,30 @@ class NewbieBadgeOverlayTest(unittest.TestCase):
         self.assertIn('putInt("newbiePeriodDays", days)', activity)
         self.assertIn('if (!NewbiePeriod.valid(days))', activity)
 
+class MediaFitOverlayTest(unittest.TestCase):
+    def test_draw_and_blur_anchors_and_scopes(self):
+        from apply_overlay import MEDIA_FIT_REPLACEMENTS, patch_media_fit
+        fixture = '\n\n'.join(old for old, _, count in MEDIA_FIT_REPLACEMENTS for _ in range(count))
+        result = patch_media_fit(fixture)
+        self.assertIn('!imagesArrLocals.isEmpty()', result)
+        self.assertIn('pageBlocksAdapter != null', result)
+        self.assertIn('switchingToMode != -1', result)
+        self.assertIn('!isCurrentVideo && !drawTextureView', result)
+        self.assertIn('currentIndex + 1', result)
+        self.assertIn('currentIndex - 1', result)
+        self.assertIn('MakuSettings.photoFitScale', result)
+        self.assertEqual(result.count('if (!isCurrentVideo && !drawTextureView)'), 4)
+        for bad in ('', fixture + '\n' + MEDIA_FIT_REPLACEMENTS[0][0], result):
+            with self.assertRaises(ValueError):
+                patch_media_fit(bad)
+
+    def test_preference_wiring(self):
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        self.assertIn('getBoolean("alwaysZoomMediaToScreen", true)', settings)
+        self.assertIn('putBoolean("alwaysZoomMediaToScreen", mediaFit.isChecked())', activity)
+        self.assertIn('message.currentAccount != account', settings)
+        self.assertIn('MediaFitPolicy.cap(nativeFit, bitmapWidth, bitmapHeight, w, h)', settings)
+
 if __name__ == '__main__': unittest.main()
