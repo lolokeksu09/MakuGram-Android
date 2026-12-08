@@ -77,4 +77,25 @@ class CompactOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_compact('old old', [('old', 'new')])
 
+class ReactionOverlayTest(unittest.TestCase):
+    def test_account_guard_precedes_overlay_creation(self):
+        from apply_overlay import patch_reaction_effects, REACTION_ANCHOR
+        fixture = REACTION_ANCHOR + '\n        if (!animationEnabled) { return; }\n        ReactionsEffectOverlay reactionsEffectOverlay = new ReactionsEffectOverlay();'
+        result = patch_reaction_effects(fixture)
+        self.assertIn('UserConfig.getInstance(currentAccount).getClientUserId()', result)
+        self.assertLess(result.index('MakuSettings.disableReactionAnimations('), result.index(REACTION_ANCHOR))
+        self.assertTrue(result.endswith(fixture))
+    def test_missing_duplicate_and_reapply(self):
+        from apply_overlay import patch_reaction_effects, REACTION_ANCHOR
+        for invalid in ('other', REACTION_ANCHOR + '\n' + REACTION_ANCHOR, patch_reaction_effects(REACTION_ANCHOR)):
+            with self.assertRaises(ValueError):
+                patch_reaction_effects(invalid)
+    def test_preference_wiring(self):
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        self.assertIn('userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false)', settings)
+        self.assertIn('prefs.getBoolean("disableReactionAnimations", false)', activity)
+        self.assertIn('.putBoolean("disableReactionAnimations", reactionEffects.isChecked())', activity)
+
 if __name__ == '__main__': unittest.main()

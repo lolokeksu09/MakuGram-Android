@@ -145,6 +145,15 @@ def checked_compact(checkout, relative, expected, replacements):
         raise ValueError('Compact source differs: ' + relative)
     return path, patch_compact(raw.decode('utf-8'), replacements)
 
+REACTION_BLOB = 'e7a193312edff85c0d8b23f31339d31522d396d8'
+REACTION_ANCHOR = "        boolean animationEnabled = MessagesController.getGlobalMainSettings().getBoolean(\"view_animations\", true);"
+REACTION_GUARD = "        if (org.telegram.makugram.MakuSettings.disableReactionAnimations(baseFragment.getParentActivity(), org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId())) {\n            return;\n        }"
+
+def patch_reaction_effects(text):
+    if 'MakuSettings.disableReactionAnimations(' in text:
+        raise ValueError('Reaction overlay already patched')
+    return once(text, REACTION_ANCHOR, REACTION_GUARD + '\n' + REACTION_ANCHOR)
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -179,11 +188,18 @@ def main():
     clock_patched = patch_clock(clock_raw.decode('utf-8'))
     compact_cell, compact_cell_source = checked_compact(checkout, 'ui/Cells/DialogCell.java', COMPACT_CELL_BLOB, COMPACT_CELL_REPLACEMENTS)
     compact_adapter, compact_adapter_source = checked_compact(checkout, 'ui/Adapters/DialogsAdapter.java', COMPACT_ADAPTER_BLOB, COMPACT_ADAPTER_REPLACEMENTS)
+    reaction = checkout / JAVA / 'ui/Components/Reactions/ReactionsEffectOverlay.java'
+    reaction_raw = reaction.read_bytes()
+    reaction_blob = hashlib.sha1(f'blob {len(reaction_raw)}\0'.encode('ascii') + reaction_raw).hexdigest()
+    if reaction_blob != REACTION_BLOB:
+        raise SystemExit('ReactionsEffectOverlay.java differs from inspected upstream blob; refusing patch')
+    reaction_patched = patch_reaction_effects(reaction_raw.decode('utf-8'))
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
+    reaction.write_text(reaction_patched, encoding='utf-8')
     compact_cell.write_text(compact_cell_source, encoding='utf-8')
     compact_adapter.write_text(compact_adapter_source, encoding='utf-8')
     clock.write_text(clock_patched, encoding='utf-8')

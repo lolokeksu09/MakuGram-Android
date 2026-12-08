@@ -229,9 +229,11 @@ public final class MakuSettingsActivity extends BaseFragment {
             case APPEARANCE:
                 CheckBox compact = toggle(tr("Компактный список чатов", "Compact chat list"), prefs.getBoolean("compactChatList", false));
                 label(tr("Уменьшает высоту обычных строк основного списка и скрывает предпросмотр сообщений. Архив, форумы, сообщества, папки и специальные режимы сохраняют обычный вид. При включённых премиум-метках папок компактный режим не применяется. Перезапустите клиент после сохранения.", "Reduces ordinary main-list row height and hides message previews. Archive, forums, communities, folders and special modes keep their native layout. Compact mode is not applied when premium folder tags are enabled. Restart the client after saving."), false);
+                CheckBox reactionEffects = toggle(tr("Отключить анимации реакций", "Disable reaction animations"), prefs.getBoolean("disableReactionAnimations", false));
+                label(tr("Отключает большие эмодзи и эффекты частиц при реакциях в чатах. Реакции отправляются как обычно; эффекты викторин, кубиков и историй не меняются.", "Disables large emoji and particle overlays for chat reactions. Reactions are sent normally; quiz, dice and story effects are unchanged."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    prefs.edit().putBoolean("compactChatList", compact.isChecked()).apply();
+                    prefs.edit().putBoolean("compactChatList", compact.isChecked()).putBoolean("disableReactionAnimations", reactionEffects.isChecked()).apply();
                     finishFragment();
                 });
                 break;
