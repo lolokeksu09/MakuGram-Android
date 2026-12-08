@@ -144,4 +144,25 @@ class HiddenSurfaceOverlayTest(unittest.TestCase):
         for guard in ("isOauthPush", "isFcmMessage()", "isStoryPush", "isReactionPush", "TL_messageActionEmpty", "777000L", "489000L", "489001L"):
             self.assertIn(guard, source)
 
+class MaskSurfaceOverlayTest(unittest.TestCase):
+    def test_dialog_masks_name_avatar_accessibility_without_user_mutation(self):
+        from apply_overlay import MASK_DIALOG_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MASK_DIALOG_REPLACEMENTS), MASK_DIALOG_REPLACEMENTS)
+        self.assertIn("nameString = org.telegram.makugram.MakuSettings.hiddenUserLabel()", result)
+        self.assertIn("avatarDrawable.setHiddenUserPlaceholder()", result)
+        self.assertIn("event.getText().clear()", result)
+        self.assertNotIn("user.first_name =", result)
+    def test_search_masks_name_status_avatar_and_accessibility(self):
+        from apply_overlay import MASK_SEARCH_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MASK_SEARCH_REPLACEMENTS), MASK_SEARCH_REPLACEMENTS)
+        self.assertIn("if (makuMasked) statusString = null;", result)
+        self.assertIn("avatarDrawable.setHiddenUserPlaceholder()", result)
+        self.assertIn("info.setContentDescription(org.telegram.makugram.MakuSettings.hiddenUserLabel())", result)
+    def test_placeholder_and_anchor_rejection(self):
+        from apply_overlay import MASK_AVATAR_REPLACEMENTS, patch_mask_surface
+        old = MASK_AVATAR_REPLACEMENTS[0][0]
+        self.assertIn("drawDeleted = true;", patch_mask_surface(old, MASK_AVATAR_REPLACEMENTS))
+        with self.assertRaises(ValueError):
+            patch_mask_surface(old + old, MASK_AVATAR_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

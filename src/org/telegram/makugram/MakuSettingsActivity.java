@@ -166,7 +166,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case HIDDEN_DIALOGS:
                 label(tr("Скрытые пользователи (спойлер и маска)", "Hidden users (spoiler and mask)"), true);
-                label(tr("Список и отключение обычных входящих уведомлений перенесены. Маска текста, имени и аватара пока не подключена.", "List and ordinary incoming notification suppression ported. Text, name and avatar masking is not yet wired."), false);
+                label(tr("Маскирует имя и аватар в обычных личных диалогах и строках поиска, глушит обычные входящие уведомления. Для обновления видимых строк перезапустите клиент. Текст, медиа и другие экраны пока не покрыты.", "Masks names and avatars in ordinary private dialog rows and search profile rows, and mutes ordinary incoming notifications. Restart the client to refresh visible rows. Message text, media and other screens are not covered yet."), false);
                 button(tr("Настроить скрытых пользователей…", "Manage hidden users…"), () -> open(Page.MASK_USERS));
                 label(tr("Полное скрытие пользователей (исчезновение)", "Fully hidden users (disappearance)"), true);
                 label(tr("Исключает автора и личный диалог из обычного глобального поиска, основного списка чатов и обычных входящих уведомлений. Для списка чатов может потребоваться перезапуск. История и участники пока не скрываются.", "Excludes authors and private dialogs from ordinary global message search, the main chat list and ordinary incoming notifications. Restart may be required for the chat list. History and members are not yet hidden."), false);

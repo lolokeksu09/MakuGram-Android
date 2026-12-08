@@ -208,6 +208,39 @@ def patch_hidden_notifications(text):
     text = once(text, NOTIFICATION_LOOP, NOTIFICATION_LOOP.replace('messageObjects', 'makuVisible'))
     return once(text, NOTIFICATION_FIRST, NOTIFICATION_FIRST.replace('messageObjects', 'makuVisible'))
 
+
+# Port 019: local name/avatar projection only; no TLRPC.User mutations.
+MASK_SEARCH_BLOB = '09db0b904a76a8e139898fadbf29bb29d36981cb'
+MASK_AVATAR_BLOB = '5dd8e5f4150b2e27c891ebe4ae0e8b4335a4439f'
+MASK_DIALOG_REPLACEMENTS = [
+    ("    private boolean updateLayout;", "    private boolean updateLayout;\n    private boolean makuMaskedDialogUser() {\n        return isDialogCell && customDialog == null && currentDialogFolderId == 0\n                && currentDialogCommunityId == 0 && !isTopic && !useFromUserAsAvatar\n                && org.telegram.makugram.MakuSettings.isMaskedUser(getContext(), currentAccount, user);\n    }\n"),
+    ("        int timeWidth;\n        if (drawTime) {", "        if (makuMaskedDialogUser()) {\n            nameString = org.telegram.makugram.MakuSettings.hiddenUserLabel();\n            drawVerified = false;\n            drawBotVerified = false;\n            drawPremium = false;\n            drawScam = 0;\n        }\n\n        int timeWidth;\n        if (drawTime) {"),
+    ("                if (useFromUserAsAvatar && message != null) {\n                    avatarDrawable.setInfo(currentAccount, message.getFromPeerObject());", "                if (makuMaskedDialogUser()) {\n                    avatarDrawable.setHiddenUserPlaceholder();\n                    avatarImage.setImage(null, null, avatarDrawable, null, null, 0);\n                } else if (useFromUserAsAvatar && message != null) {\n                    avatarDrawable.setInfo(currentAccount, message.getFromPeerObject());"),
+    ("    public void onPopulateAccessibilityEvent(AccessibilityEvent event) {\n        super.onPopulateAccessibilityEvent(event);", "    public void onPopulateAccessibilityEvent(AccessibilityEvent event) {\n        super.onPopulateAccessibilityEvent(event);\n        if (makuMaskedDialogUser()) {\n            String description = org.telegram.makugram.MakuSettings.hiddenUserLabel();\n            event.getText().clear();\n            event.setContentDescription(description);\n            setContentDescription(description);\n            return;\n        }"),
+    ("    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {\n        super.onInitializeAccessibilityNodeInfo(info);", "    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {\n        super.onInitializeAccessibilityNodeInfo(info);\n        if (makuMaskedDialogUser()) {\n            info.setText(org.telegram.makugram.MakuSettings.hiddenUserLabel());\n            info.setContentDescription(org.telegram.makugram.MakuSettings.hiddenUserLabel());\n        }"),
+]
+MASK_SEARCH_REPLACEMENTS = [
+    ("        nameString = AndroidUtilities.replaceNewLines(nameString);", "        final boolean makuMasked = org.telegram.makugram.MakuSettings.isMaskedUser(getContext(), currentAccount, user);\n        if (makuMasked) nameString = org.telegram.makugram.MakuSettings.hiddenUserLabel();\n        nameString = AndroidUtilities.replaceNewLines(nameString);"),
+    ("        if (!TextUtils.isEmpty(statusString)) {\n            CharSequence statusStringFinal", "        if (makuMasked) statusString = null;\n        if (!TextUtils.isEmpty(statusString)) {\n            CharSequence statusStringFinal"),
+    ("        if (user != null) {\n            avatarDrawable.setInfo(currentAccount, user);\n            if (UserObject.isReplyUser(user)) {", "        if (org.telegram.makugram.MakuSettings.isMaskedUser(getContext(), currentAccount, user)) {\n            avatarDrawable.setHiddenUserPlaceholder();\n            avatarImage.setImage(null, null, avatarDrawable, null, null, 0);\n        } else if (user != null) {\n            avatarDrawable.setInfo(currentAccount, user);\n            if (UserObject.isReplyUser(user)) {"),
+    ("        StringBuilder builder = new StringBuilder();\n        if (nameLayout != null) {", "        if (org.telegram.makugram.MakuSettings.isMaskedUser(getContext(), currentAccount, user)) {\n            info.setText(org.telegram.makugram.MakuSettings.hiddenUserLabel());\n            info.setContentDescription(org.telegram.makugram.MakuSettings.hiddenUserLabel());\n            if (checkBox != null && checkBox.isChecked()) {\n                info.setCheckable(true);\n                info.setChecked(true);\n                info.setClassName(\"android.widget.CheckBox\");\n            }\n            return;\n        }\n        StringBuilder builder = new StringBuilder();\n        if (nameLayout != null) {"),
+]
+MASK_AVATAR_REPLACEMENTS = [
+    ("    public void setInfo(long id) {", "    /** Presentation-only placeholder. Never alter the original TLRPC.User. */\n    public void setHiddenUserPlaceholder() {\n        setInfo(0L);\n        drawDeleted = true;\n        invalidateSelf();\n    }\n\n    public void setInfo(long id) {"),
+]
+def patch_mask_surface(text, replacements):
+    for old, new in replacements:
+        text = once(text, old, new)
+    return text
+
+def checked_mask_surface(checkout, relative, expected, replacements):
+    path = checkout / JAVA / relative
+    raw = path.read_bytes()
+    blob = hashlib.sha1(f'blob {len(raw)}\0'.encode('ascii') + raw).hexdigest()
+    if blob != expected:
+        raise ValueError('Mask source differs: ' + relative)
+    return path, patch_mask_surface(raw.decode('utf-8'), replacements)
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -255,11 +288,16 @@ def main():
     if notification_blob != NOTIFICATIONS_BLOB:
         raise SystemExit('NotificationsController.java differs from inspected upstream blob; refusing patch')
     notification_patched = patch_hidden_notifications(notification_raw.decode('utf-8'))
+    compact_cell_source = patch_mask_surface(compact_cell_source, MASK_DIALOG_REPLACEMENTS)
+    mask_search, mask_search_source = checked_mask_surface(checkout, 'ui/Cells/ProfileSearchCell.java', MASK_SEARCH_BLOB, MASK_SEARCH_REPLACEMENTS)
+    mask_avatar, mask_avatar_source = checked_mask_surface(checkout, 'ui/Components/AvatarDrawable.java', MASK_AVATAR_BLOB, MASK_AVATAR_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
+    mask_search.write_text(mask_search_source, encoding='utf-8')
+    mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
     notifications.write_text(notification_patched, encoding='utf-8')
     reaction.write_text(reaction_patched, encoding='utf-8')
     compact_cell.write_text(compact_cell_source, encoding='utf-8')

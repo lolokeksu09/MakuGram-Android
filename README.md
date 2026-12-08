@@ -87,3 +87,7 @@ Two independent account-local lists (mask/full) with default-enabled switches, n
 ### Port 019 follow-up — main list and notification projection
 
 Full hidden mode removes matched positive user dialogs and suggested contacts from the normal expanded main chat list using a local copy. Reordering resolves visible item IDs back to native indices. Both modes suppress ordinary incoming message notifications through a copied queue input; security/service, FCM synthetic, story/reaction and outgoing notifications retain upstream handling. Existing notifications are not purged. No server blocking, read/unread mutation or history changes. Archives, folders, selection, collapsed/transition, other search modes, members, typing, chat messages and visual masking remain pending. Device and APK checks required.
+
+### Port 019 follow-up — local identity masking
+
+MASK projects the localized hidden-user label and deleted-account placeholder in ordinary private DialogCell rows and ProfileSearchCell rows; search subtitle and covered accessibility identity are suppressed. Original TLRPC.User and image data remain unchanged. Other screens, status adornments, message previews, text/media spoiler, archived summary, participant lists and live refresh are not fully covered. Existing visible rows may require restarting. No claim of global privacy protection or device acceptance.

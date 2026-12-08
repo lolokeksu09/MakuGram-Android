@@ -62,6 +62,17 @@ public final class MakuSettings {
         return matchesHiddenPeer(mask, account, owner, dialog) || matchesHiddenPeer(mask, account, owner, author)
                 || matchesHiddenPeer(full, account, owner, dialog) || matchesHiddenPeer(full, account, owner, author);
     }
+    public static String hiddenUserLabel() {
+        return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
+                ? "Скрытый пользователь" : "Hidden user";
+    }
+    public static boolean isMaskedUser(Context context, int account, org.telegram.tgnet.TLRPC.User user) {
+        if (user == null || user.id <= 0 || user.self || org.telegram.messenger.UserObject.isService(user.id)
+                || user.id == 489000L || user.id == 489001L) return false;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
+        return matchesHiddenPeer(mask, account, owner, user.id);
+    }
     public static boolean isListed(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
         return matchesHiddenPeer(hiddenUsers(context, owner, mode), account, owner, peer);
     }
