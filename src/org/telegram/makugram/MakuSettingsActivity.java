@@ -182,6 +182,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Кнопка в основном списке переключает все чаты и непрочитанные. Режим MakuGram временный; штатные настройки папок сохраняются.", "A main-list button switches between all chats and unread chats. MakuGram mode is temporary; native folder settings are retained."), false);
                 CheckBox withoutAuthor = toggle(tr("Переслать без автора", "Forward without author"), prefs.getBoolean("forwardWithoutAuthor", true));
                 label(tr("Добавляет отдельное действие в меню обычного одиночного текста, фото или видео. Штатные запреты пересылки сохраняются.", "Adds a separate action to the menu of ordinary standalone text, photo or video. Native forwarding restrictions are retained."), false);
+                CheckBox expandedSelection = toggle(tr("Выделение до 1000 сообщений", "Select up to 1000 messages"), prefs.getBoolean("increaseMessageSelectLimit", true));
+                label(tr("В обычном чате свыше 100 доступны только пересылка одиночного текста, фото и видео в один чат. Для остальных действий и разделов действует лимит 100.", "Above 100 in ordinary chats, only forwarding standalone text, photos and videos to one chat is available. Other actions and sections keep the limit of 100."), false);
                 CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
                 label(tr("Время отправки обычных сообщений в формате ЧЧ:ММ:СС. Применяется при повторном открытии чата. Особые метки времени сохраняются.", "Ordinary message send times use HH:mm:ss. Reopen the chat to apply. Special timestamp labels are preserved."), false);
                 CheckBox historySpam = toggle(tr("Скрывать спам в истории", "Hide spam in chat history"), prefs.getBoolean("spamFilterEnabled", false));
@@ -236,7 +238,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                         result.setText(error + "\n" + tr("Изменения не сохранены.", "Changes were not saved."));
                         return;
                     }
-                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).putBoolean("forwardWithoutAuthor", withoutAuthor.isChecked()).apply();
+                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).putBoolean("forwardWithoutAuthor", withoutAuthor.isChecked()).putBoolean("increaseMessageSelectLimit", expandedSelection.isChecked()).apply();
                     finishFragment();
                 });
                 break;
@@ -360,7 +362,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 CheckBox mediaWheel = toggle(tr("Громкость колесом мыши", "Mouse wheel volume control"), prefs.getBoolean("videoVolumeWheel", false));
                 label(tr("Внешняя мышь регулирует системную громкость медиа при просмотре обычного видео. Жесты пальцем не меняются.", "An external mouse adjusts system media volume while viewing ordinary video. Touch gestures are unchanged."), false);
                 CheckBox fullscreenSelection = toggle(tr("Выделение медиа в просмотрщике", "Fullscreen media selection"), prefs.getBoolean("fullscreenMediaSelection", false));
-                label(tr("В меню обычного просмотрщика можно выделять фото и видео. Выбор сохраняется в чате, где доступны штатные действия. Лимит 100 и запреты пересылки сохраняются.", "Select photos and videos from the ordinary viewer menu. Selection is retained in the chat with native actions. The limit of 100 and forwarding restrictions remain."), false);
+                label(tr("В меню обычного просмотрщика можно выделять фото и видео. Выбор сохраняется в чате, где доступны штатные действия. Расширенный лимит действует только для разрешённых сообщений обычного чата. Запреты пересылки сохраняются.", "Select photos and videos from the ordinary viewer menu. Selection is retained in the chat with native actions. The expanded limit applies only to eligible messages in ordinary chats. Forwarding restrictions remain."), false);
                 CheckBox mediaExpand = toggle(tr("Расширенный предпросмотр отправки", "Expanded send preview"), prefs.getBoolean("expandMediaSendDialog", false));
                 label(tr("На достаточно высоком портретном экране открывает больше области предпросмотра и до восьми строк подписи. При недостатке места сохраняется штатный размер. Лимит текста не меняется.", "On a sufficiently tall portrait screen, shows more preview space and up to eight caption lines. Compact windows keep the native size. The text limit is unchanged."), false);
                 CheckBox mediaHd = toggle(tr("HD-фото по умолчанию", "HD photos by default"), prefs.getBoolean("sendMediaHighQuality", false));

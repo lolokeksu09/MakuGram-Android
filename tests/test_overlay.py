@@ -529,4 +529,26 @@ class ForwardWithoutAuthorOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface(fixture.replace(FORWARD_WITHOUT_AUTHOR_REPLACEMENTS[0][0], ""), FORWARD_WITHOUT_AUTHOR_REPLACEMENTS)
 
+class ExpandedSelectionOverlayTest(unittest.TestCase):
+    def test_limit_and_native_operation_guards(self):
+        from apply_overlay import EXPANDED_SELECTION_REPLACEMENTS, patch_mask_surface
+        fixture = "\n".join(old for old, _ in EXPANDED_SELECTION_REPLACEMENTS)
+        result = patch_mask_surface(fixture, EXPANDED_SELECTION_REPLACEMENTS)
+        for guard in ("MAKU_NATIVE_SELECTION_LIMIT = 100;", "MAKU_EXPANDED_SELECTION_LIMIT = 1000;",
+                      "makuSelectedCount() >= makuSelectionLimit(messageObject)",
+                      "count >= makuSelectionLimit(loaded)", "selectedMessagesIds[1].size() != 0",
+                      "message.currentAccount == currentAccount", "message.getDialogId() == dialog_id",
+                      "!message.messageOwner.noforwards", "message.canForwardMessage()",
+                      "message.getGroupId() == 0", "!message.isEphemeral()", "!message.isHiddenSensitive()",
+                      "dids.size() != 1", "DialogObject.isEncryptedDialog(dids.get(0).dialogId)",
+                      "id != -1 && id != forward", "deleteItem.setVisibility(View.GONE)",
+                      "actionsButtonsLayout.showReplyButton(false, true)",
+                      "selectionReactionsOverlay.setSelectedMessages(new ArrayList<>())",
+                      "finalSelectedObject == null && makuLargeSelection()"):
+            self.assertIn(guard, result)
+        self.assertIn("return makuEligibleExpandedMessage(candidate) && makuExpandedSelectionValid()", result)
+        self.assertNotIn("sendMessage(", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface(fixture.replace(EXPANDED_SELECTION_REPLACEMENTS[0][0], ""), EXPANDED_SELECTION_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()
