@@ -639,6 +639,37 @@ def patch_streamer_surface(text, replacements):
         text = text.replace(old, new)
     return text
 
+# Port 037: further explicitly scoped avatar views; keep native content when disabled.
+STREAMER_HEADER_V2 = [
+    ("            protected void onDraw(Canvas canvas) {\n                if (allowDrawStories && animatedEmojiDrawable == null) {", "            protected void onDraw(Canvas canvas) {\n                if (org.telegram.makugram.StreamerAvatar.drawView(canvas, baseFragment.getCurrentAccount(), getWidth(), getHeight())) return;\n                if (allowDrawStories && animatedEmojiDrawable == null) {"),
+]
+
+STREAMER_USER_V2 = [
+    ("            protected void onDraw(Canvas canvas) {\n                if (storiable) {", "            protected void onDraw(Canvas canvas) {\n                if ((currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat) && org.telegram.makugram.StreamerAvatar.drawView(canvas, currentAccount, getWidth(), getHeight())) return;\n                if (storiable) {"),
+]
+
+STREAMER_MANAGE_V2 = [
+    ("            protected void onDraw(Canvas canvas) {\n                if (storyItem != null) {", "            protected void onDraw(Canvas canvas) {\n                if (((currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat) || storyItem != null) && org.telegram.makugram.StreamerAvatar.drawView(canvas, currentAccount, getWidth(), getHeight())) return;\n                if (storyItem != null) {"),
+]
+
+STREAMER_GROUP_V2 = [
+    ("        avatarImageView = new BackupImageView(context);", "        avatarImageView = new BackupImageView(context) {\n            @Override\n            protected void onDraw(Canvas canvas) {\n                if ((currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat) && org.telegram.makugram.StreamerAvatar.drawView(canvas, currentAccount, getWidth(), getHeight())) return;\n                super.onDraw(canvas);\n            }\n        };"),
+]
+
+STREAMER_SETTINGS_V2 = [
+    ("        avatarView = new BackupImageView(context);\n        avatarView.setRoundRadius", "        avatarView = new BackupImageView(context) {\n            @Override\n            protected void onDraw(Canvas canvas) {\n                if (org.telegram.makugram.StreamerAvatar.drawView(canvas, SettingsActivity.this.getCurrentAccount(), getWidth(), getHeight())) return;\n                super.onDraw(canvas);\n            }\n        };\n        avatarView.setRoundRadius"),
+]
+
+STREAMER_PROFILE_V2 = [
+    ("        avatarImage = new AvatarImageView(context) {\n            @Override\n            public void onInitializeAccessibilityNodeInfo", "        avatarImage = new AvatarImageView(context) {\n            @Override\n            public void draw(Canvas canvas) {\n                if (org.telegram.makugram.StreamerAvatar.drawView(canvas, ProfileActivity.this.getCurrentAccount(), getWidth(), getHeight())) return;\n                super.draw(canvas);\n            }\n\n            @Override\n            public void onInitializeAccessibilityNodeInfo"),
+    ("        avatarsViewPager = new ProfileGalleryView(context, userId != 0 ? userId : -chatId, actionBar, listView, avatarImage, getClassGuid(), overlaysView, avatarsBlurView) {\n            @Override\n            protected void setCustomAvatarProgress", "        avatarsViewPager = new ProfileGalleryView(context, userId != 0 ? userId : -chatId, actionBar, listView, avatarImage, getClassGuid(), overlaysView, avatarsBlurView) {\n            @Override\n            public void draw(Canvas canvas) {\n                if (org.telegram.makugram.StreamerAvatar.drawGallery(canvas, ProfileActivity.this.getCurrentAccount(), getWidth(), getHeight())) return;\n                super.draw(canvas);\n            }\n\n            @Override\n            protected void setCustomAvatarProgress"),
+]
+
+def patch_streamer_views(text, replacements):
+    if 'StreamerAvatar.drawView(' in text or 'StreamerAvatar.drawGallery(' in text:
+        raise ValueError('Streamer view overlay already applied')
+    return patch_mask_surface(text, replacements)
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -652,14 +683,14 @@ def main():
     if blob != '58639adf6146a6918c05a362f6baeb18bd579944':
         raise SystemExit('SettingsActivity.java differs from inspected upstream blob; refusing patch')
     source = raw.decode('utf-8')
-    patched = patch_settings(source)
+    patched = patch_streamer_views(patch_settings(source), STREAMER_SETTINGS_V2)
     profile = checkout / JAVA / 'ui/ProfileActivity.java'
     profile_raw = profile.read_bytes()
     profile_blob = hashlib.sha1(f'blob {len(profile_raw)}\0'.encode('ascii') + profile_raw).hexdigest()
     if profile_blob != PROFILE_BLOB:
         raise SystemExit('ProfileActivity.java differs from inspected upstream blob; refusing patch')
     profile_patched = patch_mask_surface(patch_mask_surface(patch_profile(profile_raw.decode('utf-8')), FULL_MEMBER_REPLACEMENTS), HIDDEN_PROFILE_RESUME + PROFILE_DETAILS_REPLACEMENTS)
-    profile_patched = patch_streamer_surface(profile_patched, STREAMER_PROFILE_REPLACEMENTS)
+    profile_patched = patch_streamer_views(patch_streamer_surface(profile_patched, STREAMER_PROFILE_REPLACEMENTS), STREAMER_PROFILE_V2)
     search = checkout / JAVA / 'ui/Adapters/DialogsSearchAdapter.java'
     search_raw = search.read_bytes()
     search_blob = hashlib.sha1(f'blob {len(search_raw)}\0'.encode('ascii') + search_raw).hexdigest()
@@ -722,6 +753,18 @@ def main():
     for target, raw in icon_files:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
+    streamer_view_0, streamer_view_source_0 = checked_mask_surface(checkout, 'ui/Components/ChatAvatarContainer.java', 'f1e5a20ee8992ae36255d98ac805c419b3759f15', [])
+    streamer_view_source_0 = patch_streamer_views(streamer_view_source_0, STREAMER_HEADER_V2)
+    streamer_view_1, streamer_view_source_1 = checked_mask_surface(checkout, 'ui/Cells/UserCell.java', 'ceb50c2d4518e3f4cf58d325d60df29235544350', [])
+    streamer_view_source_1 = patch_streamer_views(streamer_view_source_1, STREAMER_USER_V2)
+    streamer_view_2, streamer_view_source_2 = checked_mask_surface(checkout, 'ui/Cells/ManageChatUserCell.java', 'e53087163d3cfd4bfa38f5c4293bf86d73cf6f60', [])
+    streamer_view_source_2 = patch_streamer_views(streamer_view_source_2, STREAMER_MANAGE_V2)
+    streamer_view_3, streamer_view_source_3 = checked_mask_surface(checkout, 'ui/Cells/GroupCreateUserCell.java', 'e9b068bf7d264078d01c6fdb934f8fc09c1c42ee', [])
+    streamer_view_source_3 = patch_streamer_views(streamer_view_source_3, STREAMER_GROUP_V2)
+    streamer_view_0.write_text(streamer_view_source_0, encoding='utf-8')
+    streamer_view_1.write_text(streamer_view_source_1, encoding='utf-8')
+    streamer_view_2.write_text(streamer_view_source_2, encoding='utf-8')
+    streamer_view_3.write_text(streamer_view_source_3, encoding='utf-8')
     mask_search.write_text(mask_search_source, encoding='utf-8')
     mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
     gallery_viewer_source = patch_media_fit(gallery_viewer_source)

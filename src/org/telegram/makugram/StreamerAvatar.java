@@ -35,6 +35,22 @@ public final class StreamerAvatar {
         return true;
     }
 
+    /** View-local coordinates: do not depend on image receiver layout or decoded data. */
+    public static boolean drawView(Canvas canvas, int account, int width, int height) {
+        if (!enabled(account)) return false;
+        placeholder(canvas, 0, 0, width, height);
+        return true;
+    }
+
+    /** Expanded profile galleries need a full rectangular mask, not a circular avatar. */
+    public static boolean drawGallery(Canvas canvas, int account, int width, int height) {
+        if (!enabled(account)) return false;
+        if (canvas != null && width > 0 && height > 0) {
+            canvas.drawRect(0, 0, width, height, PAINT.get());
+        }
+        return true;
+    }
+
     private static void placeholder(Canvas canvas, float x, float y, float width, float height) {
         if (canvas == null || !(width > 0) || !(height > 0)) return;
         canvas.drawOval(x, y, x + width, y + height, PAINT.get());

@@ -758,4 +758,34 @@ class StreamerSurfaceOverlayTest(unittest.TestCase):
         settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean("streamerMode", false)', settings)
 
+class StreamerViewsOverlayTest(unittest.TestCase):
+    def test_scoped_view_anchors_and_no_reapply(self):
+        from apply_overlay import (STREAMER_HEADER_V2, STREAMER_USER_V2, STREAMER_MANAGE_V2,
+                                   STREAMER_GROUP_V2, STREAMER_SETTINGS_V2, STREAMER_PROFILE_V2,
+                                   patch_streamer_views)
+        for replacements in (STREAMER_HEADER_V2, STREAMER_USER_V2, STREAMER_MANAGE_V2,
+                             STREAMER_GROUP_V2, STREAMER_SETTINGS_V2, STREAMER_PROFILE_V2):
+            fixture = '\n\n'.join(old for old, _ in replacements)
+            result = patch_streamer_views(fixture, replacements)
+            self.assertIn('StreamerAvatar.drawView(', result)
+            self.assertIn('return;', result)
+            for bad in ('', fixture + '\n' + replacements[0][0], result):
+                with self.assertRaises(ValueError):
+                    patch_streamer_views(bad, replacements)
+
+    def test_scope_and_gallery_fallback(self):
+        from apply_overlay import (STREAMER_HEADER_V2, STREAMER_USER_V2, STREAMER_MANAGE_V2,
+                                   STREAMER_GROUP_V2, STREAMER_SETTINGS_V2, STREAMER_PROFILE_V2)
+        self.assertIn('baseFragment.getCurrentAccount()', STREAMER_HEADER_V2[0][1])
+        for replacements in (STREAMER_USER_V2, STREAMER_MANAGE_V2, STREAMER_GROUP_V2):
+            self.assertIn('currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat', replacements[0][1])
+            self.assertIn('canvas, currentAccount', replacements[0][1])
+        self.assertIn('SettingsActivity.this.getCurrentAccount()', STREAMER_SETTINGS_V2[0][1])
+        self.assertIn('StreamerAvatar.drawGallery(', STREAMER_PROFILE_V2[1][1])
+        self.assertIn('super.draw(canvas);', STREAMER_PROFILE_V2[1][1])
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        source = (root / 'StreamerAvatar.java').read_text(encoding='utf-8')
+        self.assertIn('canvas.drawRect(0, 0, width, height, PAINT.get())', source)
+        self.assertIn('if (!enabled(account)) return false;', source)
+
 if __name__ == '__main__': unittest.main()
