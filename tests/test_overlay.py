@@ -417,7 +417,8 @@ class ProfileDetailsOverlayTest(unittest.TestCase):
         self.assertIn("put(19008, makuPeerIdRow, sparseIntArray)", result)
         self.assertIn("AndroidUtilities.addToClipboard(Long.toString(makuPeerId()))", result)
         self.assertIn("makuProfileResumed && fullyVisible", result)
-        self.assertIn("previousDidNotFinish ? 60000L : 10000L", result)
+        self.assertIn("makuSubscriberPolicy.delay(owner, chatId, now, latest)", result)
+        self.assertIn("android.os.SystemClock.elapsedRealtime()", result)
         self.assertIn("getMessagesController().loadFullChat(chatId, classGuid, true)", result)
         self.assertGreaterEqual(result.count("makuStopSubscriberRefresh();"), 3)
         self.assertIn("AndroidUtilities.cancelRunOnUIThread(makuSubscriberRefresh)", result)
@@ -976,5 +977,24 @@ class StoriesProfileOverlayTest(unittest.TestCase):
         shared = patch_mask_surface("\n".join(old for old, _ in STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS), STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS)
         self.assertEqual(shared.count('else if (includeStories() &&'), 2)
         self.assertIn('main_tab instanceof TLRPC.TL_profileTabPosts', shared)
+
+class ChannelRefreshOverlayTest(unittest.TestCase):
+    def test_header_refresh_is_scoped_to_visible_member_broadcast_and_native_updates(self):
+        from apply_overlay import CHANNEL_HEADER_REFRESH_REPLACEMENTS, patch_mask_surface
+        fixture = "\n".join(old for old, _ in CHANNEL_HEADER_REFRESH_REPLACEMENTS)
+        result = patch_mask_surface(fixture, CHANNEL_HEADER_REFRESH_REPLACEMENTS)
+        for marker in ('!makuChannelResumed || !isFullyVisible', 'chatMode != MODE_DEFAULT',
+                       'currentChat.megagroup', 'ChatObject.isNotInChat(currentChat)',
+                       'dialog_id != -currentChat.id', 'ChatObject.isNotInChat(latest)',
+                       'MakuSettings.autoRefreshChannelSubscribers(getContext(), getUserConfig().getClientUserId())',
+                       'makuChannelPolicy.delay(owner, chatId, now, latest)',
+                       'android.os.SystemClock.elapsedRealtime()', 'getMessagesController().loadFullChat(chatId, classGuid, true)',
+                       'AndroidUtilities.cancelRunOnUIThread(makuChannelRefresh)'):
+            self.assertIn(marker, result)
+        self.assertGreaterEqual(result.count('makuStopChannelRefresh();'), 4)
+        self.assertEqual(result.count('makuScheduleChannelRefresh();'), 2)
+        for bad in (fixture + "\n" + CHANNEL_HEADER_REFRESH_REPLACEMENTS[0][0], result):
+            with self.assertRaises(ValueError):
+                patch_mask_surface(bad, CHANNEL_HEADER_REFRESH_REPLACEMENTS)
 
 if __name__ == '__main__': unittest.main()

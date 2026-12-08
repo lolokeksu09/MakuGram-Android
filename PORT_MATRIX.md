@@ -51,7 +51,7 @@
 |---|---|---|---|
 | `showProfileDetails` | true | W | Port 022: копируемый ID в обычном профиле и меню; режим стримера исключает его. Дата регистрации не угадывается. Device QA pending. |
 | `disableStories` | false | P | Port 022/046: верхняя панель основного списка/архива; скрытие колец и отключение открытия истории через аватар обычных диалогов и шапок чатов. Port 047: кольцо, зона нажатия, inset и вкладка историй в обычных чужих профилях и каналах без admin rights. Live/community/special rows, собственные истории, управление каналом и явное открытие story album остаются штатными; device QA pending. |
-| `autoRefreshChannelSubscribers` | true | P | Port 022: обновление активного профиля канала участника через штатный запрос, 10 сек при успехе и 60 сек при отсутствии результата. Шапка чата не покрыта. |
+| `autoRefreshChannelSubscribers` | true | P | Port 022/048: штатное обновление активного профиля и шапки открытого broadcast-канала участника; общий монотонный таймер 10 сек после нового результата, 60 сек без результата. Остановка при pause/hidden/destroy. Device QA pending. |
 
 ## Скрытие пользователей
 
@@ -333,3 +333,8 @@ Desktop fullscreenMediaSelection (settings_makugram.cpp, строки 1384–139
 ### Port 047 — истории в профиле
 
 Используется настройка аккаунта владельца, без изменения storiesEnabled, peer data или сетевого состояния. Профиль обычного другого пользователя/канала без прав администратора исключает рисование storyView, story touch и inset; includeStories исключает вкладку, обе ветки нативного выбора начальной вкладки учитывают includeStories. Собственные профили, администраторы, темы, live и явный story album исключены. Bot previews, отдельный экран управления историями и поиск не изменены. Визуальная проверка после повторного открытия профиля нужна. Port 046 CI PASS (48148574383); Port 047 source regression добавлен, CI/APK/device QA pending. W4/P33/R3, 37/40.
+
+
+### Port 048 — общая политика обновления подписчиков
+
+Pinned Telegram Android ChatActivity.chatInfoDidLoad обновляет avatarContainer.updateSubtitle; встроен обычный loadFullChat в активном открытом broadcast-канале участника. Для профиля и шапки общий SubscriberRefreshPolicy с elapsedRealtime, область owner/channel, нормальный интервал 10 с после нового результата loadedFullChats и 60 с при отсутствии результата, без форсированной отмены нативного запроса. Pause/hidden/destroy отменяют отложенную задачу. Не изменяются чаты вне membership, группы, preview, thread и специальные режимы. JVM boundary tests и overlay regression добавлены. Port 047 CI PASS (48150254971), новый CI/APK/device pending. W4/P33/R3, 37/40.

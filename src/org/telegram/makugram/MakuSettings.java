@@ -466,7 +466,7 @@ public final class MakuSettings {
     }
 
     public static boolean autoRefreshChannelSubscribers(Context context, long owner) {
-        if (owner <= 0) return false;
+        if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("autoRefreshChannelSubscribers", true); }
         catch (ClassCastException invalid) { return false; }
     }

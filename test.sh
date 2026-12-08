@@ -41,3 +41,7 @@ java -cp "$work" org.telegram.makugram.OwnMessagePeriodTest
 # Port 044: available room and adaptive caption/preview bounds.
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/MediaSendLayoutPolicy.java tests/org/telegram/makugram/MediaSendLayoutPolicyTest.java
 java -cp "$work" org.telegram.makugram.MediaSendLayoutPolicyTest
+
+# Port 048: subscriber refresh cadence and scope boundaries.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/SubscriberRefreshPolicy.java tests/org/telegram/makugram/SubscriberRefreshPolicyTest.java
+java -cp "$work" org.telegram.makugram.SubscriberRefreshPolicyTest

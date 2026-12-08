@@ -276,3 +276,8 @@ The existing per-account hide-stories option now also suppresses story rings and
 ## Port 047 — profile stories presentation
 
 The per-account hide-stories option now suppresses the profile story drawing, touch entry and avatar inset in ordinary other-user and non-admin channel profiles, and excludes the stories tab through the native includeStories hook. Native initial-tab selection respects this hook. Own profiles, admin management, live stories, topics, explicit story albums and bot preview selection retain native behavior. No server changes. Source regression added; prior Port 046 verification PASS (48148574383); new CI/APK/device QA pending.
+
+
+## Port 048 — channel subscriber refresh in chat and profile
+
+The existing per-account subscriber refresh now also uses Telegram's native loadFullChat/chatInfoDidLoad subtitle update in visible ordinary member broadcast chats. Both surfaces share a pure monotonic cadence policy, keyed per instance to owner/channel, with 10-second normal and 60-second missing-result intervals. Pending callbacks stop on pause, hidden and destroy; the native request deduplication remains intact. Added JVM boundaries and overlay tests. Port 047 verification PASS (48150254971); new CI/APK/device QA pending.
