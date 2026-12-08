@@ -667,4 +667,29 @@ class MediaFitOverlayTest(unittest.TestCase):
         self.assertIn('message.currentAccount != account', settings)
         self.assertIn('MediaFitPolicy.cap(nativeFit, bitmapWidth, bitmapHeight, w, h)', settings)
 
+class OwnPeriodDeleteOverlayTest(unittest.TestCase):
+    def test_scope_and_confirmation_precede_single_native_delete(self):
+        from apply_overlay import OWN_PERIOD_DELETE_REPLACEMENTS, patch_mask_surface
+        fixture = '\n\n'.join(old for old, _ in OWN_PERIOD_DELETE_REPLACEMENTS)
+        result = patch_mask_surface(fixture, OWN_PERIOD_DELETE_REPLACEMENTS)
+        for token in ('currentChat.megagroup', '!ChatObject.isForum(currentChat)', '!isThreadChat()',
+                      'owner == getUserConfig().getClientUserId()', 'dialog == dialog_id',
+                      'message.isFromUser()', 'message.isOutOwner()', 'message.getGroupId() == 0',
+                      'messagesDict[0].get(id)', 'current.canDeleteMessage(false, latest)',
+                      'MAX_MESSAGES', 'setPositiveButton', 'new ArrayList<>(ids)'):
+            self.assertIn(token, result)
+        self.assertEqual(result.count('getMessagesController().deleteMessages('), 1)
+        self.assertLess(result.index('setPositiveButton(LocaleController.getString(R.string.Delete)'), result.index('getMessagesController().deleteMessages('))
+        self.assertNotIn('deleteDialog(', result)
+        for bad in ('', fixture + '\n' + OWN_PERIOD_DELETE_REPLACEMENTS[0][0], result):
+            with self.assertRaises(ValueError):
+                patch_mask_surface(bad, OWN_PERIOD_DELETE_REPLACEMENTS)
+
+    def test_default_off_and_persistence(self):
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        self.assertIn('getBoolean("quickMassDeleteMyMessages", false)', settings)
+        self.assertIn('putBoolean("quickMassDeleteMyMessages", periodDelete.isChecked())', activity)
+
 if __name__ == '__main__': unittest.main()

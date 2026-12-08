@@ -33,3 +33,7 @@ java -cp "$work" org.telegram.makugram.NewbiePeriodTest
 # Port 033: fit without enlarging known small photos.
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/MediaFitPolicy.java tests/org/telegram/makugram/MediaFitPolicyTest.java
 java -cp "$work" org.telegram.makugram.MediaFitPolicyTest
+
+# Port 034: date/identity rules for bounded deletion.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/OwnMessagePeriod.java tests/org/telegram/makugram/OwnMessagePeriodTest.java
+java -cp "$work" org.telegram.makugram.OwnMessagePeriodTest
