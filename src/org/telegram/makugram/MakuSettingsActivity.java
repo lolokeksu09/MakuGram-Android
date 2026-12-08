@@ -527,7 +527,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             editHiddenEntry(context, mode, identifier, true, refreshRef[0]);
             return true;
         });
-        EditText search = field(tr("Имя, @username или ID", "Name, @username or ID"), "", 64);
+        EditText search = field(tr("Имя, @username, ID — можно вместе", "Name, @username, ID — combine terms"), "", 64);
         search.setSingleLine(true);
         search.setSaveEnabled(false);
         final HiddenUsers.Sort[] sort = {HiddenUsers.Sort.INSERTION};

@@ -20,7 +20,7 @@
 | `increaseMessageSelectLimit` | true | P | Port 027: до 1000 допустимых обычных сообщений/медиа в одном чате, свыше 100 — только нативная пересылка в один чат. Другие операции, SharedMediaLayout, альбомы и QA не покрыты. |
 | `showExactTime` | false | W | Port 016: MessageClock и два анкора ChatMessageCell; проверить часовой пояс, редактирование и остальные поверхности на устройстве. |
 | `spamFilterEnabled` | false | P | Port 020: локальная проекция входящих одиночных сообщений в обычной истории по исходному тексту. Альбомы, специальные режимы и физическая QA остаются открытыми. |
-| `filterSpamInSearch` | false | P | DialogsSearchAdapter: текст обычного глобального поиска, сохранение исходной пагинации; покрытие других видов поиска отсутствует. |
+| `filterSpamInSearch` | false | P | Port 049: общий кэшированный фильтр исходного текста в глобальном поиске и поиске общих документов/ссылок/аудио; исходная пагинация и raw lists сохранены, пересчёт shared media при возврате после изменения настройки. Остальные виды поиска и QA открыты. |
 | `spamKeywords` | empty | P | SpamFilter, редактор, проверка и предпросмотр; сопоставить маски, стемминг, разделители, варианты и границы слов с Qt. |
 | `currencyConverter` | false | P | Port 028: локальное распознавание и конвертация через контекстное меню; inline-подсветка и device QA отсутствуют. |
 | `currencyConverterTargets` | USD,RUB,KZT | P | Port 028: редактируемые коды по аккаунтам, с сохранением порядка и удалением дубликатов; отдельная панель выбора Desktop не перенесена. |
@@ -338,3 +338,8 @@ Desktop fullscreenMediaSelection (settings_makugram.cpp, строки 1384–139
 ### Port 048 — общая политика обновления подписчиков
 
 Pinned Telegram Android ChatActivity.chatInfoDidLoad обновляет avatarContainer.updateSubtitle; встроен обычный loadFullChat в активном открытом broadcast-канале участника. Для профиля и шапки общий SubscriberRefreshPolicy с elapsedRealtime, область owner/channel, нормальный интервал 10 с после нового результата loadedFullChats и 60 с при отсутствии результата, без форсированной отмены нативного запроса. Pause/hidden/destroy отменяют отложенную задачу. Не изменяются чаты вне membership, группы, preview, thread и специальные режимы. JVM boundary tests и overlay regression добавлены. Port 047 CI PASS (48150254971), новый CI/APK/device pending. W4/P33/R3, 37/40.
+
+
+### Port 049 — общий локальный фильтр поиска и менеджер
+
+Desktop filterSpamInSearch (settings_makugram.cpp) применяется независимо от фильтра истории. Android global search и shared-media documents/links/audio используют общий account-scoped cached SpamFilter и безопасный scope обычных сообщений (service/security/secret/sponsored/story исключены). Shared media при изменении настройки перепроецирует исходные списки, не меняет pagination. Менеджеры MASK/FULL поддерживают комбинированный поиск по нескольким словам, username и ID, все токены должны совпасть в ключе или локальной метаинформации; сохранённые записи/даты неизменны. Добавлены JVM/overlay tests. Port 048 CI PASS (48151131357); новый CI/APK/device pending. W4/P33/R3, 37/40.

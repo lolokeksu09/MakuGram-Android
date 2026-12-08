@@ -505,11 +505,26 @@ public final class MakuSettings {
                 spam, message.messageOwner.message);
     }
 
+    /** Immutable cached filter also used as the search settings revision. */
     public static SpamFilter searchFilter(Context context, long userId) {
-        if (userId <= 0) return null;
-        SharedPreferences p = prefs(context, userId);
-        if (!p.getBoolean("filterSpamInSearch", false)) return null;
-        try { return SpamFilter.compile(p.getString("spamKeywords", "")); }
-        catch (IllegalArgumentException e) { return null; }
+        if (context == null || userId <= 0) return null;
+        try {
+            SharedPreferences p = prefs(context, userId);
+            if (!p.getBoolean("filterSpamInSearch", false)) return null;
+            return HISTORY_SPAM_CACHE.read(userId, p.getString("spamKeywords", ""));
+        } catch (ClassCastException invalid) { return null; }
+    }
+
+    /** Ordinary search presentation only; never hide service/security/secret content. */
+    public static boolean hideSearchSpam(SpamFilter filter, int account, org.telegram.messenger.MessageObject message) {
+        if (filter == null || message == null || message.currentAccount != account || message.messageOwner == null
+                || message.isSecretMedia() || message.preview || message.scheduled || message.isSponsored()
+                || message.isStory() || message.isFcmMessage() || message.isOauthPush
+                || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+        long dialog = message.getDialogId(), author = message.getFromChatId();
+        if (dialog == 777000L || dialog == 489000L || dialog == 489001L
+                || author == 777000L || author == 489000L || author == 489001L) return false;
+        return filter.matches(message.messageOwner.message);
     }
 }

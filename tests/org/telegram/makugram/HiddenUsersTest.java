@@ -69,6 +69,11 @@ public final class HiddenUsersTest {
         check(mask.matchingKeys("44", metadata).equals(Arrays.asList("@alice")));
         check(mask.matchingKeys("22", metadata).equals(Arrays.asList("22")));
         check(mask.matchingKeys("missing", metadata).isEmpty());
+        check(mask.matchingKeys("ИВАНОВА @ALICE 44", metadata).equals(Arrays.asList("@alice")));
+        check(mask.matchingKeys("44   алиса", metadata).equals(Arrays.asList("@alice")));
+        check(mask.matchingKeys("22 алиса", metadata).isEmpty());
+        check(mask.matchingKeys("@alice nonexistent", metadata).isEmpty());
+        check(mask.matchingKeys("  ", key -> { throw new AssertionError("unnecessary metadata lookup"); }).size() == 2);
         check(mask.matchingKeys("", key -> { throw new AssertionError("unnecessary metadata lookup"); }).size() == 2);
         check(mask.entries().get("@alice") == 100L);
         HiddenUsers ordered = HiddenUsers.empty().add("@zeta", 30).add("22", 10).add("@alpha", 30).add("99", 20);

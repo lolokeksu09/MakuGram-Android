@@ -101,15 +101,24 @@ public final class HiddenUsers {
     /** Optional account-local display metadata; never changes the stored identity. */
     public List<String> matchingKeys(String query, java.util.function.Function<String, String> displayText) {
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (q.startsWith("@")) q = q.substring(1);
+        String[] tokens = q.isEmpty() ? new String[0] : q.split("\\s+");
         List<String> keys = new ArrayList<>();
         for (String key : entries.keySet()) {
-            if (key.contains(q)) {
-                keys.add(key);
-                continue;
+            String metadata = null;
+            boolean matches = true;
+            for (String token : tokens) {
+                if (token.startsWith("@")) token = token.substring(1);
+                if (key.contains(token)) continue;
+                if (metadata == null) {
+                    String text = displayText.apply(key);
+                    metadata = text == null ? "" : text.toLowerCase(Locale.ROOT);
+                }
+                if (!metadata.contains(token)) {
+                    matches = false;
+                    break;
+                }
             }
-            String text = displayText.apply(key);
-            if (text != null && text.toLowerCase(Locale.ROOT).contains(q)) keys.add(key);
+            if (matches) keys.add(key);
         }
         return Collections.unmodifiableList(keys);
     }

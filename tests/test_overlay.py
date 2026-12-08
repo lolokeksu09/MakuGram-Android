@@ -268,7 +268,9 @@ class HiddenMediaSearchOverlayTest(unittest.TestCase):
         self.assertIn("HiddenUsers.project(makuRawLocal, show)", result)
         self.assertIn("HiddenUsers.project(makuRawGlobal, show)", result)
         self.assertIn("makuRawLocal.clear()", result)
-        self.assertIn("!next.sameAs(makuMediaState)", result)
+        self.assertIn("!next.sameAs(makuMediaState) || spam != makuMediaSpam", result)
+        self.assertIn("MakuSettings.hideSearchSpam(makuMediaSpam, account, message)", result)
+        self.assertIn("makuMediaSpam = org.telegram.makugram.MakuSettings.searchFilter(mContext, owner)", result)
         self.assertEqual(result.count(".makuRefreshMediaSearch();"), 3)
         self.assertNotIn("sharedMediaData[currentType].messages.remove", result)
         with self.assertRaises(ValueError):
@@ -996,5 +998,20 @@ class ChannelRefreshOverlayTest(unittest.TestCase):
         for bad in (fixture + "\n" + CHANNEL_HEADER_REFRESH_REPLACEMENTS[0][0], result):
             with self.assertRaises(ValueError):
                 patch_mask_surface(bad, CHANNEL_HEADER_REFRESH_REPLACEMENTS)
+
+class UnifiedSearchSpamTest(unittest.TestCase):
+    def test_shared_matcher_and_safe_search_scope(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        script = (root / 'scripts/apply_overlay.py').read_text(encoding='utf-8')
+        method = source.split('public static boolean hideSearchSpam(', 1)[1]
+        for marker in ('message.currentAccount != account', 'message.messageOwner == null',
+                       'message.isSecretMedia()', 'message.isSponsored()', 'message.isStory()',
+                       'message.isOauthPush', 'TL_messageActionEmpty', 'dialog == 777000L',
+                       'filter.matches(message.messageOwner.message)'):
+            self.assertIn(marker, method)
+        self.assertIn('HISTORY_SPAM_CACHE.read(userId, p.getString("spamKeywords", ""))', source)
+        self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuSearchFilter, currentAccount, value)', script)
+        self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuMediaSpam, account, message)', script)
 
 if __name__ == '__main__': unittest.main()
