@@ -252,13 +252,16 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case MODERATION:
+                CheckBox quickBan = toggle(tr("Блокировка заявителя", "Ban applicant"), prefs.getBoolean("quickBanInRequests", false));
+                CheckBox massBan = toggle(tr("Блокировка авторов выделенных сообщений", "Ban selected message authors"), prefs.getBoolean("massBanSelectedMessages", true));
+                label(tr("До 20 уникальных авторов обычных сообщений супергруппы. Требуется подтверждение и проверка прав/статуса на сервере. Сообщения не удаляются.", "Up to 20 unique ordinary-message authors in a supergroup. Requires confirmation and server-side rights/status checks. Messages are not deleted."), false);
                 CheckBox massRequests = toggle(tr("Принять всех / Отклонить всех", "Accept all / Decline all"), prefs.getBoolean("massJoinRequests", true));
                 label(tr("Добавляет действия в полный список заявок канала или супергруппы для администраторов с правом приглашения. Требуется отдельное подтверждение для всех ожидающих заявок.", "Adds actions to the full request list of a channel or supergroup for admins with invite rights. All pending requests require explicit confirmation."), false);
                 CheckBox authorSearch = toggle(tr("Найти сообщения этого автора", "Find messages from this user"), prefs.getBoolean("searchUserMessagesInChat", true));
                 label(tr("Добавляет поиск по автору в меню обычного сообщения группы. Использует штатный поиск Telegram; анонимные авторы и скрытые сообщения исключены.", "Adds author search to ordinary group-message menus. Uses native Telegram search; anonymous authors and hidden messages are excluded."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    prefs.edit().putBoolean("searchUserMessagesInChat", authorSearch.isChecked()).putBoolean("massJoinRequests", massRequests.isChecked()).apply();
+                    prefs.edit().putBoolean("searchUserMessagesInChat", authorSearch.isChecked()).putBoolean("massJoinRequests", massRequests.isChecked()).putBoolean("quickBanInRequests", quickBan.isChecked()).putBoolean("massBanSelectedMessages", massBan.isChecked()).apply();
                     finishFragment();
                 });
                 break;

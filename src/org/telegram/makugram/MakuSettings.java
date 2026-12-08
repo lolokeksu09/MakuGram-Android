@@ -225,6 +225,18 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean quickBanInRequests(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("quickBanInRequests", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean massBanSelectedMessages(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("massBanSelectedMessages", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
     public static boolean massJoinRequests(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("massJoinRequests", true); }

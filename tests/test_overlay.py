@@ -600,4 +600,18 @@ class MassRequestsOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", REQUEST_DELEGATE_REPLACEMENTS)
 
+class BanModerationOverlayTest(unittest.TestCase):
+    def test_explicit_native_moderation_entry_points(self):
+        from apply_overlay import BAN_AUTHORS_REPLACEMENTS, BAN_APPLICANT_REPLACEMENTS, patch_mask_surface
+        def apply(edits):
+            return patch_mask_surface("\n".join(old for old, _ in edits), edits)
+        a, b = map(apply, (BAN_AUTHORS_REPLACEMENTS, BAN_APPLICANT_REPLACEMENTS))
+        for guard in ("selectedMessagesIds[1].size() != 0", "makuLargeSelection()", "message.messageOwner.from_id.user_id",
+                      "MakuModeration.MAX_AUTHORS", "seen.add(id)", "ids.equals(current)", "MakuModeration.confirm"):
+            self.assertIn(guard, a)
+        for guard in ("makuApplicantPresent(id)", "makuFreshRequests", "makuIndividualPending == 0",
+                      "makuQuickBanAllowed()", "Collections.singletonList(user)", "makuBulkBusy || makuQuickBanBusy"):
+            self.assertIn(guard, b)
+        self.assertNotIn("deleteMessages(", a + b)
+
 if __name__ == '__main__': unittest.main()
