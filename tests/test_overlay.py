@@ -195,4 +195,27 @@ class MaskContentOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", MASK_CONTENT_PREVIEW)
 
+class FullHistoryOverlayTest(unittest.TestCase):
+    def test_hidden_row_keeps_native_indices_and_binds_no_content(self):
+        from apply_overlay import FULL_HISTORY_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in FULL_HISTORY_REPLACEMENTS), FULL_HISTORY_REPLACEMENTS)
+        self.assertIn("messages.get(position - messagesStartRow)", result)
+        self.assertIn("MAKU_HIDDEN_HISTORY_ROW : message.contentType", result)
+        self.assertEqual(result.count("if (holder.getItemViewType() == MAKU_HIDDEN_HISTORY_ROW) return;"), 2)
+        self.assertIn("RecyclerView.LayoutParams.MATCH_PARENT, 1", result)
+        self.assertIn("IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS", result)
+        self.assertNotIn("messages.remove", result)
+    def test_scope_keeps_grouped_and_special_modes_native(self):
+        from apply_overlay import FULL_HISTORY_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in FULL_HISTORY_REPLACEMENTS), FULL_HISTORY_REPLACEMENTS)
+        for guard in ("chatMode == MODE_DEFAULT", "!isFrozen", "!isFiltered", "!inPreviewMode", "currentEncryptedChat == null", "message.getGroupId() == 0", "!message.isSecretMedia()"):
+            self.assertIn(guard, result)
+    def test_loaded_reply_suppresses_name_text_and_thumbnail(self):
+        from apply_overlay import FULL_REPLY_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface(FULL_REPLY_REPLACEMENTS[0][0], FULL_REPLY_REPLACEMENTS)
+        for guard in ("messageObject.replyMessageObject != null", "isFullyHiddenIncomingMessage", "replyNameLayout = null;", "replyTextLayout = null;", "needReplyImage = false;", "replySpoilers.clear();", "else if"):
+            self.assertIn(guard, result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", FULL_REPLY_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

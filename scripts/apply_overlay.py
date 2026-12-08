@@ -261,6 +261,20 @@ MASK_CONTENT_PREVIEW = [
     ("        if (chat != null && !message.isOut() && message.isFromUser() && message.messageOwner.action == null) {", "        if (org.telegram.makugram.MakuSettings.isMaskedIncomingMessage(getContext(), currentAccount, message)) {\n            sb.append(org.telegram.makugram.MakuSettings.hiddenContentLabel(false));\n            event.setContentDescription(sb);\n            setContentDescription(sb);\n            return;\n        }\n        if (chat != null && !message.isOut() && message.isFromUser() && message.messageOwner.action == null) {"),
 ]
 
+
+# Port 019: preserve raw message positions; project eligible hidden history rows only.
+HISTORY_BLOB = '771e289571dbd29c98d91f2d708c837e8ec4c2f0'
+FULL_HISTORY_REPLACEMENTS = [
+    ("    public class ChatActivityAdapter extends RecyclerAnimationScrollHelper.AnimatableAdapter {", "    public class ChatActivityAdapter extends RecyclerAnimationScrollHelper.AnimatableAdapter {\n        private static final int MAKU_HIDDEN_HISTORY_ROW = 19006;\n        private boolean makuHiddenHistoryRow(MessageObject message) {\n            return chatMode == MODE_DEFAULT && !isFrozen && !isFiltered && !inPreviewMode\n                    && currentEncryptedChat == null && message != null && message.messageOwner != null\n                    && message.contentType == 0 && message.getGroupId() == 0 && !message.isSponsored()\n                    && !message.preview && !message.isSecretMedia()\n                    && org.telegram.makugram.MakuSettings.isFullyHiddenIncomingMessage(mContext, currentAccount, message);\n        }\n"),
+    ("        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {\n            View view = null;", "        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {\n            if (viewType == MAKU_HIDDEN_HISTORY_ROW) {\n                View hidden = new View(mContext);\n                hidden.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, 1));\n                hidden.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);\n                hidden.setFocusable(false);\n                hidden.setClickable(false);\n                hidden.setLongClickable(false);\n                return new RecyclerListView.Holder(hidden);\n            }\n            View view = null;"),
+    ("        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {\n            if (position == botInfoRow || position == botInfoEmptyRow) {", "        public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {\n            if (holder.getItemViewType() == MAKU_HIDDEN_HISTORY_ROW) return;\n            if (position == botInfoRow || position == botInfoEmptyRow) {"),
+    ("                return messages.get(position - messagesStartRow).contentType;", "                MessageObject message = messages.get(position - messagesStartRow);\n                return makuHiddenHistoryRow(message) ? MAKU_HIDDEN_HISTORY_ROW : message.contentType;"),
+    ("        public void onViewAttachedToWindow(RecyclerView.ViewHolder holder) {\n            if (holder.itemView instanceof ChatMessageCell || holder.itemView instanceof ChatActionCell) {", "        public void onViewAttachedToWindow(RecyclerView.ViewHolder holder) {\n            if (holder.getItemViewType() == MAKU_HIDDEN_HISTORY_ROW) return;\n            if (holder.itemView instanceof ChatMessageCell || holder.itemView instanceof ChatActionCell) {"),
+]
+FULL_REPLY_REPLACEMENTS = [
+    ("        if ((!messageObject.isGiveawayResults() && (!isThreadChat || messageObject.isQuickReply() || isSavedChat || messageObject.getReplyTopMsgId(isForum) != 0 || isForumGeneral || isMonoForum) && messageObject.hasValidReplyMessageObject() || messageObject.messageOwner.fwd_from != null && messageObject.isDice() || (messageObject.messageOwner.reply_to != null && (messageObject.messageOwner.reply_to.story_id != 0 || !TextUtils.isEmpty(messageObject.messageOwner.reply_to.quote_text) || messageObject.messageOwner.reply_to.reply_from != null))) && !messageObject.isRepostPreview) {", "        if (messageObject.replyMessageObject != null\n                && org.telegram.makugram.MakuSettings.isFullyHiddenIncomingMessage(getContext(), currentAccount, messageObject.replyMessageObject)) {\n            lastReplyMessage = messageObject.replyMessageObject.messageOwner;\n            replyNameLayout = null;\n            replyTextLayout = null;\n            replyNameWidth = 0;\n            replyTextWidth = 0;\n            needReplyImage = false;\n            hasReplyQuote = false;\n            isReplyQuote = false;\n            replyImageReceiver.setImageBitmap((Drawable) null);\n            replySpoilers.clear();\n            animatedEmojiReplyStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, false, animatedEmojiReplyStack, (Layout) null);\n        } else if ((!messageObject.isGiveawayResults() && (!isThreadChat || messageObject.isQuickReply() || isSavedChat || messageObject.getReplyTopMsgId(isForum) != 0 || isForumGeneral || isMonoForum) && messageObject.hasValidReplyMessageObject() || messageObject.messageOwner.fwd_from != null && messageObject.isDice() || (messageObject.messageOwner.reply_to != null && (messageObject.messageOwner.reply_to.story_id != 0 || !TextUtils.isEmpty(messageObject.messageOwner.reply_to.quote_text) || messageObject.messageOwner.reply_to.reply_from != null))) && !messageObject.isRepostPreview) {"),
+]
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -293,6 +307,7 @@ def main():
     if clock_blob != CLOCK_BLOB:
         raise SystemExit('ChatMessageCell.java differs from inspected upstream blob; refusing patch')
     clock_patched = patch_mask_surface(patch_clock(clock_raw.decode('utf-8')), MASK_CONTENT_CHAT)
+    clock_patched = patch_mask_surface(clock_patched, FULL_REPLY_REPLACEMENTS)
     compact_cell, compact_cell_source = checked_compact(checkout, 'ui/Cells/DialogCell.java', COMPACT_CELL_BLOB, COMPACT_CELL_REPLACEMENTS)
     compact_adapter, compact_adapter_source = checked_compact(checkout, 'ui/Adapters/DialogsAdapter.java', COMPACT_ADAPTER_BLOB, COMPACT_ADAPTER_REPLACEMENTS)
     reaction = checkout / JAVA / 'ui/Components/Reactions/ReactionsEffectOverlay.java'
@@ -312,6 +327,7 @@ def main():
     compact_cell_source = patch_mask_surface(compact_cell_source, MASK_CONTENT_PREVIEW)
     mask_search, mask_search_source = checked_mask_surface(checkout, 'ui/Cells/ProfileSearchCell.java', MASK_SEARCH_BLOB, MASK_SEARCH_REPLACEMENTS)
     mask_avatar, mask_avatar_source = checked_mask_surface(checkout, 'ui/Components/AvatarDrawable.java', MASK_AVATAR_BLOB, MASK_AVATAR_REPLACEMENTS)
+    history, history_source = checked_mask_surface(checkout, 'ui/ChatActivity.java', HISTORY_BLOB, FULL_HISTORY_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
@@ -319,6 +335,7 @@ def main():
         target.write_bytes(raw)
     mask_search.write_text(mask_search_source, encoding='utf-8')
     mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
+    history.write_text(history_source, encoding='utf-8')
     notifications.write_text(notification_patched, encoding='utf-8')
     reaction.write_text(reaction_patched, encoding='utf-8')
     compact_cell.write_text(compact_cell_source, encoding='utf-8')
