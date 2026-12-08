@@ -1034,4 +1034,23 @@ class HiddenReplyPresentationTest(unittest.TestCase):
             self.assertIn(marker, source)
         self.assertIn('if (context == null || !ordinaryHiddenPresentation(account, message)', source)
 
+class RequestRefreshOverlayTest(unittest.TestCase):
+    def test_refresh_generation_and_individual_dedup(self):
+        from apply_overlay import REQUEST_REFRESH_REPLACEMENTS, REQUEST_ACTIVITY_REPLACEMENTS, patch_mask_surface
+        fixture = "\n".join(old for old, _ in REQUEST_REFRESH_REPLACEMENTS)
+        result = patch_mask_surface(fixture, REQUEST_REFRESH_REPLACEMENTS)
+        for marker in ('++makuLoadEpoch', 'epoch != makuLoadEpoch', 'owner != org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()',
+                       '!forceFirstPage && isEmptyQuery', '!fromCache && isEmptyOffset',
+                       'makuIndividualUsers.contains(importer.user_id)', 'makuIndividualUsers.add(importer.user_id)',
+                       'makuIndividualUsers.remove(importer.user_id)', 'response instanceof TLRPC.TL_messages_chatInviteImporters',
+                       'response instanceof TLRPC.TL_updates', 'controller.makuInvalidateRequests(chatId)',
+                       'makuReloadRequests();', 'setPositiveButton(makuTr("Обновить список", "Refresh list")'):
+            self.assertIn(marker, result)
+        activity = patch_mask_surface("\n".join(old for old, _ in REQUEST_ACTIVITY_REPLACEMENTS), REQUEST_ACTIVITY_REPLACEMENTS)
+        self.assertIn('delegate.makuReloadRequests()', activity)
+        self.assertIn('MAKU_REFRESH_REQUESTS', activity)
+        self.assertNotIn('sendRequest(req', result.split('public void makuReloadRequests()', 1)[1].split('public void setQuery', 1)[0])
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", REQUEST_REFRESH_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()
