@@ -400,16 +400,24 @@ public final class MakuSettings {
                 || message.isLivePhoto()) return nativeFit;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         if (alwaysZoomMediaToScreen(context, owner)) return nativeFit;
-        org.telegram.tgnet.TLRPC.Photo photo = message.getPhoto();
-        if (photo == null || photo.sizes == null) return nativeFit;
-        int w = 0, h = 0;
-        for (org.telegram.tgnet.TLRPC.PhotoSize size : photo.sizes) {
-            if (size != null && size.w > 0 && size.h > 0 && (long) size.w * size.h > (long) w * h) {
-                w = size.w;
-                h = size.h;
-            }
-        }
+        org.telegram.tgnet.TLRPC.PhotoSize size = largestDisplayPhotoSize(message.getPhoto());
+        if (size == null) return nativeFit;
+        int w = size.w, h = size.h;
         return MediaFitPolicy.cap(nativeFit, bitmapWidth, bitmapHeight, w, h);
+    }
+
+    /** Shared source geometry: stripped/vector/empty placeholders are not image dimensions. */
+    private static org.telegram.tgnet.TLRPC.PhotoSize largestDisplayPhotoSize(org.telegram.tgnet.TLRPC.Photo photo) {
+        if (photo == null || photo.sizes == null) return null;
+        org.telegram.tgnet.TLRPC.PhotoSize best = null;
+        for (org.telegram.tgnet.TLRPC.PhotoSize size : photo.sizes) {
+            if (size == null || size instanceof org.telegram.tgnet.TLRPC.TL_photoSizeEmpty
+                    || size instanceof org.telegram.tgnet.TLRPC.TL_photoStrippedSize
+                    || size instanceof org.telegram.tgnet.TLRPC.TL_photoPathSize) continue;
+            if (MediaFitPolicy.preferDimensions(size.w, size.h, best == null ? 0 : best.w, best == null ? 0 : best.h))
+                best = size;
+        }
+        return best;
     }
 
     public static boolean videoVolumeWheel(Context context, int account) {
@@ -440,14 +448,10 @@ public final class MakuSettings {
                 }
             }
         } else {
-            org.telegram.tgnet.TLRPC.Photo photo = message.getPhoto();
-            if (photo != null && photo.sizes != null) {
-                for (org.telegram.tgnet.TLRPC.PhotoSize size : photo.sizes) {
-                    if (size != null && size.w > 0 && size.h > 0 && (long) size.w * size.h > (long) w * h) {
-                        w = size.w;
-                        h = size.h;
-                    }
-                }
+            org.telegram.tgnet.TLRPC.PhotoSize size = largestDisplayPhotoSize(message.getPhoto());
+            if (size != null) {
+                w = size.w;
+                h = size.h;
             }
         }
         if (w <= 0 || h <= 0) return nativeSubtitle;

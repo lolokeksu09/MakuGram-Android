@@ -251,3 +251,8 @@ Original ShowAboutBox at MakuGram Desktop v1.1.0 (pinned source) contains versio
 ## Port 042 — native HD default in local photo preview
 
 Matches the Desktop HD-default intent using Android's own photo quality setting before the native full-screen preview reads it. Only ordinary unedited non-video/non-live photos in an ordinary chat with matching account and unset highQuality are eligible; document/GIF/poll/edit paths remain native. No global setting mutation or custom encoding; explicit HD/SD choice survives. Android native output dimensions are not claimed to match the Desktop 2560px limit. Port 041 verification passed (48132333375); new source regression and CI/APK/device QA pending.
+
+
+## Port 043 — shared photo resolution and fit geometry
+
+Photo resolution subtitles and non-upscaling photo fit now share a single largest-valid-size selection. Empty, stripped and vector-path placeholders are excluded according to the pinned Telegram Android FileLoader size handling. Invalid or absent geometry preserves native presentation; pixel area comparison is overflow-safe and ties retain source order. No changes to video playback fit, local media metadata, download or encoding. JVM size-selection tests and source regression added. Port 042 verification PASS (48132862258); Port 043 CI and APK/device QA pending.

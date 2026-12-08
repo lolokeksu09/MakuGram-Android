@@ -20,6 +20,13 @@ public final class MediaFitPolicy {
         return Math.min(nativeFit, Math.min(sourceWidth / bitmapWidth, sourceHeight / bitmapHeight));
     }
 
+    /** Prefer the largest positive pixel area; keep the first candidate on ties. */
+    public static boolean preferDimensions(int width, int height, int currentWidth, int currentHeight) {
+        if (width <= 0 || height <= 0) return false;
+        return currentWidth <= 0 || currentHeight <= 0
+                || (long) width * height > (long) currentWidth * currentHeight;
+    }
+
     private static boolean matches(double a, double b) {
         return Math.abs(a / b - 1d) <= 0.05d;
     }

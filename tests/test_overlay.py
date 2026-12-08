@@ -685,6 +685,18 @@ class MediaFitOverlayTest(unittest.TestCase):
         self.assertIn('message.currentAccount != account', settings)
         self.assertIn('MediaFitPolicy.cap(nativeFit, bitmapWidth, bitmapHeight, w, h)', settings)
 
+class MediaGeometrySourceTest(unittest.TestCase):
+    def test_resolution_and_fit_share_non_placeholder_photo_dimensions(self):
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        helper = source.split('private static org.telegram.tgnet.TLRPC.PhotoSize largestDisplayPhotoSize(', 1)[1].split('public static boolean videoVolumeWheel(', 1)[0]
+        for marker in ('photo == null || photo.sizes == null', 'TL_photoSizeEmpty',
+                       'TL_photoStrippedSize', 'TL_photoPathSize', 'MediaFitPolicy.preferDimensions('):
+            self.assertIn(marker, helper)
+        self.assertEqual(source.count('largestDisplayPhotoSize(message.getPhoto())'), 2)
+        self.assertIn('if (size == null) return nativeFit;', source)
+        self.assertIn('if (w <= 0 || h <= 0) return nativeSubtitle;', source)
+        self.assertIn('TL_documentAttributeVideo', source)
+
 class OwnPeriodDeleteOverlayTest(unittest.TestCase):
     def test_scope_and_confirmation_precede_single_native_delete(self):
         from apply_overlay import OWN_PERIOD_DELETE_REPLACEMENTS, patch_own_period_delete

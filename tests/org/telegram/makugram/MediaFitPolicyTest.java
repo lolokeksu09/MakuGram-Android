@@ -19,6 +19,15 @@ public final class MediaFitPolicyTest {
         check(MediaFitPolicy.cap(2, Float.NaN, 50, 100, 50), 2, "invalid bitmap");
         check(MediaFitPolicy.cap(1, 200, 100, 100, 50), .5f, "upscaled decoder");
         check(MediaFitPolicy.cap(1, 100, 50, 100, 50), 1, "same size");
+        if (!MediaFitPolicy.preferDimensions(4000, 3000, 640, 480)
+                || !MediaFitPolicy.preferDimensions(100, 50, 0, 0)
+                || !MediaFitPolicy.preferDimensions(Integer.MAX_VALUE, Integer.MAX_VALUE, 4000, 3000)
+                || MediaFitPolicy.preferDimensions(0, 100, 0, 0)
+                || MediaFitPolicy.preferDimensions(-100, -100, 0, 0)
+                || MediaFitPolicy.preferDimensions(640, 480, 4000, 3000)
+                || MediaFitPolicy.preferDimensions(300, 400, 400, 300)) {
+            throw new AssertionError("positive pixel area, overflow and stable ties");
+        }
         System.out.println("MediaFitPolicyTest passed");
     }
 }

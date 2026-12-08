@@ -308,3 +308,8 @@ Desktop ShowHiddenUsersManagerBox использует contacts.resolveUsername;
 ### Port 042 — HD в полноэкранном предпросмотре
 
 Desktop ShowMediaBox, `settings_makugram.cpp` (1360–1371): HD по умолчанию до 2560px. Android pinned PhotoViewer.java, строка 15037: читает нативное качество до отображения HD/SD, тогда как Port 023 задавал default только при выборе и съёмке. Добавлен guard для обычного нового фото в preview до чтения качества: текущий аккаунт/обычный чат, не видео/live photo, не документ, не GIF/опрос, не редактор и только null highQuality. Нативный лимит размера, ручной SD/HD, глобальный SharedConfig и остальные режимы не меняются этим hook. Проверка anchor и source regression; Android runtime не подтверждён. W4/P33/R3, 37/40 без изменения. Port 041 PASS (48132333375).
+
+
+### Port 043 — единая геометрия фото в просмотрщике
+
+Сверены Desktop ShowMediaBox и нативные типы Telegram Android FileLoader.java (1473 и соседние строки). Выбор наибольшего валидного размера фото теперь общий для showMediaResolution и alwaysZoomMediaToScreen. Исключаются пустые, stripped и векторные path placeholders; сравнение площади в long, при равенстве сохраняется первый размер. При отсутствии нормального размера сохраняются штатные subtitle/fit. Метаданные видео и локального preview, защита контента, загрузка/кодирование и режимы редактора не меняются. Добавлены JVM проверки размеров и source regression; физическая QA ещё нужна. 37/40 (W4/P33/R3), Port 042 PASS (48132862258).
