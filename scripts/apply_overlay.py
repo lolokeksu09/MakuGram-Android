@@ -450,6 +450,20 @@ MEDIA_ATTACH_REPLACEMENTS = [
 ]
 
 
+MEDIA_LOCAL_VIEWER_REPLACEMENTS = [
+    ("                    final CharSequence customSub = placeProvider != null ? placeProvider.getSubtitleFor(switchingToIndex) : null;\n                    actionBarContainer.setSubtitle(customSub != null ? customSub : \"\");", "                    CharSequence customSub = placeProvider != null ? placeProvider.getSubtitleFor(switchingToIndex) : null;\n                    if (sendPhotoType == 0 && !isDocumentsPicker && object instanceof MediaController.PhotoEntry\n                            && parentChatActivity != null && parentChatActivity.getCurrentAccount() == currentAccount\n                            && parentChatActivity.getChatMode() == ChatActivity.MODE_DEFAULT) {\n                        customSub = org.telegram.makugram.MakuSettings.localMediaResolutionSubtitle(parentActivity, currentAccount,\n                                (MediaController.PhotoEntry) object, customSub);\n                    }\n                    actionBarContainer.setSubtitle(customSub != null ? customSub : \"\");"),
+]
+MEDIA_SEND_ALERT_BLOB = 'fc1210ad49808e288f92b2820988cb6480ff2ccc'
+MEDIA_SEND_ALERT_REPLACEMENTS = [
+    ("    public ChatAttachAlertPhotoLayoutPreview getPhotoPreviewLayout() {", "    boolean makuExpandMediaSendDialog() {\n        if (!(baseFragment instanceof ChatActivity) || avatarPicker != 0\n                || ((ChatActivity) baseFragment).getChatMode() != ChatActivity.MODE_DEFAULT\n                || baseFragment.getCurrentAccount() != currentAccount) return false;\n        long owner = UserConfig.getInstance(currentAccount).getClientUserId();\n        return org.telegram.makugram.MakuSettings.expandMediaSendDialog(getContext(), owner);\n    }\n\n    private void makuUpdateCaptionLines(int width, int height) {\n        if (commentTextView == null || topCommentTextView == null) return;\n        final boolean media = currentAttachLayout != null\n                && (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout);\n        final int available = height - Math.max(getImeInsetBottom(), keyboardMetrics.listObstruction)\n                - getSafeInsetTop() - getHeaderRowHeight();\n        final int lines = media && makuExpandMediaSendDialog() && height >= width && available >= dp(420) ? 8 : 4;\n        if (commentTextView.getEditText().getMaxLines() != lines) commentTextView.setMaxLines(lines);\n        if (topCommentTextView.getEditText().getMaxLines() != lines) topCommentTextView.setMaxLines(lines);\n    }\n\n    public ChatAttachAlertPhotoLayoutPreview getPhotoPreviewLayout() {"),
+    ("                ignoreLayout = true;\n                for (AttachAlertLayout layout : layouts) {", "                ignoreLayout = true;\n                makuUpdateCaptionLines(widthSize, heightSize);\n                for (AttachAlertLayout layout : layouts) {"),
+]
+MEDIA_SEND_PREVIEW_BLOB = '8e572e15b7181766faefc94dbd74a1f3cf200b1d'
+MEDIA_SEND_PREVIEW_REPLACEMENTS = [
+    ("        paddingTop -= AndroidUtilities.dp(52);\n        if (paddingTop < 0) {", "        // Keep the native scroll anchor and insets; expand the preview on roomy portrait windows.\n        if (parentAlert.makuExpandMediaSendDialog() && !parentAlert.isLandscapeSheet()\n                && availableHeight >= AndroidUtilities.dp(480)) {\n            paddingTop = Math.min(paddingTop, availableHeight / 5);\n        }\n        paddingTop -= AndroidUtilities.dp(52);\n        if (paddingTop < 0) {"),
+]
+
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -511,10 +525,12 @@ def main():
     if shared_media_blob != SHARED_MEDIA_BLOB:
         raise ValueError('SharedMediaLayout.java differs from inspected upstream blob')
     shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS + GALLERY_VIEWER_ENTRY)
-    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION + MEDIA_VIEWER_REPLACEMENTS)
+    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION + MEDIA_VIEWER_REPLACEMENTS + MEDIA_LOCAL_VIEWER_REPLACEMENTS)
     gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
     unread_dialogs, unread_dialogs_source = checked_mask_surface(checkout, 'ui/DialogsActivity.java', UNREAD_DIALOGS_BLOB, UNREAD_DIALOGS_REPLACEMENTS + STORIES_BAR_REPLACEMENTS)
     media_attach, media_attach_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayout.java', MEDIA_ATTACH_BLOB, MEDIA_ATTACH_REPLACEMENTS)
+    media_send_alert, media_send_alert_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlert.java', MEDIA_SEND_ALERT_BLOB, MEDIA_SEND_ALERT_REPLACEMENTS)
+    media_send_preview, media_send_preview_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayoutPreview.java', MEDIA_SEND_PREVIEW_BLOB, MEDIA_SEND_PREVIEW_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
@@ -524,6 +540,8 @@ def main():
     mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
     gallery_viewer.write_text(gallery_viewer_source, encoding='utf-8')
     media_attach.write_text(media_attach_source, encoding='utf-8')
+    media_send_alert.write_text(media_send_alert_source, encoding='utf-8')
+    media_send_preview.write_text(media_send_preview_source, encoding='utf-8')
     gallery_cell.write_text(gallery_source, encoding='utf-8')
     shared_media.write_text(shared_media_source, encoding='utf-8')
     unread_dialogs.write_text(unread_dialogs_source, encoding='utf-8')

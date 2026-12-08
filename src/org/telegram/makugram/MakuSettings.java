@@ -225,6 +225,25 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean expandMediaSendDialog(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("expandMediaSendDialog", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static CharSequence localMediaResolutionSubtitle(Context context, int account,
+            org.telegram.messenger.MediaController.PhotoEntry entry, CharSequence nativeSubtitle) {
+        if (context == null || entry == null || entry.width <= 0 || entry.height <= 0
+                || entry.isCropped || entry.isPainted || entry.isFiltered || entry.editedInfo != null) return nativeSubtitle;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner <= 0) return nativeSubtitle;
+        try { if (!prefs(context, owner).getBoolean("showMediaResolution", false)) return nativeSubtitle; }
+        catch (ClassCastException invalid) { return nativeSubtitle; }
+        // These are stored source dimensions, not a promise about the outgoing encoded file.
+        String resolution = entry.width + " × " + entry.height;
+        return android.text.TextUtils.isEmpty(nativeSubtitle) ? resolution : android.text.TextUtils.concat(nativeSubtitle, " · ", resolution);
+    }
+
     public static boolean sendMediaHighQuality(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("sendMediaHighQuality", false); }

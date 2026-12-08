@@ -452,4 +452,30 @@ class MediaSettingsOverlayTest(unittest.TestCase):
         self.assertIn("makuApplyDefaultPhotoQuality(object);\n            object.highQuality = object.isHighQuality();", result)
         self.assertIn("makuApplyDefaultPhotoQuality(entry);\n            selectedPhotos.put(entry.imageId, entry);", result)
 
+class MediaSendPreviewOverlayTest(unittest.TestCase):
+    def test_caption_lines_preserve_compact_and_special_modes(self):
+        from apply_overlay import MEDIA_SEND_ALERT_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MEDIA_SEND_ALERT_REPLACEMENTS), MEDIA_SEND_ALERT_REPLACEMENTS)
+        self.assertIn("avatarPicker != 0", result)
+        self.assertIn("baseFragment.getCurrentAccount() != currentAccount", result)
+        self.assertIn("Math.max(getImeInsetBottom(), keyboardMetrics.listObstruction)", result)
+        self.assertIn("available >= dp(420) ? 8 : 4", result)
+        self.assertIn("commentTextView.setMaxLines(lines)", result)
+        self.assertIn("topCommentTextView.setMaxLines(lines)", result)
+
+    def test_expanded_preview_is_bounded(self):
+        from apply_overlay import MEDIA_SEND_PREVIEW_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MEDIA_SEND_PREVIEW_REPLACEMENTS), MEDIA_SEND_PREVIEW_REPLACEMENTS)
+        self.assertIn("availableHeight >= AndroidUtilities.dp(480)", result)
+        self.assertIn("Math.min(paddingTop, availableHeight / 5)", result)
+        self.assertIn("paddingTop = 0;", result)
+
+    def test_local_resolution_does_not_replace_native_subtitle_unconditionally(self):
+        from apply_overlay import MEDIA_LOCAL_VIEWER_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MEDIA_LOCAL_VIEWER_REPLACEMENTS), MEDIA_LOCAL_VIEWER_REPLACEMENTS)
+        self.assertIn("sendPhotoType == 0 && !isDocumentsPicker", result)
+        self.assertIn("parentChatActivity.getCurrentAccount() == currentAccount", result)
+        self.assertIn("MakuSettings.localMediaResolutionSubtitle", result)
+        self.assertIn('actionBarContainer.setSubtitle(customSub != null ? customSub : "");', result)
+
 if __name__ == '__main__': unittest.main()
