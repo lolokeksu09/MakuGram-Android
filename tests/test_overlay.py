@@ -560,11 +560,19 @@ class ForwardWithoutAuthorOverlayTest(unittest.TestCase):
         for guard in ("group == null", "currentEncryptedChat == null",
                       "message.currentAccount == currentAccount", "message.getDialogId() == dialog_id",
                       "!message.messageOwner.noforwards", "!isPeerNoForwards()", "message.canForwardMessage()",
-                      "!message.isEphemeral()", "!message.isHiddenSensitive()", "message.getGroupId() == 0",
+                      "!message.isEphemeral()", "!message.isHiddenSensitive()", "message.getGroupId() != 0",
                       "forwardingMessage != expected", "DialogObject.isEncryptedDialog(key.dialogId)",
                       "fragment.setDelegate(this)", "getMessagesController().isFrozen()"):
             self.assertIn(guard, result)
         self.assertIn("options.add(OPTION_MAKU_FORWARD_NO_AUTHOR)", result)
+        for marker in ("getGroup(groupId) != group", "group.isDocuments", "group.messages.size() > 10",
+                       "messagesDict[0].get(message.getId()) == message", "selectedMessagesIds[0].get(member.getId()) != member",
+                       "count < 2 || count > 100", "expectedBatch.equals(fresh)",
+                       "expectedOwner != getUserConfig().getClientUserId()",
+                       "expectedBatch.size() > 1 && !makuBatchDraftDestination",
+                       "makuOpenSelectedForward(true)", "makuOpenSelectedForward(false)",
+                       "comment == null && notify && scheduleDate == 0 && repeat == 0"):
+            self.assertIn(marker, result)
         self.assertIn("sendMessage(fmessages, did, makuWithoutAuthor, false,", result)
         self.assertIn("messagePreviewParams.hideCaption = false;", result)
         self.assertIn("finally {\n            makuForwardWithoutAuthorDraft = false;", result)

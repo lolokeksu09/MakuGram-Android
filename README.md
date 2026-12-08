@@ -291,3 +291,8 @@ The existing search-specific keyword preference now applies to global search and
 ## Port 050 — shared concealment scope and reply previews
 
 MASK and gallery concealment share ordinary-message eligibility, including account and special-content checks. Explicit mention entities validate UTF-16 boundaries. The native reply layout suppresses a preview of a loaded MASK/FULL-hidden incoming message and MASK mentions in explicit quote entities, without changing the enclosing reply or stored messages. Existing album tile handling remains. JVM boundaries and overlay tests added. Port 049 verification PASS (48157052177); new CI/APK/device QA pending.
+
+
+## Port 051 — native forwarding drafts for complete albums and selections
+
+The existing opt-in forward-without-author action covers complete loaded photo/video albums and eligible selected batches of 2–100 ordinary messages. Both native selection forward controls show an explicit mode choice when eligible. Fresh account and message/album identity checks reject partial, stale, restricted and locally concealed items. Batches use only the native single-recipient draft with sender names hidden and captions retained; no new automatic send route. Large selection and ordinary forwarding remain unchanged. Source regression added; prior Port 050 verification PASS (48159334719); new CI/APK/device QA pending.
