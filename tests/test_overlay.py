@@ -563,4 +563,22 @@ class CurrencyOverlayTest(unittest.TestCase):
             self.assertIn(guard, result)
         self.assertNotIn("sendMessage(", result)
 
+class AuthorSearchOverlayTest(unittest.TestCase):
+    def test_native_author_search_uses_actual_sender(self):
+        from apply_overlay import AUTHOR_SEARCH_REPLACEMENTS, patch_mask_surface
+        fixture = "\n".join(old for old, _ in AUTHOR_SEARCH_REPLACEMENTS)
+        result = patch_mask_surface(fixture, AUTHOR_SEARCH_REPLACEMENTS)
+        for guard in ("currentChat == null", "currentEncryptedChat != null",
+                      "ChatObject.isMonoForum(currentChat)", "ChatObject.isForum(currentChat)",
+                      "message.currentAccount != currentAccount", "message.getDialogId() != dialog_id",
+                      "!message.isFromUser()", "message.messageOwner.from_id.user_id",
+                      "MakuSettings.activeHiddenUsers", "MakuSettings.shouldConcealMessage",
+                      "MakuSettings.hideOrdinaryHistoryMessage", "user.id == author",
+                      "options.add(OPTION_MAKU_SEARCH_AUTHOR)", "openSearchWithUser(author)"):
+            self.assertIn(guard, result)
+        self.assertNotIn("fwd_from", result)
+        self.assertNotIn("sendRequest(", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface(fixture.replace(AUTHOR_SEARCH_REPLACEMENTS[0][0], ""), AUTHOR_SEARCH_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

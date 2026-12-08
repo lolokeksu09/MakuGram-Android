@@ -32,7 +32,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, STREAMER, ABOUT }
+    private enum Page { HOME, MESSAGES, PRIVACY, MODERATION, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, STREAMER, ABOUT }
     private final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -167,7 +167,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 // Original desktop category order and menu icon masks (MakuGram v1.1.0).
                 category(tr("Сообщения", "Messages"), R.drawable.maku_menu_chats, Page.MESSAGES);
                 category(tr("Приватность и безопасность", "Privacy & Security"), R.drawable.maku_menu_lock, Page.PRIVACY);
-                category(tr("Модерация чатов", "Chat Moderation"), R.drawable.maku_menu_admin, null);
+                category(tr("Модерация чатов", "Chat Moderation"), R.drawable.maku_menu_admin, Page.MODERATION);
                 category(tr("Профиль и информация", "Profile & Info"), R.drawable.maku_menu_profile, Page.PROFILE);
                 category(tr("Скрытие пользователей", "Hidden Users"), R.drawable.maku_menu_spoiler_on, Page.HIDDEN_DIALOGS);
                 category(tr("Внешний вид", "Appearance"), R.drawable.maku_menu_colors, Page.APPEARANCE);
@@ -248,6 +248,15 @@ public final class MakuSettingsActivity extends BaseFragment {
                         return;
                     }
                     prefs.edit().putBoolean("currencyConverter", currencies.isChecked()).putString("currencyConverterTargets", String.join(",", targets)).putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).putBoolean("forwardWithoutAuthor", withoutAuthor.isChecked()).putBoolean("increaseMessageSelectLimit", expandedSelection.isChecked()).apply();
+                    finishFragment();
+                });
+                break;
+            case MODERATION:
+                CheckBox authorSearch = toggle(tr("Найти сообщения этого автора", "Find messages from this user"), prefs.getBoolean("searchUserMessagesInChat", true));
+                label(tr("Добавляет поиск по автору в меню обычного сообщения группы. Использует штатный поиск Telegram; анонимные авторы и скрытые сообщения исключены.", "Adds author search to ordinary group-message menus. Uses native Telegram search; anonymous authors and hidden messages are excluded."), false);
+                button(tr("Сохранить", "Save"), () -> {
+                    if (!accountValid()) return;
+                    prefs.edit().putBoolean("searchUserMessagesInChat", authorSearch.isChecked()).apply();
                     finishFragment();
                 });
                 break;
@@ -629,6 +638,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     private String title() {
         switch (page) {
             case MESSAGES: return tr("Сообщения", "Messages");
+            case MODERATION: return tr("Модерация чатов", "Chat Moderation");
             case PRIVACY: return tr("Приватность и безопасность", "Privacy & Security");
             case PROFILE: return tr("Профиль и информация", "Profile & Info");
             case HIDDEN_DIALOGS: return tr("Скрытие пользователей", "Hidden Users");

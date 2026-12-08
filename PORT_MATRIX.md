@@ -9,7 +9,7 @@
 - [Android preferences](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/src/org/telegram/makugram/MakuSettings.java), [UI](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/src/org/telegram/makugram/MakuSettingsActivity.java), [hooks](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/scripts/apply_overlay.py), [README](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/README.md).
 - W = подключён исходный функциональный механизм, эквивалентность на устройстве не доказана; P = частично/смежный механизм; N = порт-реализация не найдена в проверенных файлах (нативный Android аналог может существовать); R = отложено для проверки допустимости/ограничений API. Ни один статус не означает физическую приёмку.
 - Desktop использует общие QSettings, Android — SharedPreferences по Telegram user ID; изоляция аккаунтов сохранена намеренно. Значения по умолчанию ниже — Desktop, не утверждение о текущих значениях Android. ghostMode по умолчанию false, четыре зависимых флага читаются с fallback на master и OR с master.
-- 40 ключей: W 4; P 20; N 10; R 6 (с учётом кандидатов Port 020–025 ниже). Нельзя интерпретировать как процент готовности всего клиента. Покрытие ключей сверено программно с исходным конструктором.
+- 40 ключей: W 4; P 21; N 9; R 6 (с учётом кандидатов Port 020–025 ниже). Нельзя интерпретировать как процент готовности всего клиента. Покрытие ключей сверено программно с исходным конструктором.
 
 ## Сообщения
 
@@ -38,7 +38,7 @@
 
 | Ключ Desktop | Default | Статус | Android / критерий следующего патча |
 |---|---|---|---|
-| `searchUserMessagesInChat` | true | N | Поиск сообщений автора в текущей группе из контекстного меню. |
+| `searchUserMessagesInChat` | true | P | Port 029: нативный поиск фактического известного пользователя в обычной группе/супергруппе; канал, анонимный автор, темы и QA не охвачены. |
 | `quickBanInRequests` | false | N | Бан рядом с действиями по заявке; проверка полномочий. |
 | `massJoinRequests` | true | N | Принять/отклонить все заявки с подтверждением и обработкой ошибок. |
 | `massBanSelectedMessages` | true | N | Бан уникальных авторов выделенных сообщений очередью без удаления сообщений; полномочия, подтверждение и частичные ошибки. |
@@ -241,3 +241,8 @@ Desktop v1.1.0: `increaseMessageSelectLimit` default true, 100 → 1000. Android
 ## Port 028 — конвертер валют (частично)
 
 Desktop v1.1.0 `currency_converter.cpp`: `currencyConverter` false, `currencyConverterTargets` USD,RUB,KZT. Android: отдельная account-scoped настройка и редактируемый упорядоченный список до 12 трёхбуквенных кодов. Локальное распознавание сумм обычных текстовых сообщений, выбор суммы через контекстное меню; только после явного выбора загружаются общие USD-курсы с того же HTTPS endpoint ExchangeRate-API. Содержимое сообщений, сумма, аккаунт и целевые валюты не передаются. Проверяются размер ответа, результат, базовая валюта и дата; курсы кешируются в памяти до следующего обновления, ошибки не заменяются фиктивными курсами. Атрибуция с ссылкой в окне результата. Защищённые, секретные, скрытые, rich и сообщения с entities исключены; неоднозначный ¥ и USDT не интерпретируются. Автоматическая подсветка, кликабельные spans, persistent cache, полный словарь Desktop и QA пока не покрыты. Проверки JVM и overlay добавлены; CI/APK/device QA ожидаются.
+
+
+## Port 029 — поиск сообщений автора (частично)
+
+Desktop v1.1.0 `history/view/history_view_context_menu.cpp`: `searchUserMessagesInChat` default true, отдельное действие `Find messages from this user`. Android: активирован раздел «Модерация чатов», account-scoped настройка и пункт в обычном сообщении базовой группы/супергруппы. Используется фактический `messageOwner.from_id` с типом пользователя, локально известный `TLRPC.User`, штатный `openSearchWithUser` и существующий поиск текущего чата. Источник пересланного сообщения не считается отправителем. Скрытые MASK/FULL, spam, защищённые, исчезающие и чувствительные сообщения исключены; анонимные администраторы, отправка от канала, broadcast, темы и специальные режимы не охвачены. Сетевой поиск и права Telegram не изменены; отдельная фильтрация всех результатов нативного поиска и QA не доказаны. Добавлена overlay-регрессия. CI/APK/device QA ожидаются.
