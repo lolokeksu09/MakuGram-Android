@@ -104,22 +104,34 @@ public final class MakuSettings {
                 activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL));
     }
 
-    /** Local display policy. Only explicit mention entities are considered. No message mutation or network resolution. */
-    public static boolean shouldConcealMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
-        if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
-                || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
+    /** Local presentation only; never change server flags or original messages. */
+    private static boolean ordinaryHiddenPresentation(int account, org.telegram.messenger.MessageObject message) {
+        if (message == null || message.currentAccount != account || message.messageOwner == null
+                || message.preview || message.scheduled || message.isQuickReply() || message.isSponsored()
+                || message.isSecretMedia() || message.isStory() || message.hasRevealedExtendedMedia()
+                || message.isFcmMessage() || message.isOauthPush || message.isStoryPush
+                || message.isStoryReactionPush || message.isReactionPush
                 || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
         long dialog = message.getDialogId(), author = message.getFromChatId();
-        if (dialog == 777000L || dialog == 489000L || dialog == 489001L || author == 777000L || author == 489000L || author == 489001L) return false;
+        return dialog != 777000L && dialog != 489000L && dialog != 489001L
+                && author != 777000L && author != 489000L && author != 489001L;
+    }
+
+    /** Local display policy. Only explicit mention entities are considered. No message mutation or network resolution. */
+    public static boolean shouldConcealMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (context == null || !ordinaryHiddenPresentation(account, message) || message.isOutOwner()) return false;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
         if (mask.entries().isEmpty()) return false;
         if (muteHiddenMessage(mask, HiddenUsers.empty(), account, owner, message)) return true;
-        String text = message.messageOwner.message;
-        if (text == null || message.messageOwner.entities == null) return false;
-        for (org.telegram.tgnet.TLRPC.MessageEntity entity : message.messageOwner.entities) {
-            if (entity == null || entity.offset < 0 || entity.length <= 0
-                    || entity.offset > text.length() || entity.length > text.length() - entity.offset) continue;
+        return containsHiddenMention(mask, account, owner, message.messageOwner.message, message.messageOwner.entities);
+    }
+
+    private static boolean containsHiddenMention(HiddenUsers mask, int account, long owner, String text,
+            java.util.List<org.telegram.tgnet.TLRPC.MessageEntity> entities) {
+        if (owner <= 0 || mask.entries().isEmpty() || text == null || entities == null) return false;
+        for (org.telegram.tgnet.TLRPC.MessageEntity entity : entities) {
+            if (entity == null || !HiddenUsers.validEntityRange(text, entity.offset, entity.length)) continue;
             if (entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityMentionName) {
                 long id = ((org.telegram.tgnet.TLRPC.TL_messageEntityMentionName) entity).user_id;
                 if (matchesHiddenPeer(mask, account, owner, id)) return true;
@@ -134,6 +146,18 @@ public final class MakuSettings {
         }
         return false;
     }
+    /** Conceal only the reply preview, not the surrounding reply or its stored message. */
+    public static boolean hideReplyPreview(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (context == null || !ordinaryHiddenPresentation(account, message)) return false;
+        org.telegram.messenger.MessageObject reply = message.replyMessageObject;
+        if (ordinaryHiddenPresentation(account, reply)
+                && (isFullyHiddenIncomingMessage(context, account, reply) || shouldConcealMessage(context, account, reply))) return true;
+        if (message.messageOwner.reply_to == null || message.messageOwner.reply_to.story_id != 0) return false;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        return containsHiddenMention(activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK), account, owner,
+                message.messageOwner.reply_to.quote_text, message.messageOwner.reply_to.quote_entities);
+    }
+
     public static boolean isMaskedIncomingMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
@@ -171,7 +195,7 @@ public final class MakuSettings {
                 && (message.type == org.telegram.messenger.MessageObject.TYPE_PHOTO || message.type == org.telegram.messenger.MessageObject.TYPE_VIDEO);
     }
     public static int galleryConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
-        if (message == null || message.preview || message.isSponsored() || message.isSecretMedia() || message.isStory()
+        if (context == null || !ordinaryHiddenPresentation(account, message)
                 || (message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO && message.type != org.telegram.messenger.MessageObject.TYPE_VIDEO)) return 0;
         if (isFullyHiddenIncomingMessage(context, account, message)) return 2;
         return shouldConcealMessage(context, account, message) ? 1 : 0;

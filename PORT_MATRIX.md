@@ -343,3 +343,8 @@ Pinned Telegram Android ChatActivity.chatInfoDidLoad обновляет avatarCo
 ### Port 049 — общий локальный фильтр поиска и менеджер
 
 Desktop filterSpamInSearch (settings_makugram.cpp) применяется независимо от фильтра истории. Android global search и shared-media documents/links/audio используют общий account-scoped cached SpamFilter и безопасный scope обычных сообщений (service/security/secret/sponsored/story исключены). Shared media при изменении настройки перепроецирует исходные списки, не меняет pagination. Менеджеры MASK/FULL поддерживают комбинированный поиск по нескольким словам, username и ID, все токены должны совпасть в ключе или локальной метаинформации; сохранённые записи/даты неизменны. Добавлены JVM/overlay tests. Port 048 CI PASS (48151131357); новый CI/APK/device pending. W4/P33/R3, 37/40.
+
+
+### Port 050 — единая область локального скрытия и цитаты
+
+Desktop MASK/FULL (settings_makugram.cpp) и pinned ChatMessageCell reply/quote layout. Общая ordinaryHiddenPresentation для MASK и gallery исключает cross-account, special/security, secret, sponsored, story и extended media; проверка UTF-16 границ явных entities. Встроенный reply preview скрывается также для MASK-автора/упоминания в загруженном ответе или явном quote entity (MASK); исходный ответ, текст окружающего сообщения и серверные данные не изменяются. FULL сохраняет скрытие загруженных входящих цитат. Не добавлены догадки по именам или сетевые запросы. JVM boundary и overlay regressions. Port 049 CI PASS (48157052177); APK/device pending; остаются иные reply surfaces и специальные альбомы. W4/P33/R3, 37/40.

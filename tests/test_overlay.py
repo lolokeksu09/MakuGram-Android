@@ -213,7 +213,7 @@ class FullHistoryOverlayTest(unittest.TestCase):
     def test_loaded_reply_suppresses_name_text_and_thumbnail(self):
         from apply_overlay import FULL_REPLY_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface(FULL_REPLY_REPLACEMENTS[0][0], FULL_REPLY_REPLACEMENTS)
-        for guard in ("messageObject.replyMessageObject != null", "isFullyHiddenIncomingMessage", "replyNameLayout = null;", "replyTextLayout = null;", "needReplyImage = false;", "replySpoilers.clear();", "else if"):
+        for guard in ("MakuSettings.hideReplyPreview(getContext(), currentAccount, messageObject)", "messageObject.replyMessageObject == null ? null", "replyNameLayout = null;", "replyTextLayout = null;", "needReplyImage = false;", "replySpoilers.clear();", "else if"):
             self.assertIn(guard, result)
         with self.assertRaises(ValueError):
             patch_mask_surface("", FULL_REPLY_REPLACEMENTS)
@@ -1013,5 +1013,17 @@ class UnifiedSearchSpamTest(unittest.TestCase):
         self.assertIn('HISTORY_SPAM_CACHE.read(userId, p.getString("spamKeywords", ""))', source)
         self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuSearchFilter, currentAccount, value)', script)
         self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuMediaSpam, account, message)', script)
+
+class HiddenReplyPresentationTest(unittest.TestCase):
+    def test_reply_preview_and_gallery_reuse_ordinary_scope(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        for marker in ('message.currentAccount != account', 'message.isSecretMedia()', 'message.isStory()',
+                       'message.hasRevealedExtendedMedia()', 'HiddenUsers.validEntityRange(text, entity.offset, entity.length)',
+                       'ordinaryHiddenPresentation(account, reply)', 'shouldConcealMessage(context, account, reply)',
+                       'message.messageOwner.reply_to.quote_text, message.messageOwner.reply_to.quote_entities',
+                       'message.messageOwner.reply_to.story_id != 0'):
+            self.assertIn(marker, source)
+        self.assertIn('if (context == null || !ordinaryHiddenPresentation(account, message)', source)
 
 if __name__ == '__main__': unittest.main()

@@ -286,3 +286,8 @@ The existing per-account subscriber refresh now also uses Telegram's native load
 ## Port 049 — unified local search filtering and manager queries
 
 The existing search-specific keyword preference now applies to global search and shared-media document/link/audio search using the same account-scoped cached matcher and ordinary-message eligibility. Raw result lists and pagination remain native; shared-media search reprojects on resume after preference changes. MASK/FULL managers support conjunctive multi-term queries combining local names, usernames and IDs without changing saved identity or dates. Added JVM and source tests. Port 048 verification PASS (48151131357); new CI/APK/device QA pending.
+
+
+## Port 050 — shared concealment scope and reply previews
+
+MASK and gallery concealment share ordinary-message eligibility, including account and special-content checks. Explicit mention entities validate UTF-16 boundaries. The native reply layout suppresses a preview of a loaded MASK/FULL-hidden incoming message and MASK mentions in explicit quote entities, without changing the enclosing reply or stored messages. Existing album tile handling remains. JVM boundaries and overlay tests added. Port 049 verification PASS (48157052177); new CI/APK/device QA pending.

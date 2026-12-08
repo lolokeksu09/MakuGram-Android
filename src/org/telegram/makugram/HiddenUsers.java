@@ -67,9 +67,17 @@ public final class HiddenUsers {
         return result;
     }
 
+    /** Telegram entity offsets are UTF-16; reject ranges that split a surrogate pair. */
+    public static boolean validEntityRange(CharSequence text, int offset, int length) {
+        if (text == null || offset < 0 || length <= 0 || offset > text.length() || length > text.length() - offset) return false;
+        int end = offset + length;
+        return !(offset > 0 && offset < text.length() && Character.isHighSurrogate(text.charAt(offset - 1)) && Character.isLowSurrogate(text.charAt(offset)))
+                && !(end > 0 && end < text.length() && Character.isHighSurrogate(text.charAt(end - 1)) && Character.isLowSurrogate(text.charAt(end)));
+    }
+
     /** Explicit username entity: validate UTF-16 boundaries, never match arbitrary substrings. */
     public boolean matchesMention(CharSequence text, int offset, int length) {
-        if (text == null || offset < 0 || length < 2 || offset > text.length() || length > text.length() - offset) return false;
+        if (length < 2 || !validEntityRange(text, offset, length)) return false;
         String token = text.subSequence(offset, offset + length).toString();
         if (!token.startsWith("@")) return false;
         try {

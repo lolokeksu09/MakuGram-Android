@@ -117,6 +117,15 @@ public final class HiddenUsersTest {
         check(album.size() == 5);
         try { HiddenUsers.projectSelected(album, -1, v -> true); throw new AssertionError("index"); }
         catch (IllegalArgumentException expected) {}
+        String astral = "A\uD83D\uDE00@alice";
+        check(HiddenUsers.validEntityRange(astral, 1, 2));
+        check(!HiddenUsers.validEntityRange(astral, 1, 1));
+        check(!HiddenUsers.validEntityRange(astral, 2, 1));
+        check(HiddenUsers.validEntityRange(astral, 3, 6));
+        check(mask.matchesMention(astral, 3, 6));
+        check(!HiddenUsers.validEntityRange(astral, 3, Integer.MAX_VALUE));
+        check(!HiddenUsers.validEntityRange(null, 0, 1));
+        check(!HiddenUsers.validEntityRange(astral, -1, 1));
         System.out.println("HiddenUsersTest passed");
     }
 }
