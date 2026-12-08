@@ -72,6 +72,18 @@ public final class HiddenUsersTest {
         check(HiddenUsers.project(source, value -> false).isEmpty());
         visible.clear();
         check(source.size() == 4);
+        List<String> album = Arrays.asList("hidden", "a", "hidden", "b", "c");
+        HiddenUsers.IndexedProjection<String> projected = HiddenUsers.projectSelected(album, 3, v -> !"hidden".equals(v));
+        check(projected.items.equals(Arrays.asList("a", "b", "c")));
+        check(projected.selectedIndex == 1);
+        projected = HiddenUsers.projectSelected(album, 2, v -> !"hidden".equals(v));
+        check(projected.items.equals(Arrays.asList("a", "hidden", "b", "c")));
+        check(projected.selectedIndex == 1);
+        projected = HiddenUsers.projectSelected(album, 4, v -> false);
+        check(projected.items.equals(Arrays.asList("c")) && projected.selectedIndex == 0);
+        check(album.size() == 5);
+        try { HiddenUsers.projectSelected(album, -1, v -> true); throw new AssertionError("index"); }
+        catch (IllegalArgumentException expected) {}
         System.out.println("HiddenUsersTest passed");
     }
 }

@@ -352,6 +352,21 @@ GALLERY_CELL_REPLACEMENTS = [
     ("    public boolean onTouchEvent(MotionEvent event) {\n        if (canvasButton != null) {", "    public boolean onTouchEvent(MotionEvent event) {\n        if (makuGalleryCovered()) return super.onTouchEvent(event);\n        if (canvasButton != null) {"),
 ]
 
+
+# Port 019: finite photo/video viewer projection. Only the ordinary gallery calls the opt-in path.
+VIEWER_BLOB = '18e0115be58ef839b9006f11cf1fbc2d25399546'
+GALLERY_VIEWER_REPLACEMENTS = [
+    ("    private boolean opennedFromMedia;", "    private boolean opennedFromMedia;\n    private boolean makuNextGalleryProjection;\n    private boolean makuGalleryProjection;"),
+    ("    public boolean openPhoto(final ArrayList<MessageObject> messages, final int index, long dialogId, long mergeDialogId, long topicId, final PhotoViewerProvider provider) {", "    /** Only the ordinary shared photo/video grid opts into this bounded local session. */\n    public boolean openMakuGallery(final ArrayList<MessageObject> messages, final int index, long dialogId, long mergeDialogId, long topicId, final PhotoViewerProvider provider) {\n        if (parentActivity == null || index < 0 || index >= messages.size()) return false;\n        MessageObject selected = messages.get(index);\n        if (org.telegram.makugram.MakuSettings.galleryConcealment(parentActivity, selected.currentAccount, selected) == 2) return false;\n        makuNextGalleryProjection = org.telegram.makugram.MakuSettings.hasActiveHiddenUsers(parentActivity, selected.currentAccount);\n        try {\n            return openPhoto(messages, index, dialogId, mergeDialogId, topicId, provider);\n        } finally {\n            makuNextGalleryProjection = false;\n        }\n    }\n\n    public boolean openPhoto(final ArrayList<MessageObject> messages, final int index, long dialogId, long mergeDialogId, long topicId, final PhotoViewerProvider provider) {"),
+    ("        final PlaceProviderObject object = provider.getPlaceForPhoto(messageObject, fileLocation, index, true, false);", "        makuGalleryProjection = makuNextGalleryProjection;\n        final PlaceProviderObject object = provider.getPlaceForPhoto(messageObject, fileLocation, index, true, false);"),
+    ("            for (int i = 0; i < messages.size(); ++i) {\n                final MessageObject msg = messages.get(i);\n                if (i == index || !msg.isHiddenSensitive()) {\n                    if (i == index) {\n                        index = imagesArr.size();\n                    }\n                    imagesArr.add(msg);\n                }\n            }", "            // The input index is immutable while computing the displayed selection.\n            org.telegram.makugram.HiddenUsers.IndexedProjection<MessageObject> projection =\n                    org.telegram.makugram.HiddenUsers.projectSelected(messages, index, msg ->\n                            !msg.isHiddenSensitive() && (!makuGalleryProjection ||\n                                    org.telegram.makugram.MakuSettings.galleryConcealment(parentActivity, msg.currentAccount, msg) == 0));\n            imagesArr.addAll(projection.items);\n            index = projection.selectedIndex;"),
+    ("            setImageIndex(index);\n        } else if (photos != null) {", "            if (makuGalleryProjection) {\n                // A finite snapshot avoids unfiltered remote pages and raw count/index mismatches.\n                startOffset = 0;\n                totalImagesCount = imagesArr.size();\n                totalImagesCountMerge = 0;\n                needSearchImageInArr = false;\n                loadingMoreImages = false;\n                endReached[0] = endReached[1] = true;\n            }\n            setImageIndex(index);\n        } else if (photos != null) {"),
+    ("    public void didReceivedNotification(int id, int account, Object... args) {\n        if (id == NotificationCenter.fileLoadFailed) {", "    public void didReceivedNotification(int id, int account, Object... args) {\n        if (makuGalleryProjection && (id == NotificationCenter.mediaCountDidLoad || id == NotificationCenter.mediaDidLoad)) return;\n        if (id == NotificationCenter.fileLoadFailed) {"),
+]
+GALLERY_VIEWER_ENTRY = [
+    ("                    PhotoViewer.getInstance().openPhoto(sharedMediaData[selectedMode].messages, i, dialog_id, mergeDialogId, topicId, provider);", "                    PhotoViewer.getInstance().openMakuGallery(sharedMediaData[selectedMode].messages, i, dialog_id, mergeDialogId, topicId, provider);"),
+]
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -412,7 +427,8 @@ def main():
     shared_media_blob = hashlib.sha1(f'blob {len(shared_media_raw)}\0'.encode('ascii') + shared_media_raw).hexdigest()
     if shared_media_blob != SHARED_MEDIA_BLOB:
         raise ValueError('SharedMediaLayout.java differs from inspected upstream blob')
-    shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS)
+    shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS + GALLERY_VIEWER_ENTRY)
+    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS)
     gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
@@ -421,6 +437,7 @@ def main():
         target.write_bytes(raw)
     mask_search.write_text(mask_search_source, encoding='utf-8')
     mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
+    gallery_viewer.write_text(gallery_viewer_source, encoding='utf-8')
     gallery_cell.write_text(gallery_source, encoding='utf-8')
     shared_media.write_text(shared_media_source, encoding='utf-8')
     typing.write_text(typing_source, encoding='utf-8')

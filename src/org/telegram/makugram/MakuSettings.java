@@ -147,6 +147,11 @@ public final class MakuSettings {
     }
 
     /** Gallery-only presentation: never override native secret, paid or story restrictions. */
+    public static boolean hasActiveHiddenUsers(Context context, int account) {
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        return !activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK).entries().isEmpty()
+                || !activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL).entries().isEmpty();
+    }
     public static int galleryConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
         if (message == null || message.preview || message.isSponsored() || message.isSecretMedia() || message.isStory()
                 || (message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO && message.type != org.telegram.messenger.MessageObject.TYPE_VIDEO)) return 0;

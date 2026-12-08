@@ -34,6 +34,32 @@ public final class HiddenUsers {
     public Map<String, Long> entries() { return entries; }
 
     /** Preserve native input, order and item identity. Only the displayed copy is filtered. */
+    /** Project an indexed media list while retaining its explicitly opened item.
+     * The selected position belongs to the source, not the progressively filtered result. */
+    public static final class IndexedProjection<T> {
+        public final ArrayList<T> items;
+        public final int selectedIndex;
+        private IndexedProjection(ArrayList<T> items, int selectedIndex) {
+            this.items = items;
+            this.selectedIndex = selectedIndex;
+        }
+    }
+    public static <T> IndexedProjection<T> projectSelected(List<T> source, int selected, java.util.function.Predicate<T> visible) {
+        if (selected < 0 || selected >= source.size()) throw new IllegalArgumentException("Invalid media index");
+        ArrayList<T> items = new ArrayList<>(source.size());
+        int projected = -1;
+        for (int i = 0; i < source.size(); i++) {
+            T item = source.get(i);
+            if (i == selected) {
+                projected = items.size();
+                items.add(item);
+            } else if (visible.test(item)) {
+                items.add(item);
+            }
+        }
+        return new IndexedProjection<>(items, projected);
+    }
+
     public static <T> ArrayList<T> project(Collection<T> source, java.util.function.Predicate<T> visible) {
         ArrayList<T> result = new ArrayList<>(source.size());
         for (T item : source) if (visible.test(item)) result.add(item);

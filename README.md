@@ -119,3 +119,7 @@ MASK extends the local tap-to-reveal cover to standalone video/GIF/file/voice/mu
 ### Port 019 — peer search and photo/video grid cover
 
 FULL uses the existing ordinary DialogsSearchAdapter filter for local, supported server and regenerated recent peer results; local name indices are removed with their result. Native recent history, top hints, phone search, selection modes and already-open results are unchanged. The ordinary photo/video grid gets an opt-in local tile cover; MASK first tap reveals only the cover and a subsequent tap retains the native sensitive/media checks, FULL direct tap and covered long press are blocked. Tiles retain positions; viewer swipes from visible media, other surfaces and existing playback are not filtered. No claim of global privacy or device acceptance.
+
+### Port 019 — bounded gallery viewer
+
+Ordinary photo/video grid opens an opt-in PhotoViewer session when hidden lists are active. Its loaded snapshot preserves the explicitly selected revealed MASK item, excludes other concealed candidates and rejects direct FULL entry. Native sensitive filtering stays in place. The selected index is remapped against the immutable source index. The session intentionally disables unfiltered page/count events and shows only already loaded visible media. Other entry points, chat album cells, live list changes while viewing and device QA remain outside this slice.

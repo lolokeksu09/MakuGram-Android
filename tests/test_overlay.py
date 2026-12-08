@@ -307,4 +307,21 @@ class PeerAndGalleryOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", GALLERY_CELL_REPLACEMENTS)
 
+class GalleryViewerOverlayTest(unittest.TestCase):
+    def test_selected_index_and_native_sensitive_guard(self):
+        from apply_overlay import GALLERY_VIEWER_REPLACEMENTS, GALLERY_VIEWER_ENTRY, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, new in GALLERY_VIEWER_REPLACEMENTS), GALLERY_VIEWER_REPLACEMENTS)
+        self.assertIn("HiddenUsers.projectSelected(messages, index", result)
+        self.assertIn("!msg.isHiddenSensitive()", result)
+        self.assertIn("index = projection.selectedIndex;", result)
+        self.assertIn("galleryConcealment(parentActivity, selected.currentAccount, selected) == 2", result)
+        self.assertIn("makuNextGalleryProjection = false;", result)
+        self.assertIn("makuGalleryProjection = makuNextGalleryProjection;", result)
+        self.assertIn("totalImagesCount = imagesArr.size();", result)
+        self.assertIn("NotificationCenter.mediaCountDidLoad || id == NotificationCenter.mediaDidLoad", result)
+        self.assertIn("endReached[0] = endReached[1] = true;", result)
+        self.assertIn("openMakuGallery(", patch_mask_surface(GALLERY_VIEWER_ENTRY[0][0], GALLERY_VIEWER_ENTRY))
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", GALLERY_VIEWER_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()
