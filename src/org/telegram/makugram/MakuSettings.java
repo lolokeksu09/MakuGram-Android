@@ -48,6 +48,16 @@ public final class MakuSettings {
         if (add && key.equals(Long.toString(userId))) throw new IllegalArgumentException("Cannot hide own account");
         writeHiddenUsers(context, userId, mode, add ? old.add(key, System.currentTimeMillis() / 1000L) : old.remove(key));
     }
+    public static synchronized boolean removeHiddenUserIfUnchanged(Context context, long userId, HiddenUsers.Mode mode,
+                                                                   String key, long expectedAddedAt) {
+        if (context == null || userId <= 0 || streamerMode(context, userId)) return false;
+        HiddenUsers old = hiddenUsers(context, userId, mode);
+        HiddenUsers next = old.removeIfUnchanged(key, expectedAddedAt);
+        if (next == old) return false;
+        writeHiddenUsers(context, userId, mode, next);
+        return true;
+    }
+
     private static java.util.List<String> usernames(int account, long peerId) {
         if (peerId <= 0) return java.util.Collections.emptyList();
         return usernames(org.telegram.messenger.MessagesController.getInstance(account).getUser(peerId));

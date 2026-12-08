@@ -50,7 +50,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     };
     private final SharedPreferences.OnSharedPreferenceChangeListener hiddenPrefsListener = (prefs, key) -> {
         String prefix = hiddenManagerPreferencePrefix();
-        if (key == null || key.equals(prefix + "Enabled") || key.equals(prefix + "EntriesV1")) scheduleHiddenRefresh();
+        if (key == null || key.equals(prefix + "Enabled") || key.equals(prefix + "EntriesV1") || key.equals("streamerMode")) scheduleHiddenRefresh();
     };
     private final NotificationCenter.NotificationCenterDelegate hiddenPeerObserver = (id, account, args) -> {
         if (account != getCurrentAccount()) return;
@@ -466,7 +466,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         Context context = content.getContext();
         CheckBox enabled = toggle(tr("Включено", "Enabled"), false);
         enabled.setOnCheckedChangeListener((v, checked) -> {
-            if (accountValid() && !syncingHiddenToggle) MakuSettings.setHiddenUsersEnabled(context, userId, mode, checked);
+            if (accountValid() && !syncingHiddenToggle && !MakuSettings.streamerMode(context, userId)) MakuSettings.setHiddenUsersEnabled(context, userId, mode, checked);
         });
         label(tr("Добавляйте по @username или положительному ID. Изменения сохраняются сразу. Для нового глобального поиска повторите запрос.", "Add by @username or positive user ID. Changes save immediately. Restart a global search to refresh results."), false);
         EditText identifier = field("@username / ID", "", 64);
@@ -484,6 +484,11 @@ public final class MakuSettingsActivity extends BaseFragment {
         EditText search = field(tr("Имя, @username или ID", "Name, @username or ID"), "", 64);
         search.setSingleLine(true);
         search.setSaveEnabled(false);
+        final HiddenUsers.Sort[] sort = {HiddenUsers.Sort.INSERTION};
+        Button sortButton = new Button(context);
+        sortButton.setAllCaps(false);
+        sortButton.setText(hiddenSortLabel(sort[0]));
+        content.addView(sortButton, new LinearLayout.LayoutParams(-1, -2));
         TextView count = label("", false);
         LinearLayout cards = new LinearLayout(context);
         cards.setOrientation(LinearLayout.VERTICAL);
@@ -500,12 +505,15 @@ public final class MakuSettingsActivity extends BaseFragment {
         pagination.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
         content.addView(pagination, new LinearLayout.LayoutParams(-1, -2));
         refreshRef[0] = () -> {
-            if (!accountValid()) {
+            if (!accountValid() || MakuSettings.streamerMode(context, userId)) {
                 cards.removeAllViews();
                 enabled.setEnabled(false);
+                sortButton.setEnabled(false);
+                if (identifier.length() != 0) identifier.setText("");
+                if (search.length() != 0) search.setText("");
                 identifier.setEnabled(false);
                 search.setEnabled(false);
-                count.setText(tr("Аккаунт недоступен", "Account unavailable"));
+                count.setText(accountValid() ? tr("Список скрыт в режиме стримера. Отключите режим для управления.", "List hidden in Streamer Mode. Disable the mode to manage it.") : tr("Аккаунт недоступен", "Account unavailable"));
                 previous.setEnabled(false);
                 next.setEnabled(false);
                 return;
@@ -514,6 +522,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             enabled.setEnabled(true);
             identifier.setEnabled(true);
             search.setEnabled(true);
+            sortButton.setEnabled(true);
             try {
                 syncingHiddenToggle = true;
                 try {
@@ -522,7 +531,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     syncingHiddenToggle = false;
                 }
                 HiddenUsers list = MakuSettings.hiddenUsers(context, userId, mode);
-                java.util.List<String> keys = list.matchingKeys(search.getText().toString(), key -> {
+                java.util.List<String> keys = list.sortedKeys(search.getText().toString(), sort[0], key -> {
                     org.telegram.tgnet.TLRPC.User user = cachedHiddenUser(key);
                     if (user == null) return "";
                     return hiddenCardName(user) + " " + hiddenCardUsername(user) + " " + user.id;
@@ -543,7 +552,11 @@ public final class MakuSettingsActivity extends BaseFragment {
                 java.text.DateFormat format = java.text.DateFormat.getDateInstance();
                 for (int i = start; i < end; i++) {
                     final String key = keys.get(i);
-                    addHiddenCard(cards, key, format.format(new java.util.Date(list.entries().get(key) * 1000L)), mode, refreshRef[0]);
+                    long addedAt = list.entries().get(key);
+                    String added = addedAt <= Long.MAX_VALUE / 1000L
+                            ? format.format(new java.util.Date(addedAt * 1000L))
+                            : tr("Неизвестная дата", "Unknown date");
+                    addHiddenCard(cards, key, addedAt, added, mode, refreshRef[0]);
                 }
             } catch (IllegalArgumentException | ClassCastException invalid) {
                 enabled.setEnabled(false);
@@ -552,6 +565,21 @@ public final class MakuSettingsActivity extends BaseFragment {
                 next.setEnabled(false);
             }
         };
+        sortButton.setOnClickListener(v -> {
+            if (!accountValid() || MakuSettings.streamerMode(context, userId) || getParentActivity() == null) return;
+            final HiddenUsers.Sort[] choices = HiddenUsers.Sort.values();
+            CharSequence[] labels = new CharSequence[choices.length];
+            for (int i = 0; i < choices.length; i++) labels[i] = hiddenSortLabel(choices[i]);
+            showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle(tr("Сортировка", "Sort"))
+                    .setItems(labels, (dialog, which) -> {
+                        if (!accountValid() || MakuSettings.streamerMode(context, userId)) return;
+                        sort[0] = choices[which];
+                        sortButton.setText(hiddenSortLabel(sort[0]));
+                        page[0] = 0;
+                        refreshRef[0].run();
+                    }).create());
+        });
         previous.setOnClickListener(v -> { page[0]--; refreshRef[0].run(); });
         next.setOnClickListener(v -> { page[0]++; refreshRef[0].run(); });
         search.addTextChangedListener(new TextWatcher() {
@@ -581,7 +609,67 @@ public final class MakuSettingsActivity extends BaseFragment {
         return name == null || name.isEmpty() ? "" : "@" + name;
     }
 
-    private void addHiddenCard(LinearLayout cards, String key, String added, HiddenUsers.Mode mode, Runnable refresh) {
+    private String hiddenSortLabel(HiddenUsers.Sort sort) {
+        switch (sort) {
+            case NEWEST: return tr("Сначала новые", "Newest first");
+            case OLDEST: return tr("Сначала старые", "Oldest first");
+            case NAME: return tr("По имени / ID", "By name / ID");
+            default: return tr("Порядок добавления", "Insertion order");
+        }
+    }
+
+    private boolean hiddenCardAvailable(Context context, HiddenUsers.Mode mode, String key, long addedAt) {
+        if (!accountValid() || MakuSettings.streamerMode(context, userId)) return false;
+        try {
+            Long current = MakuSettings.hiddenUsers(context, userId, mode).entries().get(key);
+            return current != null && current.longValue() == addedAt;
+        } catch (IllegalArgumentException | ClassCastException invalid) {
+            return false;
+        }
+    }
+
+    private void confirmHiddenRemoval(Context context, HiddenUsers.Mode mode, String key, long addedAt, Runnable refresh) {
+        if (!hiddenCardAvailable(context, mode, key, addedAt) || getParentActivity() == null) {
+            refresh.run();
+            return;
+        }
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(tr("Убрать из списка?", "Remove from list?"))
+                .setMessage(tr("Пользователь снова может отображаться в этом режиме. Сообщения и данные Telegram не удаляются.", "The user may become visible in this mode again. Telegram messages and data will not be deleted."))
+                .setNegativeButton(tr("Отмена", "Cancel"), null)
+                .setPositiveButton(tr("Убрать", "Remove"), (dialog, which) -> {
+                    if (!accountValid() || MakuSettings.streamerMode(context, userId)) return;
+                    try {
+                        if (!MakuSettings.removeHiddenUserIfUnchanged(context, userId, mode, key, addedAt)) {
+                            android.widget.Toast.makeText(context, tr("Запись изменилась. Обновите список.", "Entry changed. Refresh the list."), android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    } catch (IllegalArgumentException | ClassCastException invalid) {
+                        android.widget.Toast.makeText(context, tr("Не удалось изменить список", "Could not edit list"), android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                    refresh.run();
+                }).create());
+    }
+
+    private void showHiddenCardActions(Context context, HiddenUsers.Mode mode, String key, long addedAt, Runnable refresh) {
+        if (!hiddenCardAvailable(context, mode, key, addedAt) || getParentActivity() == null) {
+            refresh.run();
+            return;
+        }
+        CharSequence[] actions = {tr("Копировать сохранённый ID / username", "Copy stored ID / username"),
+                tr("Убрать из списка", "Remove from list")};
+        showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(tr("Действия", "Actions"))
+                .setItems(actions, (dialog, which) -> {
+                    if (!hiddenCardAvailable(context, mode, key, addedAt)) {
+                        refresh.run();
+                        return;
+                    }
+                    if (which == 0) AndroidUtilities.addToClipboard(key);
+                    else if (which == 1) AndroidUtilities.runOnUIThread(() -> confirmHiddenRemoval(context, mode, key, addedAt, refresh));
+                }).create());
+    }
+
+    private void addHiddenCard(LinearLayout cards, String key, long addedAt, String added, HiddenUsers.Mode mode, Runnable refresh) {
         Context context = cards.getContext();
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -632,24 +720,26 @@ public final class MakuSettingsActivity extends BaseFragment {
         details.setText(identity + "\n" + tr("Добавлено: ", "Added: ") + added);
         details.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         words.addView(details);
-        Button remove = new Button(context);
-        remove.setAllCaps(false);
-        remove.setText(tr("Убрать", "Remove"));
-        remove.setContentDescription(tr("Убрать ", "Remove ") + key);
-        remove.setOnClickListener(v -> {
-            if (!accountValid()) return;
-            try {
-                MakuSettings.editHiddenUser(context, userId, mode, key, false);
-            } catch (IllegalArgumentException invalid) {
-                android.widget.Toast.makeText(context, tr("Не удалось изменить список", "Could not edit list"), android.widget.Toast.LENGTH_SHORT).show();
-            }
-            refresh.run();
+        if (user == null) {
+            TextView unresolved = new TextView(context);
+            unresolved.setText(tr("Нет данных в локальном кеше", "No local profile data"));
+            unresolved.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+            words.addView(unresolved);
+        }
+        Button actions = new Button(context);
+        actions.setAllCaps(false);
+        actions.setText("⋮");
+        actions.setContentDescription(tr("Действия: ", "Actions: ") + key);
+        actions.setOnClickListener(v -> showHiddenCardActions(context, mode, key, addedAt, refresh));
+        row.setOnLongClickListener(v -> {
+            showHiddenCardActions(context, mode, key, addedAt, refresh);
+            return true;
         });
-        row.addView(remove, new LinearLayout.LayoutParams(-2, -2));
+        row.addView(actions, new LinearLayout.LayoutParams(AndroidUtilities.dp(48), -2));
     }
 
     private void editHiddenEntry(Context context, HiddenUsers.Mode mode, EditText identifier, boolean add, Runnable refresh) {
-        if (!accountValid()) return;
+        if (!accountValid() || MakuSettings.streamerMode(context, userId)) return;
         try {
             MakuSettings.editHiddenUser(context, userId, mode, identifier.getText().toString(), add);
             identifier.setError(null);

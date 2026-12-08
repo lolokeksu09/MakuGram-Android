@@ -71,6 +71,27 @@ public final class HiddenUsersTest {
         check(mask.matchingKeys("missing", metadata).isEmpty());
         check(mask.matchingKeys("", key -> { throw new AssertionError("unnecessary metadata lookup"); }).size() == 2);
         check(mask.entries().get("@alice") == 100L);
+        HiddenUsers ordered = HiddenUsers.empty().add("@zeta", 30).add("22", 10).add("@alpha", 30).add("99", 20);
+        String originalOrder = ordered.encode();
+        java.util.function.Function<String, String> names = key -> key.equals("@zeta") ? "Алиса" : key.equals("@alpha") ? "Beta" : null;
+        check(ordered.sortedKeys("", HiddenUsers.Sort.INSERTION, names).equals(Arrays.asList("@zeta", "22", "@alpha", "99")));
+        check(ordered.sortedKeys("", HiddenUsers.Sort.NEWEST, names).equals(Arrays.asList("@alpha", "@zeta", "99", "22")));
+        check(ordered.sortedKeys("", HiddenUsers.Sort.OLDEST, names).equals(Arrays.asList("22", "99", "@alpha", "@zeta")));
+        check(ordered.sortedKeys("", HiddenUsers.Sort.NAME, names).equals(Arrays.asList("22", "99", "@alpha", "@zeta")));
+        check(ordered.sortedKeys("АЛИС", HiddenUsers.Sort.NAME, names).equals(Arrays.asList("@zeta")));
+        check(ordered.encode().equals(originalOrder));
+        check(ordered.removeIfUnchanged("@alpha", 29) == ordered);
+        check(ordered.removeIfUnchanged("@missing", 30) == ordered);
+        check(!ordered.removeIfUnchanged("@ALPHA", 30).entries().containsKey("@alpha"));
+        check(ordered.entries().containsKey("@alpha"));
+        HiddenUsers newer = ordered.remove("@alpha").add("@alpha", 31);
+        check(newer.removeIfUnchanged("@alpha", 30) == newer);
+        java.util.Map<String, Integer> reads = new HashMap<>();
+        ordered.sortedKeys("a", HiddenUsers.Sort.NAME, key -> {
+            reads.merge(key, 1, Integer::sum);
+            return names.apply(key);
+        });
+        check(reads.values().stream().allMatch(n -> n == 1));
         List<String> source = new ArrayList<>(Arrays.asList("a", "hidden", "b", "hidden"));
         List<String> visible = HiddenUsers.project(source, value -> !"hidden".equals(value));
         check(visible.equals(Arrays.asList("a", "b")));

@@ -821,4 +821,21 @@ class StreamerNotificationOverlayTest(unittest.TestCase):
         self.assertIn('notification_patched = patch_streamer_notifications(patch_hidden_notifications(', 
                       (root / 'scripts/apply_overlay.py').read_text(encoding='utf-8'))
 
+class HiddenManagerActionsTest(unittest.TestCase):
+    def test_local_sort_and_guarded_context_actions(self):
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        self.assertIn('list.sortedKeys(search.getText().toString(), sort[0]', activity)
+        self.assertIn('page[0] = 0;', activity)
+        self.assertIn('AndroidUtilities.addToClipboard(key)', activity)
+        self.assertIn('removeHiddenUserIfUnchanged(context, userId, mode, key, addedAt)', activity)
+        self.assertIn('private boolean hiddenCardAvailable(', activity)
+        self.assertIn('current.longValue() == addedAt', activity)
+        self.assertIn('key.equals("streamerMode")', activity)
+        self.assertIn('if (!accountValid() || MakuSettings.streamerMode(context, userId))', activity)
+        self.assertIn('HiddenUsers next = old.removeIfUnchanged(key, expectedAddedAt);', settings)
+        self.assertIn('if (next == old) return false;', settings)
+        self.assertIn('public static synchronized boolean removeHiddenUserIfUnchanged(', settings)
+
 if __name__ == '__main__': unittest.main()

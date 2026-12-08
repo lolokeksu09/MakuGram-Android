@@ -6,6 +6,7 @@ import java.util.*;
  /** Independent immutable user lists. Positive user IDs never match negative chat IDs. */
 public final class HiddenUsers {
     public enum Mode { MASK, FULL }
+    public enum Sort { INSERTION, NEWEST, OLDEST, NAME }
     private static final HiddenUsers EMPTY = new HiddenUsers(Collections.emptyMap());
     private static final java.util.regex.Pattern NUMERIC = java.util.regex.Pattern.compile("[0-9]+");
     private static final java.util.regex.Pattern USERNAME = java.util.regex.Pattern.compile("[a-z][a-z0-9_]{0,31}");
@@ -112,6 +113,44 @@ public final class HiddenUsers {
         }
         return Collections.unmodifiableList(keys);
     }
+    /** Filter and sort a local view; never rewrite persisted insertion order or dates. */
+    public List<String> sortedKeys(String query, Sort sort, java.util.function.Function<String, String> displayText) {
+        Objects.requireNonNull(sort);
+        Objects.requireNonNull(displayText);
+        Map<String, String> labels = new HashMap<>();
+        java.util.function.Function<String, String> cached = key -> labels.computeIfAbsent(key, k -> {
+            String label = displayText.apply(k);
+            return label == null ? "" : label.trim();
+        });
+        List<String> result = new ArrayList<>(matchingKeys(query, cached));
+        Comparator<String> comparator;
+        switch (sort) {
+            case NEWEST:
+                comparator = Comparator.<String>comparingLong(entries::get).reversed().thenComparing(Comparator.naturalOrder());
+                break;
+            case OLDEST:
+                comparator = Comparator.<String>comparingLong(entries::get).thenComparing(Comparator.naturalOrder());
+                break;
+            case NAME:
+                comparator = Comparator.<String, String>comparing(key -> {
+                    String value = cached.apply(key);
+                    return (value.isEmpty() ? key : value).toLowerCase(Locale.ROOT);
+                }).thenComparing(Comparator.naturalOrder());
+                break;
+            default:
+                return Collections.unmodifiableList(result);
+        }
+        result.sort(comparator);
+        return Collections.unmodifiableList(result);
+    }
+
+    /** A stale card must not remove a record with a different stored timestamp. */
+    public HiddenUsers removeIfUnchanged(String input, long expectedAddedAt) {
+        String key = normalize(input);
+        Long stored = entries.get(key);
+        return stored != null && stored.longValue() == expectedAddedAt ? remove(key) : this;
+    }
+
     public HiddenUsers add(String input, long addedAt) {
         if (addedAt <= 0) throw new IllegalArgumentException("Invalid date");
         String key = normalize(input);
