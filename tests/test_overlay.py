@@ -532,6 +532,23 @@ class FullscreenMediaSelectionOverlayTest(unittest.TestCase):
         self.assertIn("makuUpdateViewerSelectionMenu(null)", result)
         self.assertNotIn("SendMessagesHelper.getInstance", result)
 
+    def test_batch_forward_uses_native_share_and_fresh_media_only_selection(self):
+        from apply_overlay import MEDIA_SELECTION_CHAT_REPLACEMENTS, MEDIA_SELECTION_VIEWER_REPLACEMENTS, patch_mask_surface
+        chat = patch_mask_surface("\n".join(old for old, _ in MEDIA_SELECTION_CHAT_REPLACEMENTS), MEDIA_SELECTION_CHAT_REPLACEMENTS)
+        viewer = patch_mask_surface("\n".join(old for old, _ in MEDIA_SELECTION_VIEWER_REPLACEMENTS), MEDIA_SELECTION_VIEWER_REPLACEMENTS)
+        method = chat.split("public ArrayList<MessageObject> makuViewerForwardSelection(", 1)[1].split("public boolean makuToggleViewerSelection(", 1)[0]
+        for marker in ("makuViewerSelectionState(current, provider) != 1", "selectedMessagesIds[1].size() != 0",
+                       "isPeerNoForwards() || hasSelectedNoforwardsMessage()", "count < 2 || count > 100",
+                       "makuSelectableViewerMedia(selected, provider)", "loaded.deleted", "loaded.getGroupId() != 0",
+                       "selectedMessagesIds[0].keyAt(i) != loaded.getId()", "result.add(loaded)"):
+            self.assertIn(marker, method)
+        self.assertNotIn("selectedMessagesIds[0].clear()", method)
+        self.assertIn("if (batch != null) showShareAlert(batch);", viewer)
+        self.assertIn("currentIndex != switchingToIndex", viewer)
+        self.assertIn("state == 1", viewer)
+        self.assertIn("parentChatActivity.makuViewerForwardSelection(currentMessageObject, placeProvider)", viewer)
+        self.assertNotIn("SendMessagesHelper.getInstance", viewer)
+
 class ForwardWithoutAuthorOverlayTest(unittest.TestCase):
     def test_explicit_action_and_native_permissions(self):
         from apply_overlay import FORWARD_WITHOUT_AUTHOR_REPLACEMENTS, patch_mask_surface

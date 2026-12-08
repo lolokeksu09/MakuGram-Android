@@ -261,3 +261,8 @@ Photo resolution subtitles and non-upscaling photo fit now share a single larges
 ## Port 044 — adaptive media-send layout
 
 The existing expanded-send setting now accounts for system insets, keyboard/list obstruction and emoji-search padding before expanding caption lines and preview. Roomy portrait windows allow eight lines; wide landscape windows allow six to eight; compact or disabled cases preserve four. Preview padding never increases; native anchors and text limits remain unchanged. Pure Java boundary tests and overlay checks added. This is a mobile adaptation, not literal Desktop window-width parity. Port 043 verification PASS (48140666107); CI and APK/device QA for this revision pending.
+
+
+## Port 045 — forward explicitly selected media in viewer
+
+The existing fullscreen-selection setting now exposes a native ShareAlert action for an explicitly selected batch of 2–100 loaded standalone ordinary photos/videos in the same chat and account. The entire batch is revalidated on tap, including forwarding restrictions and existing concealment rules. Deleted/grouped/mixed selections are rejected, with ordinary chat forwarding unchanged. No custom sending path, automatic recipient selection or selection clearing. Source regression added; prior Port 044 verification PASS (48146748122). New CI/APK/device acceptance pending.
