@@ -225,6 +225,18 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean disableStories(Context context, long owner) {
+        if (owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("disableStories", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean autoRefreshChannelSubscribers(Context context, long owner) {
+        if (owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("autoRefreshChannelSubscribers", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
     public static boolean showUnreadFilterButton(Context context, long owner) {
         if (owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("showUnreadFilterButton", true); }

@@ -417,6 +417,27 @@ UNREAD_DIALOGS_REPLACEMENTS = [
 ]
 
 
+PROFILE_DETAILS_REPLACEMENTS = [
+    ("    private int phoneRow;", "    private int phoneRow;\n    private int makuPeerIdRow = -1;\n\n    private boolean makuShowPeerId() {\n        return !isTopic && (userId > 0 || chatId > 0)\n                && org.telegram.makugram.MakuSettings.showProfileDetails(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId());\n    }\n\n    private long makuPeerId() {\n        return userId > 0 ? userId : -chatId;\n    }\n\n    private boolean makuProfileResumed;\n    private long makuLastRefreshRequest;\n    private long makuPreviousRefreshResult;\n    private final Runnable makuSubscriberRefresh = new Runnable() {\n        @Override public void run() {\n            if (!makuCanRefreshSubscribers()) return;\n            final long now = System.currentTimeMillis();\n            final long latest = getMessagesController().loadedFullChats.get(chatId, 0);\n            final boolean previousDidNotFinish = makuLastRefreshRequest != 0 && latest <= makuPreviousRefreshResult;\n            final long interval = previousDidNotFinish ? 60000L : 10000L;\n            final long elapsed = now - makuLastRefreshRequest;\n            if (makuLastRefreshRequest != 0 && elapsed >= 0 && elapsed < interval) {\n                AndroidUtilities.runOnUIThread(this, interval - elapsed);\n                return;\n            }\n            makuPreviousRefreshResult = latest;\n            makuLastRefreshRequest = now;\n            getMessagesController().loadFullChat(chatId, classGuid, true);\n            AndroidUtilities.runOnUIThread(this, 10000L);\n        }\n    };\n\n    private boolean makuCanRefreshSubscribers() {\n        return makuProfileResumed && fullyVisible && getParentActivity() != null\n                && !getParentActivity().isFinishing() && !isTopic && chatId > 0\n                && currentChat != null && ChatObject.isChannel(currentChat) && !currentChat.megagroup\n                && !ChatObject.isNotInChat(currentChat)\n                && org.telegram.makugram.MakuSettings.autoRefreshChannelSubscribers(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId());\n    }\n\n    private void makuScheduleSubscriberRefresh() {\n        AndroidUtilities.cancelRunOnUIThread(makuSubscriberRefresh);\n        if (makuCanRefreshSubscribers()) AndroidUtilities.runOnUIThread(makuSubscriberRefresh, 10000L);\n    }\n\n    private void makuStopSubscriberRefresh() {\n        AndroidUtilities.cancelRunOnUIThread(makuSubscriberRefresh);\n    }"),
+    ("        phoneRow = -1;\n        noteRow = -1;", "        phoneRow = -1;\n        makuPeerIdRow = -1;\n        noteRow = -1;"),
+    ("                infoStartRow = rowCount;\n                if (!isBot && (hasPhone || !hasInfo)) {", "                infoStartRow = rowCount;\n                if (makuShowPeerId()) makuPeerIdRow = rowCount++;\n                if (!isBot && (hasPhone || !hasInfo)) {"),
+    ("            if (actionsView == null) {\n                if (infoHeaderRow != -1) {\n                    notificationsDividerRow = rowCount++;", "            if (makuShowPeerId()) makuPeerIdRow = rowCount++;\n            if (actionsView == null) {\n                if (infoHeaderRow != -1) {\n                    notificationsDividerRow = rowCount++;"),
+    ("            } else if (position == addMemberRow) {\n                openAddMember();\n            } else if (position == usernameRow) {", "            } else if (position == addMemberRow) {\n                openAddMember();\n            } else if (position == makuPeerIdRow) {\n                if (makuShowPeerId()) AndroidUtilities.addToClipboard(Long.toString(makuPeerId()));\n            } else if (position == usernameRow) {"),
+    ("                    boolean containsGift = false;\n                    if (position == birthdayRow) {", "                    boolean containsGift = false;\n                    if (position == makuPeerIdRow) {\n                        boolean ru = \"ru\".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());\n                        detailCell.setTextAndValue(makuShowPeerId() ? Long.toString(makuPeerId()) : \"\", ru ? \"ID · нажмите для копирования\" : \"ID · tap to copy\", true);\n                    } else if (position == birthdayRow) {"),
+    ("            } else if (position == phoneRow || position == locationRow || position == numberRow || position == birthdayRow) {", "            } else if (position == makuPeerIdRow || position == phoneRow || position == locationRow || position == numberRow || position == birthdayRow) {"),
+    ("            put(++pointer, phoneRow, sparseIntArray);", "            put(++pointer, phoneRow, sparseIntArray);\n            put(19008, makuPeerIdRow, sparseIntArray);"),
+    ("        invalidateIsInLandscapeMode();\n        if (listAdapter != null) {\n            // saveScrollPosition();", "        makuProfileResumed = true;\n        makuScheduleSubscriberRefresh();\n        if (listAdapter != null && notificationRow == -1 && (makuPeerIdRow >= 0) != makuShowPeerId()) updateRowsIds();\n        invalidateIsInLandscapeMode();\n        if (listAdapter != null) {\n            // saveScrollPosition();"),
+    ("    public void onPause() {\n        super.onPause();\n        if (undoView != null) {", "    public void onPause() {\n        makuProfileResumed = false;\n        makuStopSubscriberRefresh();\n        super.onPause();\n        if (undoView != null) {"),
+    ("    public void onFragmentDestroy() {\n        super.onFragmentDestroy();", "    public void onFragmentDestroy() {\n        makuProfileResumed = false;\n        makuStopSubscriberRefresh();\n        super.onFragmentDestroy();"),
+    ("        super.onBecomeFullyHidden();\n        fullyVisible = false;", "        super.onBecomeFullyHidden();\n        fullyVisible = false;\n        makuStopSubscriberRefresh();"),
+    ("        fullyVisible = true;\n        createBirthdayEffect();", "        fullyVisible = true;\n        makuScheduleSubscriberRefresh();\n        createBirthdayEffect();"),
+]
+STORIES_BAR_REPLACEMENTS = [
+    ("        hasOnlySlefStories = onlySelfStories;\n\n        boolean oldStoriesCellVisibility", "        if (org.telegram.makugram.MakuSettings.disableStories(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {\n            onlySelfStories = false;\n            newVisibility = false;\n        }\n        hasOnlySlefStories = onlySelfStories;\n\n        boolean oldStoriesCellVisibility"),
+    ("        updateUnreadOnlyBanner(false);\n        if (commentView != null) {", "        updateUnreadOnlyBanner(false);\n        updateStoriesVisibility(false);\n        if (commentView != null) {"),
+]
+
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -436,7 +457,7 @@ def main():
     profile_blob = hashlib.sha1(f'blob {len(profile_raw)}\0'.encode('ascii') + profile_raw).hexdigest()
     if profile_blob != PROFILE_BLOB:
         raise SystemExit('ProfileActivity.java differs from inspected upstream blob; refusing patch')
-    profile_patched = patch_mask_surface(patch_mask_surface(patch_profile(profile_raw.decode('utf-8')), FULL_MEMBER_REPLACEMENTS), HIDDEN_PROFILE_RESUME)
+    profile_patched = patch_mask_surface(patch_mask_surface(patch_profile(profile_raw.decode('utf-8')), FULL_MEMBER_REPLACEMENTS), HIDDEN_PROFILE_RESUME + PROFILE_DETAILS_REPLACEMENTS)
     search = checkout / JAVA / 'ui/Adapters/DialogsSearchAdapter.java'
     search_raw = search.read_bytes()
     search_blob = hashlib.sha1(f'blob {len(search_raw)}\0'.encode('ascii') + search_raw).hexdigest()
@@ -480,7 +501,7 @@ def main():
     shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS + GALLERY_VIEWER_ENTRY)
     gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION)
     gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
-    unread_dialogs, unread_dialogs_source = checked_mask_surface(checkout, 'ui/DialogsActivity.java', UNREAD_DIALOGS_BLOB, UNREAD_DIALOGS_REPLACEMENTS)
+    unread_dialogs, unread_dialogs_source = checked_mask_surface(checkout, 'ui/DialogsActivity.java', UNREAD_DIALOGS_BLOB, UNREAD_DIALOGS_REPLACEMENTS + STORIES_BAR_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:

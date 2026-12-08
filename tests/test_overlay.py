@@ -409,4 +409,28 @@ class UnreadButtonOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface(result, UNREAD_DIALOGS_REPLACEMENTS)
 
+class ProfileDetailsOverlayTest(unittest.TestCase):
+    def test_profile_details_and_refresh_lifecycle(self):
+        from apply_overlay import PROFILE_DETAILS_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in PROFILE_DETAILS_REPLACEMENTS), PROFILE_DETAILS_REPLACEMENTS)
+        self.assertIn("makuPeerIdRow = -1;", result)
+        self.assertIn("put(19008, makuPeerIdRow, sparseIntArray)", result)
+        self.assertIn("AndroidUtilities.addToClipboard(Long.toString(makuPeerId()))", result)
+        self.assertIn("makuProfileResumed && fullyVisible", result)
+        self.assertIn("previousDidNotFinish ? 60000L : 10000L", result)
+        self.assertIn("getMessagesController().loadFullChat(chatId, classGuid, true)", result)
+        self.assertGreaterEqual(result.count("makuStopSubscriberRefresh();"), 3)
+        self.assertIn("AndroidUtilities.cancelRunOnUIThread(makuSubscriberRefresh)", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface(result, PROFILE_DETAILS_REPLACEMENTS)
+
+    def test_stories_bar_scope(self):
+        from apply_overlay import STORIES_BAR_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in STORIES_BAR_REPLACEMENTS), STORIES_BAR_REPLACEMENTS)
+        self.assertIn("MakuSettings.disableStories(", result)
+        self.assertIn("onlySelfStories = false;\n            newVisibility = false;", result)
+        self.assertIn("updateStoriesVisibility(false)", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface(result, STORIES_BAR_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

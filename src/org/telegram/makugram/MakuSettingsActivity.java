@@ -250,10 +250,15 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case PROFILE:
-                CheckBox ids = toggle(tr("Показывать ID в меню профиля", "Show ID in profile menu"), prefs.getBoolean("showProfileDetails", true));
+                CheckBox ids = toggle(tr("Показывать числовой ID в профиле", "Show numeric ID in profile"), prefs.getBoolean("showProfileDetails", true));
+                label(tr("Нажмите на ID для копирования. ID чатов отображается во внутреннем формате Telegram Android. Режим стримера скрывает ID.", "Tap the ID to copy. Chat IDs use Telegram Android internal format. Streamer mode hides IDs."), false);
+                CheckBox stories = toggle(tr("Скрывать верхнюю панель историй", "Hide top stories bar"), prefs.getBoolean("disableStories", false));
+                label(tr("Скрывает панель историй в основном списке и архиве. Кольца аватаров и разделы профиля пока сохраняются.", "Hides the stories bar in the main list and archive. Avatar rings and profile sections remain available."), false);
+                CheckBox subscribers = toggle(tr("Автообновление подписчиков канала (10 сек)", "Auto-refresh channel subscribers (10 sec)"), prefs.getBoolean("autoRefreshChannelSubscribers", true));
+                label(tr("Работает в открытом профиле канала, в котором вы состоите. При задержке или ошибке повтор не чаще раза в минуту. В шапке переписки автообновление пока не подключено.", "Applies to the open profile of a joined channel. Delayed or failed refreshes retry no faster than once per minute. Chat header refresh is not yet connected."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    prefs.edit().putBoolean("showProfileDetails", ids.isChecked()).apply();
+                    prefs.edit().putBoolean("showProfileDetails", ids.isChecked()).putBoolean("disableStories", stories.isChecked()).putBoolean("autoRefreshChannelSubscribers", subscribers.isChecked()).apply();
                     finishFragment();
                 });
                 break;
