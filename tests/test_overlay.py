@@ -165,4 +165,32 @@ class MaskSurfaceOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface(old + old, MASK_AVATAR_REPLACEMENTS)
 
+class MaskContentOverlayTest(unittest.TestCase):
+    def test_cover_is_local_and_resets_on_recycling(self):
+        from apply_overlay import MASK_CONTENT_CHAT, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MASK_CONTENT_CHAT), MASK_CONTENT_CHAT)
+        self.assertIn("m != makuRevealedMessage", result)
+        self.assertIn("makuRevealedMessage = currentMessageObject;", result)
+        self.assertIn("makuRevealedMessage = null;", result)
+        self.assertIn("currentMessagesGroup == null", result)
+        self.assertIn("!m.isSecretMedia()", result)
+        self.assertNotIn("isSpoilersRevealed =", result)
+        self.assertNotIn("isMediaSpoilersRevealed =", result)
+    def test_cover_guards_render_and_accessibility(self):
+        from apply_overlay import MASK_CONTENT_CHAT, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MASK_CONTENT_CHAT), MASK_CONTENT_CHAT)
+        self.assertIn("makuDrawCover(canvas);", result)
+        self.assertIn("if (!makuContentConcealed()) super.dispatchDraw(canvas);", result)
+        self.assertIn("if (makuContentConcealed()) return null;", result)
+        self.assertIn("makuCoverTouch(event)", result)
+        self.assertIn("ViewConfiguration.getLongPressTimeout()", result)
+    def test_preview_removes_thumbnail_and_accessibility_text(self):
+        from apply_overlay import MASK_CONTENT_PREVIEW, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MASK_CONTENT_PREVIEW), MASK_CONTENT_PREVIEW)
+        self.assertIn("thumbsCount = 0;", result)
+        self.assertIn("messageNameString = null;", result)
+        self.assertIn("hiddenContentLabel(false)", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", MASK_CONTENT_PREVIEW)
+
 if __name__ == '__main__': unittest.main()

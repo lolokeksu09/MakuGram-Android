@@ -91,3 +91,7 @@ Full hidden mode removes matched positive user dialogs and suggested contacts fr
 ### Port 019 follow-up — local identity masking
 
 MASK projects the localized hidden-user label and deleted-account placeholder in ordinary private DialogCell rows and ProfileSearchCell rows; search subtitle and covered accessibility identity are suppressed. Original TLRPC.User and image data remain unchanged. Other screens, status adornments, message previews, text/media spoiler, archived summary, participant lists and live refresh are not fully covered. Existing visible rows may require restarting. No claim of global privacy protection or device acceptance.
+
+### Port 019 follow-up — local concealed content
+
+MASK hides incoming ordinary text and single-photo ChatMessageCell content behind a tap-to-reveal local cover (not native animated spoilers). Reveal is per bound message object and resets on detach/rebinding. It suppresses the cell content/outbounds/children render path, ordinary touch actions and virtual accessibility while covered. Existing native spoiler flags and original message data remain unchanged. Ordinary main-list incoming previews use a localized placeholder without thumbnails. Grouped media, video/audio, rich/secret/service/sponsored content, external render paths, quotes, notifications beyond prior scope and other surfaces are not covered. Physical UI acceptance and compilation pending; not a privacy/security boundary.
