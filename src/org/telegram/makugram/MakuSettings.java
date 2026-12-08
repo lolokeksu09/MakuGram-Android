@@ -231,6 +231,57 @@ public final class MakuSettings {
         catch (ClassCastException invalid) { return false; }
     }
 
+    public static boolean showNewbieBadge(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("showNewbieBadge", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static int newbiePeriodDays(Context context, long owner) {
+        if (context == null || owner <= 0) return NewbiePeriod.DEFAULT_DAYS;
+        try {
+            int days = prefs(context, owner).getInt("newbiePeriodDays", NewbiePeriod.DEFAULT_DAYS);
+            return NewbiePeriod.valid(days) ? days : NewbiePeriod.DEFAULT_DAYS;
+        } catch (ClassCastException invalid) { return NewbiePeriod.DEFAULT_DAYS; }
+    }
+
+    /** Read only native cached membership; no requests from a message cell and no guessed dates. */
+    public static String newbieBadgeLabel(Context context, int account,
+            org.telegram.messenger.MessageObject message, org.telegram.tgnet.TLRPC.User user) {
+        if (context == null || message == null || message.messageOwner == null || user == null
+                || message.currentAccount != account || user.id <= 0 || user.bot || user.self
+                || user.id != message.getFromChatId() || message.getDialogId() >= 0
+                || message.isOutOwner() || message.preview || message.scheduled || message.isQuickReply()
+                || message.isSponsored() || message.isSecretMedia() || message.isStory()
+                || message.messageOwner.fwd_from != null || message.customName != null
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return null;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner == user.id || !showNewbieBadge(context, owner)
+                || shouldConcealMessage(context, account, message)
+                || isFullyHiddenIncomingMessage(context, account, message)) return null;
+        final org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
+        org.telegram.tgnet.TLRPC.Chat chat = controller.getChat(-message.getDialogId());
+        if (chat == null || org.telegram.messenger.ChatObject.isNotInChat(chat)
+                || !(chat instanceof org.telegram.tgnet.TLRPC.TL_chat || chat.megagroup)) return null;
+        org.telegram.tgnet.TLRPC.ChatFull full = controller.getChatFull(chat.id);
+        if (full == null || full.participants == null || full.participants.participants == null) return null;
+        int joined = 0;
+        for (org.telegram.tgnet.TLRPC.ChatParticipant p : full.participants.participants) {
+            if (p == null || p.user_id != user.id) continue;
+            if (chat.megagroup && p instanceof org.telegram.tgnet.TLRPC.TL_chatChannelParticipant) {
+                org.telegram.tgnet.TLRPC.ChannelParticipant member = ((org.telegram.tgnet.TLRPC.TL_chatChannelParticipant) p).channelParticipant;
+                if (member instanceof org.telegram.tgnet.TLRPC.TL_channelParticipant && !member.left) joined = member.date;
+            } else if (!chat.megagroup && p instanceof org.telegram.tgnet.TLRPC.TL_chatParticipant) {
+                joined = p.date;
+            }
+            break;
+        }
+        int now = org.telegram.tgnet.ConnectionsManager.getInstance(account).getCurrentTime();
+        if (!NewbiePeriod.isNewbie(joined, message.messageOwner.date, now, newbiePeriodDays(context, owner))) return null;
+        return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
+                ? "Новичок" : "Newbie";
+    }
+
     public static boolean massBanSelectedMessages(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("massBanSelectedMessages", true); }

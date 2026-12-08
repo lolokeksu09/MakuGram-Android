@@ -25,3 +25,7 @@ java -cp "$work" org.telegram.makugram.HistoryFilterTest
 
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/CurrencyAmounts.java tests/org/telegram/makugram/CurrencyAmountsTest.java
 java -cp "$work" org.telegram.makugram.CurrencyAmountsTest
+
+# Port 032: pure membership-period boundary checks.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/NewbiePeriod.java tests/org/telegram/makugram/NewbiePeriodTest.java
+java -cp "$work" org.telegram.makugram.NewbiePeriodTest

@@ -252,6 +252,11 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case MODERATION:
+                CheckBox newbieBadge = toggle(tr("Бейдж «Новичок» в чатах", "Newbie badge in chats"), MakuSettings.showNewbieBadge(getContext(), userId));
+                label(tr("Показывает статус рядом с именем, если известна дата вступления. Применяется при повторном открытии чата; неизвестные даты не угадываются.", "Shows a badge next to the name when a join date is available. Reopen the chat to apply; unknown dates are not inferred."), false);
+                EditText newbieDays = field(tr("Период новичка (1–36500 дней)", "Newbie period (1–36500 days)"), Integer.toString(MakuSettings.newbiePeriodDays(getContext(), userId)), 5);
+                newbieDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                newbieDays.setSingleLine(true);
                 CheckBox quickBan = toggle(tr("Блокировка заявителя", "Ban applicant"), prefs.getBoolean("quickBanInRequests", false));
                 CheckBox massBan = toggle(tr("Блокировка авторов выделенных сообщений", "Ban selected message authors"), prefs.getBoolean("massBanSelectedMessages", true));
                 label(tr("До 20 уникальных авторов обычных сообщений супергруппы. Требуется подтверждение и проверка прав/статуса на сервере. Сообщения не удаляются.", "Up to 20 unique ordinary-message authors in a supergroup. Requires confirmation and server-side rights/status checks. Messages are not deleted."), false);
@@ -261,7 +266,12 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Добавляет поиск по автору в меню обычного сообщения группы. Использует штатный поиск Telegram; анонимные авторы и скрытые сообщения исключены.", "Adds author search to ordinary group-message menus. Uses native Telegram search; anonymous authors and hidden messages are excluded."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    prefs.edit().putBoolean("searchUserMessagesInChat", authorSearch.isChecked()).putBoolean("massJoinRequests", massRequests.isChecked()).putBoolean("quickBanInRequests", quickBan.isChecked()).putBoolean("massBanSelectedMessages", massBan.isChecked()).apply();
+                    int days = NewbiePeriod.parse(newbieDays.getText().toString());
+                    if (!NewbiePeriod.valid(days)) {
+                        newbieDays.setError(tr("Введите от 1 до 36500 дней", "Enter 1 to 36500 days"));
+                        return;
+                    }
+                    prefs.edit().putBoolean("showNewbieBadge", newbieBadge.isChecked()).putInt("newbiePeriodDays", days).putBoolean("searchUserMessagesInChat", authorSearch.isChecked()).putBoolean("massJoinRequests", massRequests.isChecked()).putBoolean("quickBanInRequests", quickBan.isChecked()).putBoolean("massBanSelectedMessages", massBan.isChecked()).apply();
                     finishFragment();
                 });
                 break;

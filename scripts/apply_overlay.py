@@ -554,6 +554,15 @@ BAN_APPLICANT_REPLACEMENTS = [
     ("    private void hideChatJoinRequest(TLRPC.TL_chatInviteImporter importer, boolean isApproved) {\n        if (makuBulkBusy) return;", "    private void hideChatJoinRequest(TLRPC.TL_chatInviteImporter importer, boolean isApproved) {\n        if (makuBulkBusy || makuQuickBanBusy) return;"),
 ]
 
+# Port 032: append a local, width-bounded label to the native sender-name layout.
+NEWBIE_NAME_ANCHOR = "            nameStringFinal = TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint, nameWidth + additionalWidth - (viaBot ? viaWidth : 0), TextUtils.TruncateAt.END);"
+NEWBIE_NAME_INSERT = "            if (needAuthorName && !viaBot && !viaGuestBot && adminString == null && currentUser != null\n                    && currentPosition == null && currentNameString != null && !currentNameString.isEmpty()) {\n                String badge = org.telegram.makugram.MakuSettings.newbieBadgeLabel(getContext(), currentAccount, messageObject, currentUser);\n                if (badge != null) {\n                    String suffix = \" · \" + badge;\n                    float remaining = nameWidth + additionalWidth - Theme.chat_namePaint.measureText(suffix);\n                    if (remaining >= dp(24)) {\n                        nameStringFinal = TextUtils.concat(TextUtils.ellipsize(nameStringFinal, Theme.chat_namePaint, remaining, TextUtils.TruncateAt.END), suffix);\n                    }\n                }\n            }"
+
+def patch_newbie_badge(text):
+    if 'MakuSettings.newbieBadgeLabel(' in text:
+        raise ValueError('Newbie badge overlay already applied')
+    return once(text, NEWBIE_NAME_ANCHOR, NEWBIE_NAME_ANCHOR + '\n' + NEWBIE_NAME_INSERT)
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -588,6 +597,7 @@ def main():
     clock_patched = patch_mask_surface(patch_clock(clock_raw.decode('utf-8')), MASK_CONTENT_CHAT)
     clock_patched = patch_mask_surface(clock_patched, FULL_REPLY_REPLACEMENTS)
     clock_patched = patch_mask_surface(clock_patched, MASK_EXTERNAL_DRAW + ALBUM_DRAW_REPLACEMENTS)
+    clock_patched = patch_newbie_badge(clock_patched)
     compact_cell, compact_cell_source = checked_compact(checkout, 'ui/Cells/DialogCell.java', COMPACT_CELL_BLOB, COMPACT_CELL_REPLACEMENTS)
     compact_adapter, compact_adapter_source = checked_compact(checkout, 'ui/Adapters/DialogsAdapter.java', COMPACT_ADAPTER_BLOB, COMPACT_ADAPTER_REPLACEMENTS)
     reaction = checkout / JAVA / 'ui/Components/Reactions/ReactionsEffectOverlay.java'

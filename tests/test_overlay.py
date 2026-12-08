@@ -614,4 +614,31 @@ class BanModerationOverlayTest(unittest.TestCase):
             self.assertIn(guard, b)
         self.assertNotIn("deleteMessages(", a + b)
 
+class NewbieBadgeOverlayTest(unittest.TestCase):
+    def test_native_name_hook_and_width_guard(self):
+        from apply_overlay import NEWBIE_NAME_ANCHOR, patch_newbie_badge
+        result = patch_newbie_badge(NEWBIE_NAME_ANCHOR)
+        for token in ('!viaBot', '!viaGuestBot', 'adminString == null', 'currentPosition == null',
+                      'MakuSettings.newbieBadgeLabel', 'remaining >= dp(24)', 'TextUtils.concat'):
+            self.assertIn(token, result)
+        self.assertEqual(result.count(NEWBIE_NAME_ANCHOR), 1)
+        for bad in ('', NEWBIE_NAME_ANCHOR + '\n' + NEWBIE_NAME_ANCHOR, result):
+            with self.assertRaises(ValueError):
+                patch_newbie_badge(bad)
+
+    def test_membership_and_account_scope(self):
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        policy = settings.split('public static String newbieBadgeLabel(', 1)[1].split('public static boolean massBanSelectedMessages', 1)[0]
+        for token in ('message.currentAccount != account', 'user.id != message.getFromChatId()',
+                      'shouldConcealMessage', 'isFullyHiddenIncomingMessage', 'getChatFull(chat.id)',
+                      'TL_channelParticipant', 'TL_chatParticipant', 'member.date', 'NewbiePeriod.isNewbie'):
+            self.assertIn(token, policy)
+        self.assertNotIn('sendRequest', policy)
+        self.assertIn('getBoolean("showNewbieBadge", false)', settings)
+        self.assertIn('getInt("newbiePeriodDays", NewbiePeriod.DEFAULT_DAYS)', settings)
+        self.assertIn('putInt("newbiePeriodDays", days)', activity)
+        self.assertIn('if (!NewbiePeriod.valid(days))', activity)
+
 if __name__ == '__main__': unittest.main()
