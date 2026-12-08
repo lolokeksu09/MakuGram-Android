@@ -605,6 +605,40 @@ def patch_ghost_typing(text):
         raise ValueError('Ghost typing overlay already applied')
     return once(text, GHOST_TYPING_ANCHOR, GHOST_TYPING_REPLACEMENT)
 
+# Port 036: render-only streamer placeholders and profile phone rows.
+STREAMER_DIALOG_REPLACEMENTS = [
+    ("            if (drawMonoforumAvatar) {\n                if (bubbleClip == null) {", "            if ((user != null || chat != null)\n                    && org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, storyParams.originalAvatarRect)) {\n                avatarImage.setImageCoords(storyParams.originalAvatarRect);\n            } else if (drawMonoforumAvatar) {\n                if (bubbleClip == null) {", 1),
+]
+
+STREAMER_SEARCH_REPLACEMENTS = [
+    ("        } else if (chat != null && chat.monoforum) {\n            if (bubbleClip == null) {", "        } else if ((user != null || chat != null)\n                && org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, avatarStoryParams.originalAvatarRect)) {\n            avatarImage.setImageCoords(avatarStoryParams.originalAvatarRect);\n        } else if (chat != null && chat.monoforum) {\n            if (bubbleClip == null) {", 1),
+]
+
+STREAMER_MESSAGE_REPLACEMENTS = [
+    ("                avatarImage.setAlpha(avatarAlpha);\n                avatarImage.draw(canvas);\n                avatarImage.setImageCoords(wasX, wasY, wasWidth, wasHeight);", "                avatarImage.setAlpha(avatarAlpha);\n                if (!org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, avatarImage)) avatarImage.draw(canvas);\n                avatarImage.setImageCoords(wasX, wasY, wasWidth, wasHeight);", 2),
+]
+
+STREAMER_HISTORY_REPLACEMENTS = [
+    ("                        imageReceiver.draw(canvas);\n                        canvas.restore();\n\n                        if (!replaceAnimation && child.getTranslationY() != 0) {", "                        if (!org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, imageReceiver)) imageReceiver.draw(canvas);\n                        canvas.restore();\n\n                        if (!replaceAnimation && child.getTranslationY() != 0) {", 1),
+]
+
+STREAMER_PROFILE_REPLACEMENTS = [
+    ("                numberRow = rowCount++;\n                setUsernameRow = rowCount++;", "                if (!org.telegram.makugram.MakuSettings.streamerMode(ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {\n                    numberRow = rowCount++;\n                }\n                setUsernameRow = rowCount++;", 1),
+    ("                if (!isBot && (hasPhone || !hasInfo)) {\n                    phoneRow = rowCount++;", "                if (!isBot && (hasPhone || !hasInfo)\n                        && !org.telegram.makugram.MakuSettings.streamerMode(ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {\n                    phoneRow = rowCount++;", 1),
+    ("        } else if (position == phoneRow || position == numberRow) {", "        } else if (position == phoneRow || position == numberRow) {\n            if (org.telegram.makugram.MakuSettings.streamerMode(ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) return;", 1),
+    ("                    } else if (position == phoneRow) {\n                        String text;", "                    } else if (position == phoneRow) {\n                        if (org.telegram.makugram.MakuSettings.streamerMode(ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {\n                            isFragmentPhoneNumber = false;\n                            detailCell.setTextAndValue(LocaleController.getString(R.string.PhoneHidden), LocaleController.getString(R.string.PhoneMobile), false);\n                            return;\n                        }\n                        String text;", 1),
+    ("                    } else if (position == numberRow) {\n                        TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();", "                    } else if (position == numberRow) {\n                        if (org.telegram.makugram.MakuSettings.streamerMode(ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {\n                            detailCell.setTextAndValue(LocaleController.getString(R.string.PhoneHidden), LocaleController.getString(R.string.PhoneMobile), false);\n                            return;\n                        }\n                        TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();", 1),
+]
+
+def patch_streamer_surface(text, replacements):
+    if 'org.telegram.makugram.StreamerAvatar.draw(' in text or 'MakuSettings.streamerMode(ApplicationLoader.applicationContext,' in text:
+        raise ValueError('Streamer surface already applied')
+    for old, new, count in replacements:
+        if text.count(old) != count:
+            raise ValueError('Unexpected streamer anchor count: ' + old[:80])
+        text = text.replace(old, new)
+    return text
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -625,6 +659,7 @@ def main():
     if profile_blob != PROFILE_BLOB:
         raise SystemExit('ProfileActivity.java differs from inspected upstream blob; refusing patch')
     profile_patched = patch_mask_surface(patch_mask_surface(patch_profile(profile_raw.decode('utf-8')), FULL_MEMBER_REPLACEMENTS), HIDDEN_PROFILE_RESUME + PROFILE_DETAILS_REPLACEMENTS)
+    profile_patched = patch_streamer_surface(profile_patched, STREAMER_PROFILE_REPLACEMENTS)
     search = checkout / JAVA / 'ui/Adapters/DialogsSearchAdapter.java'
     search_raw = search.read_bytes()
     search_blob = hashlib.sha1(f'blob {len(search_raw)}\0'.encode('ascii') + search_raw).hexdigest()
@@ -640,6 +675,7 @@ def main():
     clock_patched = patch_mask_surface(clock_patched, FULL_REPLY_REPLACEMENTS)
     clock_patched = patch_mask_surface(clock_patched, MASK_EXTERNAL_DRAW + ALBUM_DRAW_REPLACEMENTS)
     clock_patched = patch_newbie_badge(clock_patched)
+    clock_patched = patch_streamer_surface(clock_patched, STREAMER_MESSAGE_REPLACEMENTS)
     compact_cell, compact_cell_source = checked_compact(checkout, 'ui/Cells/DialogCell.java', COMPACT_CELL_BLOB, COMPACT_CELL_REPLACEMENTS)
     compact_adapter, compact_adapter_source = checked_compact(checkout, 'ui/Adapters/DialogsAdapter.java', COMPACT_ADAPTER_BLOB, COMPACT_ADAPTER_REPLACEMENTS)
     reaction = checkout / JAVA / 'ui/Components/Reactions/ReactionsEffectOverlay.java'
@@ -657,10 +693,13 @@ def main():
     notification_patched = patch_hidden_notifications(notification_raw.decode('utf-8'))
     compact_cell_source = patch_mask_surface(compact_cell_source, MASK_DIALOG_REPLACEMENTS)
     compact_cell_source = patch_mask_surface(compact_cell_source, MASK_CONTENT_PREVIEW)
+    compact_cell_source = patch_streamer_surface(compact_cell_source, STREAMER_DIALOG_REPLACEMENTS)
     mask_search, mask_search_source = checked_mask_surface(checkout, 'ui/Cells/ProfileSearchCell.java', MASK_SEARCH_BLOB, MASK_SEARCH_REPLACEMENTS)
+    mask_search_source = patch_streamer_surface(mask_search_source, STREAMER_SEARCH_REPLACEMENTS)
     mask_avatar, mask_avatar_source = checked_mask_surface(checkout, 'ui/Components/AvatarDrawable.java', MASK_AVATAR_BLOB, MASK_AVATAR_REPLACEMENTS)
     history, history_source = checked_mask_surface(checkout, 'ui/ChatActivity.java', HISTORY_BLOB, FULL_HISTORY_REPLACEMENTS + HIDDEN_CHAT_RESUME + HISTORY_BLOCK_REFRESH + ALBUM_PARENT_REPLACEMENTS + CHAT_VIEWER_ENTRY + MEDIA_SELECTION_CHAT_REPLACEMENTS + FORWARD_WITHOUT_AUTHOR_REPLACEMENTS + EXPANDED_SELECTION_REPLACEMENTS + CURRENCY_REPLACEMENTS + AUTHOR_SEARCH_REPLACEMENTS + BAN_AUTHORS_REPLACEMENTS)
     history_source = patch_own_period_delete(history_source)
+    history_source = patch_streamer_surface(history_source, STREAMER_HISTORY_REPLACEMENTS)
     request_activity, request_activity_source = checked_mask_surface(checkout, 'ui/MemberRequestsActivity.java', REQUEST_ACTIVITY_BLOB, REQUEST_ACTIVITY_REPLACEMENTS)
     request_delegate, request_delegate_source = checked_mask_surface(checkout, 'ui/Delegates/MemberRequestsDelegate.java', REQUEST_DELEGATE_BLOB, REQUEST_DELEGATE_REPLACEMENTS + BAN_APPLICANT_REPLACEMENTS)
     request_controller, request_controller_source = checked_mask_surface(checkout, 'messenger/MemberRequestsController.java', REQUEST_CONTROLLER_BLOB, REQUEST_CONTROLLER_REPLACEMENTS)

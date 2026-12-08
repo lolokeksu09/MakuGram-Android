@@ -439,7 +439,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case STREAMER:
                 CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
-                label(tr("Скрывает номер телефона в шапке настроек и ID в меню профиля. Не скрывает аватары, переписку или остальные персональные данные. Не является полной защитой при трансляции.", "Hides the phone number in settings header and ID in the profile menu. Does not hide avatars, messages or other personal data. Not complete protection while streaming."), false);
+                label(tr("Скрывает телефон в шапке настроек и обычных строках профиля, ID профиля и аватары в списке чатов, результатах поиска и обычной истории. Используются непрозрачные заглушки. Имена, сообщения, открытые фото, шапки чатов и другие экраны могут раскрывать данные. Перезапустите клиент после изменения. Не является полной защитой при трансляции.", "Hides the phone in the settings header and ordinary profile rows, profile IDs, and avatars in chat lists, search rows and ordinary history. Uses opaque placeholders. Names, messages, opened photos, chat headers and other screens may expose data. Restart the client after changing. Not complete protection while streaming."), false);
                 TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
                 streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 streamer.setOnCheckedChangeListener((view, checked) -> {
@@ -679,7 +679,11 @@ public final class MakuSettingsActivity extends BaseFragment {
                 + tr("Номер телефона в шапке настроек: ", "Phone number in settings header: ")
                 + (phoneHidden ? tr("скрыт", "hidden") : tr("виден", "visible")) + "\n"
                 + tr("ID в меню профиля: ", "ID in profile menu: ")
-                + (profileIdVisible ? tr("виден", "visible") : tr("скрыт", "hidden"));
+                + (profileIdVisible ? tr("виден", "visible") : tr("скрыт", "hidden")) + "\n"
+                + tr("Телефонные строки профиля: ", "Profile phone rows: ")
+                + (streamer ? tr("скрыты", "hidden") : tr("штатные", "native")) + "\n"
+                + tr("Аватары в поддерживаемых списках: ", "Avatars in supported lists: ")
+                + (streamer ? tr("заглушки", "placeholders") : tr("штатные", "native"));
     }
     private String title() {
         switch (page) {

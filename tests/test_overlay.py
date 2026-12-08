@@ -721,4 +721,41 @@ class GhostTypingOverlayTest(unittest.TestCase):
         self.assertNotIn('sendRequest(', section)
         self.assertNotIn('putBoolean("ghostMode"', section)
 
+class StreamerSurfaceOverlayTest(unittest.TestCase):
+    def test_exact_anchors_and_no_reapply(self):
+        from apply_overlay import (STREAMER_DIALOG_REPLACEMENTS, STREAMER_SEARCH_REPLACEMENTS,
+                                   STREAMER_MESSAGE_REPLACEMENTS, STREAMER_HISTORY_REPLACEMENTS,
+                                   STREAMER_PROFILE_REPLACEMENTS, patch_streamer_surface)
+        for replacements in (STREAMER_DIALOG_REPLACEMENTS, STREAMER_SEARCH_REPLACEMENTS,
+                             STREAMER_MESSAGE_REPLACEMENTS, STREAMER_HISTORY_REPLACEMENTS,
+                             STREAMER_PROFILE_REPLACEMENTS):
+            fixture = '\n\n'.join(old for old, _, count in replacements for _ in range(count))
+            result = patch_streamer_surface(fixture, replacements)
+            self.assertNotEqual(fixture, result)
+            for bad in ('', fixture + '\n' + replacements[0][0], result):
+                with self.assertRaises(ValueError):
+                    patch_streamer_surface(bad, replacements)
+
+    def test_avatar_draw_branches_and_account_policy(self):
+        from apply_overlay import (STREAMER_DIALOG_REPLACEMENTS, STREAMER_SEARCH_REPLACEMENTS,
+                                   STREAMER_MESSAGE_REPLACEMENTS, STREAMER_HISTORY_REPLACEMENTS,
+                                   STREAMER_PROFILE_REPLACEMENTS)
+        for replacements in (STREAMER_DIALOG_REPLACEMENTS, STREAMER_SEARCH_REPLACEMENTS):
+            self.assertIn('StreamerAvatar.draw(canvas, currentAccount', replacements[0][1])
+            self.assertIn('} else if (', replacements[0][1])
+        for replacements in (STREAMER_MESSAGE_REPLACEMENTS, STREAMER_HISTORY_REPLACEMENTS):
+            self.assertIn('if (!org.telegram.makugram.StreamerAvatar.draw(', replacements[0][1])
+        profile = '\n'.join(new for _, new, _ in STREAMER_PROFILE_REPLACEMENTS)
+        self.assertIn('PhoneHidden', profile)
+        self.assertIn('getUserConfig().getClientUserId())) return;', profile)
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        source = (root / 'StreamerAvatar.java').read_text(encoding='utf-8')
+        self.assertIn('UserConfig.getInstance(account).getClientUserId()', source)
+        self.assertIn('0xff77838e', source)
+        self.assertIn('canvas.drawOval', source)
+        self.assertNotIn('receiver.draw(', source)
+        self.assertNotIn('getBitmap(', source)
+        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        self.assertIn('getBoolean("streamerMode", false)', settings)
+
 if __name__ == '__main__': unittest.main()

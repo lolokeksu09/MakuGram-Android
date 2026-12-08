@@ -196,6 +196,12 @@ public final class MakuSettings {
         if (userId <= 0 || !prefs(context, userId).getBoolean("showExactTime", false)) return upstreamTime;
         return MessageClock.format(seconds, java.time.ZoneId.systemDefault());
     }
+    public static boolean streamerMode(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("streamerMode", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
     public static boolean hidePhoneInSettings(Context context, long userId) {
         if (userId <= 0) return false;
         SharedPreferences p = prefs(context, userId);
