@@ -258,4 +258,30 @@ class HiddenRefreshOverlayTest(unittest.TestCase):
         self.assertIn("shouldConcealMessage", "".join(new for old, new in MASK_CONTENT_CHAT))
         self.assertEqual("".join(new for old, new in MASK_CONTENT_PREVIEW).count("shouldConcealMessage"), 2)
 
+class HiddenMediaSearchOverlayTest(unittest.TestCase):
+    def test_media_projection_keeps_raw_inputs_and_native_cursor(self):
+        from apply_overlay import MEDIA_SEARCH_START, MEDIA_SEARCH_END, MEDIA_SEARCH_REPLACEMENTS, MEDIA_SEARCH_RESUME, patch_hidden_media_search
+        source = MEDIA_SEARCH_RESUME[0][0] + "\n" + MEDIA_SEARCH_START + "\n" + "\n".join(old for old, new in MEDIA_SEARCH_REPLACEMENTS) + "\n" + MEDIA_SEARCH_END
+        result = patch_hidden_media_search(source)
+        self.assertIn("makuRawGlobal = new ArrayList<>(messageObjects)", result)
+        self.assertIn("makuRawLocal = new ArrayList<>(documents)", result)
+        self.assertIn("HiddenUsers.project(makuRawLocal, show)", result)
+        self.assertIn("HiddenUsers.project(makuRawGlobal, show)", result)
+        self.assertIn("makuRawLocal.clear()", result)
+        self.assertIn("!next.sameAs(makuMediaState)", result)
+        self.assertEqual(result.count(".makuRefreshMediaSearch();"), 3)
+        self.assertNotIn("sharedMediaData[currentType].messages.remove", result)
+        with self.assertRaises(ValueError):
+            patch_hidden_media_search(source + MEDIA_SEARCH_START)
+
+    def test_standalone_media_and_external_draw_paths(self):
+        from apply_overlay import MASK_CONTENT_CHAT, MASK_EXTERNAL_DRAW, patch_mask_surface
+        mask = "".join(new for old, new in MASK_CONTENT_CHAT)
+        for name in ("VIDEO", "GIF", "FILE", "VOICE", "MUSIC", "ROUND_VIDEO", "STICKER", "ANIMATED_STICKER", "EMOJIS"):
+            self.assertIn("MessageObject.TYPE_" + name, mask)
+        self.assertIn("currentMessagesGroup == null", mask)
+        self.assertIn("!m.isSecretMedia()", mask)
+        result = patch_mask_surface("\n".join(old for old, new in MASK_EXTERNAL_DRAW), MASK_EXTERNAL_DRAW)
+        self.assertEqual(result.count("if (makuContentConcealed()) return;"), len(MASK_EXTERNAL_DRAW))
+
 if __name__ == '__main__': unittest.main()

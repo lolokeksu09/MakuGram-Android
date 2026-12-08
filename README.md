@@ -111,3 +111,7 @@ Decode builds an immutable list in one pass instead of copying on each item. Bou
 ### Port 019 — manager cards, mention concealment and resume refresh
 
 Separate paginated manager cards show cached names, identifiers and insertion dates, with per-entry removal and local identifier search. Explicit incoming mention entities use the existing whole-message local cover/preview mask, not a span-level spoiler. Chat and profile screens compare account-scoped active-list snapshots on resume and rebind after changes; native dialogs resume refresh remains in use. No network resolution, avatar cards, active global-search invalidation, free-text name matching or global live-event coverage. Storage and server data unchanged. Regression tests added; device QA pending.
+
+### Port 019 — standalone media concealment and shared-media search
+
+MASK extends the local tap-to-reveal cover to standalone video/GIF/file/voice/music/round-video/sticker/animated-sticker/emoji cells and guards selected external text/name/caption draw methods. Grouped, secret, paid and other special types remain native. No claim of stopping background playback, downloads or external viewers. FULL projects ordinary incoming file/link/music search results in SharedMediaLayout from separate raw local/server snapshots, keeping original order and cursor, and refreshes on resume. Existing music playlist consumes the visible local results. Main shared gallery, global peer search and other surfaces remain unfiltered. Regression tests added; compilation and device QA pending.

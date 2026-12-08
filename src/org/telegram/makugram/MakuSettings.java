@@ -77,6 +77,11 @@ public final class MakuSettings {
         return matchesHiddenPeer(mask, account, owner, dialog) || matchesHiddenPeer(mask, account, owner, author)
                 || matchesHiddenPeer(full, account, owner, dialog) || matchesHiddenPeer(full, account, owner, author);
     }
+    /** Shared-media search has no server mutation; do not hide service/security/secret content. */
+    public static boolean hideMediaSearchResult(HiddenUsers full, int account, long owner, org.telegram.messenger.MessageObject message) {
+        return !full.entries().isEmpty() && message != null && !message.isSecretMedia() && !message.preview && !message.isSponsored()
+                && muteHiddenMessage(HiddenUsers.empty(), full, account, owner, message);
+    }
     public static boolean isFullyHiddenIncomingMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         HiddenUsers full = activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL);

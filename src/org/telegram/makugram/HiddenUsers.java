@@ -33,6 +33,13 @@ public final class HiddenUsers {
     }
     public Map<String, Long> entries() { return entries; }
 
+    /** Preserve native input, order and item identity. Only the displayed copy is filtered. */
+    public static <T> ArrayList<T> project(Collection<T> source, java.util.function.Predicate<T> visible) {
+        ArrayList<T> result = new ArrayList<>(source.size());
+        for (T item : source) if (visible.test(item)) result.add(item);
+        return result;
+    }
+
     /** Explicit username entity: validate UTF-16 boundaries, never match arbitrary substrings. */
     public boolean matchesMention(CharSequence text, int offset, int length) {
         if (text == null || offset < 0 || length < 2 || offset > text.length() || length > text.length() - offset) return false;

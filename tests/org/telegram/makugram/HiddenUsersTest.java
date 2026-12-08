@@ -64,6 +64,14 @@ public final class HiddenUsersTest {
         check(mask.matchingKeys("22").equals(Arrays.asList("22")));
         check(mask.matchingKeys("missing").isEmpty());
         check(mask.matchingKeys("").size() == 2);
+        List<String> source = new ArrayList<>(Arrays.asList("a", "hidden", "b", "hidden"));
+        List<String> visible = HiddenUsers.project(source, value -> !"hidden".equals(value));
+        check(visible.equals(Arrays.asList("a", "b")));
+        check(source.size() == 4);
+        check(HiddenUsers.project(source, value -> true).equals(source));
+        check(HiddenUsers.project(source, value -> false).isEmpty());
+        visible.clear();
+        check(source.size() == 4);
         System.out.println("HiddenUsersTest passed");
     }
 }
