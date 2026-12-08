@@ -98,4 +98,20 @@ class ReactionOverlayTest(unittest.TestCase):
         self.assertIn('prefs.getBoolean("disableReactionAnimations", false)', activity)
         self.assertIn('.putBoolean("disableReactionAnimations", reactionEffects.isChecked())', activity)
 
+class HiddenUserOverlayTest(unittest.TestCase):
+    def test_profile_menu_declarations_are_java_lines(self):
+        from apply_overlay import patch_profile, PROFILE_DECL, PROFILE_MENU, PROFILE_CLICK
+        result = patch_profile("\n".join([PROFILE_DECL, PROFILE_MENU, PROFILE_CLICK]))
+        self.assertIn("\n    private final static int maku_mask_user = 19004;\n    private final static int maku_full_hide_user = 19005;", result)
+        self.assertIn("MakuSettings.toggleHiddenPeer(", result)
+        self.assertIn("HiddenUsers.Mode.MASK", result)
+        self.assertIn("HiddenUsers.Mode.FULL", result)
+    def test_search_projection_uses_author_and_dialog(self):
+        from apply_overlay import SEARCH_REPLACEMENTS
+        replacement = next(new for old, new in SEARCH_REPLACEMENTS if "searchResultMessages.add(msg)" in old)
+        self.assertIn("value.getDialogId()", replacement)
+        self.assertIn("value.getFromChatId()", replacement)
+        self.assertIn("makuSearchProjection.add", replacement)
+        self.assertEqual(replacement.count("MakuSettings.matchesHiddenPeer("), 2)
+
 if __name__ == '__main__': unittest.main()

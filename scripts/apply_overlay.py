@@ -39,7 +39,7 @@ def patch_hidden_profile(text):
     if 'maku_mask_user' in text or '19004' in text or '19005' in text:
         raise ValueError('Hidden user menu ID already in use')
     decl = PROFILE_DECL
-    text = once(text, decl, decl + "\\n    private final static int maku_mask_user = 19004;\\n    private final static int maku_full_hide_user = 19005;")
+    text = once(text, decl, decl + "\n    private final static int maku_mask_user = 19004;\n    private final static int maku_full_hide_user = 19005;")
     menu = '''        if (userId > 0 && userId != getUserConfig().getClientUserId()) {
             boolean ruMaku = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
             long ownerMaku = getUserConfig().getClientUserId();
