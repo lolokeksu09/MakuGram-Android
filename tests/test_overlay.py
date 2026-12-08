@@ -581,4 +581,23 @@ class AuthorSearchOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface(fixture.replace(AUTHOR_SEARCH_REPLACEMENTS[0][0], ""), AUTHOR_SEARCH_REPLACEMENTS)
 
+class MassRequestsOverlayTest(unittest.TestCase):
+    def test_explicit_bulk_confirmation_and_admin_rights(self):
+        from apply_overlay import REQUEST_ACTIVITY_REPLACEMENTS, REQUEST_DELEGATE_REPLACEMENTS, REQUEST_CONTROLLER_REPLACEMENTS, patch_mask_surface
+        def apply(edits):
+            return patch_mask_surface("\n".join(old for old, _ in edits), edits)
+        a, d, c = map(apply, (REQUEST_ACTIVITY_REPLACEMENTS, REQUEST_DELEGATE_REPLACEMENTS, REQUEST_CONTROLLER_REPLACEMENTS))
+        self.assertIn("delegate.makuConfirmAllRequests(id == MAKU_ACCEPT_ALL)", a)
+        for guard in ("chat.admin_rights.invite_users", "ChatObject.canAddUsers(chat)", "!ChatObject.isNotInChat(chat)",
+                      "!mc.isFrozen()", "!isSearchExpanded", "makuFreshRequests", "makuIndividualPending == 0",
+                      "makuBulkBusy = true", "owner != org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()",
+                      "setPositiveButton(action, (d, w) -> makuApplyAllRequests(owner, approve))",
+                      "TLRPC.TL_messages_hideAllChatJoinRequests", "req.approved = approve", "req.peer = peer",
+                      "response instanceof TLRPC.Updates", "controller.makuInvalidateRequests(chatId)", "mc.processUpdates"):
+            self.assertIn(guard, d)
+        self.assertIn("firstImportersCache.remove(chatId)", c)
+        self.assertNotIn("deleteParticipantFromChat", d)
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", REQUEST_DELEGATE_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

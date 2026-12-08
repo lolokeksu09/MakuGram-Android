@@ -225,6 +225,12 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean massJoinRequests(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("massJoinRequests", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
     public static boolean searchUserMessagesInChat(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("searchUserMessagesInChat", true); }
