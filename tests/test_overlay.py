@@ -284,4 +284,27 @@ class HiddenMediaSearchOverlayTest(unittest.TestCase):
         result = patch_mask_surface("\n".join(old for old, new in MASK_EXTERNAL_DRAW), MASK_EXTERNAL_DRAW)
         self.assertEqual(result.count("if (makuContentConcealed()) return;"), len(MASK_EXTERNAL_DRAW))
 
+class PeerAndGalleryOverlayTest(unittest.TestCase):
+    def test_peer_filter_preserves_parallel_name_indices(self):
+        from apply_overlay import FULL_PEER_SEARCH, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, new in FULL_PEER_SEARCH), FULL_PEER_SEARCH)
+        self.assertIn("DIALOGS_TYPE_DEFAULT && needMessagesSearch == 1", result)
+        self.assertIn("isFullyHiddenUser", result)
+        self.assertIn("result.remove(i);\n                    names.remove(i);", result)
+        self.assertIn("DIALOGS_TYPE_START_ATTACH_BOT", result)
+    def test_gallery_mask_precedes_native_sensitive_check(self):
+        from apply_overlay import GALLERY_GRID_REPLACEMENTS, GALLERY_CELL_REPLACEMENTS, patch_mask_surface
+        grid = patch_mask_surface("\n".join(old for old, new in GALLERY_GRID_REPLACEMENTS), GALLERY_GRID_REPLACEMENTS)
+        self.assertIn("if (cell.makuConsumeGalleryClick()) return;\n                    if (messageObject != null && messageObject.isSensitive())", grid)
+        self.assertIn("cell.setMakuGalleryEnabled(true);", grid)
+        self.assertIn("cell.makuGalleryCovered()) return false;", grid)
+        cell = patch_mask_surface("\n".join(old for old, new in GALLERY_CELL_REPLACEMENTS), GALLERY_CELL_REPLACEMENTS)
+        self.assertIn("if (mode == 2) return true;", cell)
+        self.assertIn("if (currentMessageObject != messageObject) makuGalleryRevealed = null;", cell)
+        self.assertIn("style == STYLE_CACHE", cell)
+        self.assertIn("if (makuGalleryCovered())", cell)
+        self.assertNotIn("isMediaSpoilersRevealed =", cell)
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", GALLERY_CELL_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

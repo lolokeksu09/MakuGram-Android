@@ -136,6 +136,23 @@ public final class MakuSettings {
         return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
                 ? "Скрытый пользователь" : "Hidden user";
     }
+    public static boolean isFullyHiddenUser(Context context, int account, org.telegram.tgnet.TLRPC.User user) {
+        if (user == null || user.id <= 0 || user.self || org.telegram.messenger.UserObject.isService(user.id)
+                || user.id == 489000L || user.id == 489001L) return false;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        HiddenUsers full = activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL);
+        if (owner <= 0 || owner == user.id || full.entries().isEmpty()) return false;
+        if (full.matches(owner, user.id, null)) return true;
+        return full.containsUsernames() && full.matches(owner, user.id, usernames(user));
+    }
+
+    /** Gallery-only presentation: never override native secret, paid or story restrictions. */
+    public static int galleryConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (message == null || message.preview || message.isSponsored() || message.isSecretMedia() || message.isStory()
+                || (message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO && message.type != org.telegram.messenger.MessageObject.TYPE_VIDEO)) return 0;
+        if (isFullyHiddenIncomingMessage(context, account, message)) return 2;
+        return shouldConcealMessage(context, account, message) ? 1 : 0;
+    }
     public static boolean isMaskedUser(Context context, int account, org.telegram.tgnet.TLRPC.User user) {
         if (user == null || user.id <= 0 || user.self || org.telegram.messenger.UserObject.isService(user.id)
                 || user.id == 489000L || user.id == 489001L) return false;

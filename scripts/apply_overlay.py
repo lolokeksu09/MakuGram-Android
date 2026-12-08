@@ -331,6 +331,27 @@ def patch_hidden_media_search(text):
     return patch_mask_surface(text[:start] + section + text[end:], MEDIA_SEARCH_RESUME)
 
 
+
+# Port 019: ordinary user search and photo/video grid cover (not a filtered viewer).
+PHOTO_GRID_BLOB = '3fce55bed48b83822554047732aeeec241b31667'
+FULL_PEER_SEARCH = [
+    ("    private boolean filter(Object obj) {\n        if (dialogsType != DialogsActivity.DIALOGS_TYPE_START_ATTACH_BOT) {", "    private boolean filter(Object obj) {\n        // Only ordinary messaging search, not forwarding, recipient selection or moderation.\n        if (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT && needMessagesSearch == 1\n                && obj instanceof TLRPC.User\n                && org.telegram.makugram.MakuSettings.isFullyHiddenUser(mContext, currentAccount, (TLRPC.User) obj)) {\n            return false;\n        }\n        if (dialogsType != DialogsActivity.DIALOGS_TYPE_START_ATTACH_BOT) {"),
+    ("                if (!filter(result.get(i))) {\n                    result.remove(i);\n                    i--;\n                }", "                if (!filter(result.get(i))) {\n                    result.remove(i);\n                    names.remove(i);\n                    i--;\n                }"),
+]
+GALLERY_GRID_REPLACEMENTS = [
+    ("                    final MessageObject messageObject = cell.getMessageObject();\n                    if (messageObject != null && messageObject.isSensitive()) {", "                    final MessageObject messageObject = cell.getMessageObject();\n                    if (cell.makuConsumeGalleryClick()) return;\n                    if (messageObject != null && messageObject.isSensitive()) {"),
+    ("                        MessageObject messageObject = ((SharedPhotoVideoCell2) view).getMessageObject();\n                        if (messageObject != null) {\n                            return onItemLongClick(messageObject, view, mediaPage.selectedType);", "                        SharedPhotoVideoCell2 cell = (SharedPhotoVideoCell2) view;\n                        MessageObject messageObject = cell.getMessageObject();\n                        if (mediaPage.selectedType == TAB_PHOTOVIDEO && cell.makuGalleryCovered()) return false;\n                        if (messageObject != null) {\n                            return onItemLongClick(messageObject, view, mediaPage.selectedType);"),
+    ("                int oldMessageId = cell.getMessageId();\n\n                int parentCount;", "                int oldMessageId = cell.getMessageId();\n                cell.setMakuGalleryEnabled(true);\n\n                int parentCount;"),
+]
+GALLERY_CELL_REPLACEMENTS = [
+    ("    private void setMessageObject(MessageObject messageObject, int parentColumnsCount, boolean fullSize) {", "    private boolean makuGalleryEnabled;\n    private MessageObject makuGalleryRevealed;\n    private final Paint makuGalleryPaint = new Paint(Paint.ANTI_ALIAS_FLAG);\n\n    public void setMakuGalleryEnabled(boolean enabled) {\n        if (makuGalleryEnabled != enabled) makuGalleryRevealed = null;\n        makuGalleryEnabled = enabled;\n        invalidate();\n    }\n\n    private int makuGalleryMode() {\n        if (!makuGalleryEnabled || style == STYLE_CACHE || currentMessageObject == null || isStory) return 0;\n        return org.telegram.makugram.MakuSettings.galleryConcealment(getContext(), currentAccount, currentMessageObject);\n    }\n\n    public boolean makuGalleryCovered() {\n        int mode = makuGalleryMode();\n        return mode == 2 || (mode == 1 && makuGalleryRevealed != currentMessageObject);\n    }\n\n    /** First tap reveals only the local cover. Native sensitive/media checks still handle the next tap. */\n    public boolean makuConsumeGalleryClick() {\n        int mode = makuGalleryMode();\n        if (mode == 2) return true;\n        if (mode != 1 || makuGalleryRevealed == currentMessageObject) return false;\n        makuGalleryRevealed = currentMessageObject;\n        updateAccessibilityDescription();\n        invalidate();\n        return true;\n    }\n\n    private void setMessageObject(MessageObject messageObject, int parentColumnsCount, boolean fullSize) {\n        if (currentMessageObject != messageObject) makuGalleryRevealed = null;"),
+    ("    private void drawImpl(Canvas canvas, boolean useFullSize, float sizeProgress, float receiverAlpha, float customsAlpha) {", "    private void drawImpl(Canvas canvas, boolean useFullSize, float sizeProgress, float receiverAlpha, float customsAlpha) {\n        if (makuGalleryCovered()) {\n            makuGalleryPaint.setColor(0xff777777);\n            canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), makuGalleryPaint);\n            return;\n        }"),
+    ("    private void updateAccessibilityDescription() {\n        try {", "    private void updateAccessibilityDescription() {\n        if (makuGalleryCovered()) {\n            setContentDescription(org.telegram.makugram.MakuSettings.hiddenContentLabel(makuGalleryMode() == 1));\n            return;\n        }\n        try {"),
+    ("    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {\n        super.onInitializeAccessibilityNodeInfo(info);", "    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {\n        super.onInitializeAccessibilityNodeInfo(info);\n        if (makuGalleryCovered()) {\n            boolean reveal = makuGalleryMode() == 1;\n            info.setText(org.telegram.makugram.MakuSettings.hiddenContentLabel(reveal));\n            info.setContentDescription(org.telegram.makugram.MakuSettings.hiddenContentLabel(reveal));\n            info.setClickable(reveal);\n            info.setLongClickable(false);\n            if (!reveal) info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);\n            else info.addAction(AccessibilityNodeInfo.ACTION_CLICK);\n            return;\n        }"),
+    ("    protected void onDetachedFromWindow() {\n        super.onDetachedFromWindow();", "    protected void onDetachedFromWindow() {\n        makuGalleryRevealed = null;\n        super.onDetachedFromWindow();"),
+    ("    public boolean onTouchEvent(MotionEvent event) {\n        if (canvasButton != null) {", "    public boolean onTouchEvent(MotionEvent event) {\n        if (makuGalleryCovered()) return super.onTouchEvent(event);\n        if (canvasButton != null) {"),
+]
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -356,7 +377,7 @@ def main():
     search_blob = hashlib.sha1(f'blob {len(search_raw)}\0'.encode('ascii') + search_raw).hexdigest()
     if search_blob != SEARCH_BLOB:
         raise SystemExit('DialogsSearchAdapter.java differs from inspected upstream blob; refusing patch')
-    search_patched = patch_search(search_raw.decode('utf-8'))
+    search_patched = patch_mask_surface(patch_search(search_raw.decode('utf-8')), FULL_PEER_SEARCH)
     clock = checkout / JAVA / 'ui/Cells/ChatMessageCell.java'
     clock_raw = clock.read_bytes()
     clock_blob = hashlib.sha1(f'blob {len(clock_raw)}\0'.encode('ascii') + clock_raw).hexdigest()
@@ -391,7 +412,8 @@ def main():
     shared_media_blob = hashlib.sha1(f'blob {len(shared_media_raw)}\0'.encode('ascii') + shared_media_raw).hexdigest()
     if shared_media_blob != SHARED_MEDIA_BLOB:
         raise ValueError('SharedMediaLayout.java differs from inspected upstream blob')
-    shared_media_source = patch_hidden_media_search(shared_media_raw.decode('utf-8'))
+    shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS)
+    gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
@@ -399,6 +421,7 @@ def main():
         target.write_bytes(raw)
     mask_search.write_text(mask_search_source, encoding='utf-8')
     mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
+    gallery_cell.write_text(gallery_source, encoding='utf-8')
     shared_media.write_text(shared_media_source, encoding='utf-8')
     typing.write_text(typing_source, encoding='utf-8')
     history.write_text(history_source, encoding='utf-8')
