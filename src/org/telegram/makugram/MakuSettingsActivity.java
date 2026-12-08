@@ -22,6 +22,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -36,6 +38,29 @@ public final class MakuSettingsActivity extends BaseFragment {
     private final Page page;
     private final boolean ru;
     private LinearLayout content;
+    private Runnable hiddenManagerRefresh;
+    private SharedPreferences observedHiddenPrefs;
+    private NotificationCenter observedHiddenCenter;
+    private boolean syncingHiddenToggle;
+    private final android.os.Handler hiddenRefreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean hiddenRefreshScheduled;
+    private final Runnable pendingHiddenRefresh = () -> {
+        hiddenRefreshScheduled = false;
+        if (observedHiddenPrefs != null && hiddenManagerRefresh != null && !isPaused()) hiddenManagerRefresh.run();
+    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener hiddenPrefsListener = (prefs, key) -> {
+        String prefix = hiddenManagerPreferencePrefix();
+        if (key == null || key.equals(prefix + "Enabled") || key.equals(prefix + "EntriesV1")) scheduleHiddenRefresh();
+    };
+    private final NotificationCenter.NotificationCenterDelegate hiddenPeerObserver = (id, account, args) -> {
+        if (account != getCurrentAccount()) return;
+        if (id == NotificationCenter.userInfoDidLoad) {
+            scheduleHiddenRefresh();
+        } else if (id == NotificationCenter.updateInterfaces && args.length > 0 && args[0] instanceof Integer) {
+            int mask = (Integer) args[0];
+            if (mask == 0 || (mask & (MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_AVATAR)) != 0) scheduleHiddenRefresh();
+        }
+    };
 
     public MakuSettingsActivity(int account, long userId, Runnable onSaved) {
         this(account, userId, onSaved, Page.HOME);
@@ -54,7 +79,69 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void open(Page next) {
         if (accountValid()) presentFragment(new MakuSettingsActivity(getCurrentAccount(), userId, onSaved, next));
     }
+    private String hiddenManagerPreferencePrefix() {
+        return page == Page.MASK_USERS ? "hiddenUsers" : "fullHiddenUsers";
+    }
+
+    private void scheduleHiddenRefresh() {
+        // Coalesce bursts without postponing indefinitely on a busy account.
+        if (observedHiddenPrefs != null && !hiddenRefreshScheduled) {
+            hiddenRefreshScheduled = true;
+            hiddenRefreshHandler.postDelayed(pendingHiddenRefresh, 120);
+        }
+    }
+
+    private void startHiddenObservation() {
+        if (hiddenManagerRefresh == null || content == null || observedHiddenPrefs != null || !accountValid()) return;
+        observedHiddenPrefs = MakuSettings.prefs(content.getContext(), userId);
+        observedHiddenPrefs.registerOnSharedPreferenceChangeListener(hiddenPrefsListener);
+        observedHiddenCenter = getNotificationCenter();
+        observedHiddenCenter.addObserver(hiddenPeerObserver, NotificationCenter.updateInterfaces);
+        observedHiddenCenter.addObserver(hiddenPeerObserver, NotificationCenter.userInfoDidLoad);
+        hiddenManagerRefresh.run();
+    }
+
+    private void stopHiddenObservation() {
+        hiddenRefreshHandler.removeCallbacks(pendingHiddenRefresh);
+        hiddenRefreshScheduled = false;
+        if (observedHiddenPrefs != null) {
+            observedHiddenPrefs.unregisterOnSharedPreferenceChangeListener(hiddenPrefsListener);
+            observedHiddenPrefs = null;
+        }
+        if (observedHiddenCenter != null) {
+            observedHiddenCenter.removeObserver(hiddenPeerObserver, NotificationCenter.updateInterfaces);
+            observedHiddenCenter.removeObserver(hiddenPeerObserver, NotificationCenter.userInfoDidLoad);
+            observedHiddenCenter = null;
+        }
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        if (hiddenManagerRefresh != null && !accountValid()) hiddenManagerRefresh.run();
+        startHiddenObservation();
+    }
+
+    @Override public void onPause() {
+        stopHiddenObservation();
+        super.onPause();
+    }
+
+    @Override public void clearViews() {
+        stopHiddenObservation();
+        hiddenManagerRefresh = null;
+        content = null;
+        super.clearViews();
+    }
+
+    @Override public void onFragmentDestroy() {
+        stopHiddenObservation();
+        hiddenManagerRefresh = null;
+        super.onFragmentDestroy();
+    }
+
     @Override public View createView(Context context) {
+        stopHiddenObservation();
+        hiddenManagerRefresh = null;
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitle(title());
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
@@ -277,9 +364,9 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
     private void hiddenManager(HiddenUsers.Mode mode) {
         Context context = content.getContext();
-        CheckBox enabled = toggle(tr("Включено", "Enabled"), MakuSettings.hiddenUsersEnabled(context, userId, mode));
+        CheckBox enabled = toggle(tr("Включено", "Enabled"), false);
         enabled.setOnCheckedChangeListener((v, checked) -> {
-            if (accountValid()) MakuSettings.setHiddenUsersEnabled(context, userId, mode, checked);
+            if (accountValid() && !syncingHiddenToggle) MakuSettings.setHiddenUsersEnabled(context, userId, mode, checked);
         });
         label(tr("Добавляйте по @username или положительному ID. Изменения сохраняются сразу. Для нового глобального поиска повторите запрос.", "Add by @username or positive user ID. Changes save immediately. Restart a global search to refresh results."), false);
         EditText identifier = field("@username / ID", "", 64);
@@ -315,13 +402,25 @@ public final class MakuSettingsActivity extends BaseFragment {
         refreshRef[0] = () -> {
             if (!accountValid()) {
                 cards.removeAllViews();
+                enabled.setEnabled(false);
+                identifier.setEnabled(false);
+                search.setEnabled(false);
                 count.setText(tr("Аккаунт недоступен", "Account unavailable"));
                 previous.setEnabled(false);
                 next.setEnabled(false);
                 return;
             }
             cards.removeAllViews();
+            enabled.setEnabled(true);
+            identifier.setEnabled(true);
+            search.setEnabled(true);
             try {
+                syncingHiddenToggle = true;
+                try {
+                    enabled.setChecked(MakuSettings.hiddenUsersEnabled(context, userId, mode));
+                } finally {
+                    syncingHiddenToggle = false;
+                }
                 HiddenUsers list = MakuSettings.hiddenUsers(context, userId, mode);
                 java.util.List<String> keys = list.matchingKeys(search.getText().toString(), key -> {
                     org.telegram.tgnet.TLRPC.User user = cachedHiddenUser(key);
@@ -346,7 +445,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                     final String key = keys.get(i);
                     addHiddenCard(cards, key, format.format(new java.util.Date(list.entries().get(key) * 1000L)), mode, refreshRef[0]);
                 }
-            } catch (IllegalArgumentException invalid) {
+            } catch (IllegalArgumentException | ClassCastException invalid) {
+                enabled.setEnabled(false);
                 count.setText(tr("Ошибка сохранённого списка. Скрытие этого режима недоступно; записи не удалены.", "Stored list is invalid. Hiding for this mode is unavailable; entries have not been deleted."));
                 previous.setEnabled(false);
                 next.setEnabled(false);
@@ -362,7 +462,9 @@ public final class MakuSettingsActivity extends BaseFragment {
             }
             @Override public void afterTextChanged(Editable s) {}
         });
+        hiddenManagerRefresh = refreshRef[0];
         refreshRef[0].run();
+        if (!isPaused()) startHiddenObservation();
     }
 
     private org.telegram.tgnet.TLRPC.User cachedHiddenUser(String key) {

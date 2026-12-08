@@ -361,4 +361,19 @@ class ChatViewerOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", CHAT_VIEWER_SESSION)
 
+class HiddenManagerLifecycleSourceTest(unittest.TestCase):
+    def test_account_scoped_observation_and_cleanup(self):
+        source = (pathlib.Path(__file__).resolve().parents[1] / "src/org/telegram/makugram/MakuSettingsActivity.java").read_text(encoding="utf-8")
+        for marker in ("account != getCurrentAccount()", "observedHiddenPrefs.registerOnSharedPreferenceChangeListener(hiddenPrefsListener)",
+                       "observedHiddenPrefs.unregisterOnSharedPreferenceChangeListener(hiddenPrefsListener)",
+                       "observedHiddenCenter = getNotificationCenter()", "hiddenRefreshHandler.removeCallbacks(pendingHiddenRefresh)",
+                       "if (observedHiddenPrefs != null && !hiddenRefreshScheduled)",
+                       "if (accountValid() && !syncingHiddenToggle)"):
+            self.assertIn(marker, source)
+        for event in ("updateInterfaces", "userInfoDidLoad"):
+            self.assertIn("addObserver(hiddenPeerObserver, NotificationCenter." + event + ")", source)
+            self.assertIn("removeObserver(hiddenPeerObserver, NotificationCenter." + event + ")", source)
+        for lifecycle in ("onPause", "clearViews", "onFragmentDestroy"):
+            self.assertIn("public void " + lifecycle + "() {\n        stopHiddenObservation();", source)
+
 if __name__ == '__main__': unittest.main()

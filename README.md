@@ -135,3 +135,7 @@ The main chat photo/video viewer opening path now uses a bounded loaded-history 
 ### Port 019 — desktop-style manager card identity
 
 Both hidden-user managers now render a native 42dp round avatar for locally known users (standard account-scoped Telegram image loading), or an identifier-based placeholder. Cards show the known name, public username, numeric user ID, stored identifier and date; unknown users retain their identifier. Search also matches cached display metadata without resolving unknown users over the network. The add field supports the IME Done action. Removal still uses the stored key, not the displayed identity; storage and server state are unchanged. Desktop source: `ShowHiddenUsersManagerBox` at pinned v1.1.0; Android APIs checked at pinned upstream. Remote username resolution, live peer-update refresh and device QA remain open. No full parity claim.
+
+### Port 019 — reactive manager refresh
+
+The two manager pages observe their own account/mode preferences and native account profile/name/avatar updates while resumed. Refreshes coalesce over 120 ms, preserve query and clamp the current page; checkbox synchronization does not write preferences. Observers and scheduled callbacks are removed on pause, view clearing and destruction. Returning to the page refreshes its current state. Invalid enabled/list values show an error without rewriting saved data. No remote username lookup or global chat refresh is introduced. Structural lifecycle assertions are not Android runtime tests.
