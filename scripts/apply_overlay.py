@@ -460,7 +460,7 @@ MEDIA_SEND_ALERT_REPLACEMENTS = [
 ]
 MEDIA_SEND_PREVIEW_BLOB = '8e572e15b7181766faefc94dbd74a1f3cf200b1d'
 MEDIA_SEND_PREVIEW_REPLACEMENTS = [
-    ("        paddingTop -= AndroidUtilities.dp(52);\n        if (paddingTop < 0) {", "        // Keep the native scroll anchor and insets; expand the preview on roomy portrait windows.\n        if (parentAlert.makuExpandMediaSendDialog() && !parentAlert.isLandscapeSheet()\n                && availableHeight >= AndroidUtilities.dp(480)) {\n            paddingTop = Math.min(paddingTop, availableHeight / 5);\n        }\n        paddingTop -= AndroidUtilities.dp(52);\n        if (paddingTop < 0) {"),
+    ("        paddingTop -= AndroidUtilities.dp(52);\n        if (paddingTop < 0) {\n            paddingTop = 0;\n        }", "        // Keep the native scroll anchor and insets; expand the preview on roomy portrait windows.\n        if (parentAlert.makuExpandMediaSendDialog() && !parentAlert.isLandscapeSheet()\n                && availableHeight >= AndroidUtilities.dp(480)) {\n            paddingTop = Math.min(paddingTop, availableHeight / 5);\n        }\n        paddingTop -= AndroidUtilities.dp(52);\n        if (paddingTop < 0) {\n            paddingTop = 0;\n        }"),
 ]
 
 
