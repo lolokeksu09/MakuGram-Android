@@ -42,6 +42,19 @@ public final class MakuSettingsActivity extends BaseFragment {
     private SharedPreferences observedHiddenPrefs;
     private NotificationCenter observedHiddenCenter;
     private boolean syncingHiddenToggle;
+    private static final class HiddenLookup {
+        final HiddenUsers.Mode mode;
+        final String key;
+        final long addedAt;
+        int requestId;
+        HiddenLookup(HiddenUsers.Mode mode, String key, long addedAt) {
+            this.mode = mode;
+            this.key = key;
+            this.addedAt = addedAt;
+        }
+    }
+    private HiddenLookup hiddenLookup;
+    private String hiddenLookupStatus = "";
     private final android.os.Handler hiddenRefreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean hiddenRefreshScheduled;
     private final Runnable pendingHiddenRefresh = () -> {
@@ -102,6 +115,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
 
     private void stopHiddenObservation() {
+        cancelHiddenLookup();
         hiddenRefreshHandler.removeCallbacks(pendingHiddenRefresh);
         hiddenRefreshScheduled = false;
         if (observedHiddenPrefs != null) {
@@ -489,6 +503,9 @@ public final class MakuSettingsActivity extends BaseFragment {
         sortButton.setAllCaps(false);
         sortButton.setText(hiddenSortLabel(sort[0]));
         content.addView(sortButton, new LinearLayout.LayoutParams(-1, -2));
+        label(tr("Неизвестный @username можно проверить через Telegram вручную. Отправляется только выбранный username, не весь список. Поиск по неизвестному числовому ID не выполняется.", "An unknown @username can be checked manually via Telegram. Only the chosen username is sent, not the full list. Unknown numeric IDs are not resolved."), false);
+        TextView lookupStatus = label("", false);
+        lookupStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView count = label("", false);
         LinearLayout cards = new LinearLayout(context);
         cards.setOrientation(LinearLayout.VERTICAL);
@@ -506,6 +523,8 @@ public final class MakuSettingsActivity extends BaseFragment {
         content.addView(pagination, new LinearLayout.LayoutParams(-1, -2));
         refreshRef[0] = () -> {
             if (!accountValid() || MakuSettings.streamerMode(context, userId)) {
+                cancelHiddenLookup();
+                lookupStatus.setText("");
                 cards.removeAllViews();
                 enabled.setEnabled(false);
                 sortButton.setEnabled(false);
@@ -531,6 +550,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                     syncingHiddenToggle = false;
                 }
                 HiddenUsers list = MakuSettings.hiddenUsers(context, userId, mode);
+                if (hiddenLookup != null && !hiddenCardAvailable(context, hiddenLookup.mode, hiddenLookup.key, hiddenLookup.addedAt)) cancelHiddenLookup();
+                lookupStatus.setText(hiddenLookupStatus);
                 java.util.List<String> keys = list.sortedKeys(search.getText().toString(), sort[0], key -> {
                     org.telegram.tgnet.TLRPC.User user = cachedHiddenUser(key);
                     if (user == null) return "";
@@ -559,6 +580,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                     addHiddenCard(cards, key, addedAt, added, mode, refreshRef[0]);
                 }
             } catch (IllegalArgumentException | ClassCastException invalid) {
+                cancelHiddenLookup();
+                lookupStatus.setText("");
                 enabled.setEnabled(false);
                 count.setText(tr("Ошибка сохранённого списка. Скрытие этого режима недоступно; записи не удалены.", "Stored list is invalid. Hiding for this mode is unavailable; entries have not been deleted."));
                 previous.setEnabled(false);
@@ -595,9 +618,74 @@ public final class MakuSettingsActivity extends BaseFragment {
         if (!isPaused()) startHiddenObservation();
     }
 
+    private void cancelHiddenLookup() {
+        HiddenLookup old = hiddenLookup;
+        hiddenLookup = null;
+        hiddenLookupStatus = "";
+        if (old != null && old.requestId != 0) getConnectionsManager().cancelRequest(old.requestId, true);
+    }
+
+    private static boolean hiddenUsernameMatches(org.telegram.tgnet.TLRPC.User user, String key) {
+        if (user == null || user.id <= 0 || !key.startsWith("@")) return false;
+        String username = key.substring(1);
+        if (user.username != null && username.equalsIgnoreCase(user.username)) return true;
+        if (user.usernames != null) {
+            for (org.telegram.tgnet.TLRPC.TL_username alias : user.usernames) {
+                if (alias != null && alias.active && username.equalsIgnoreCase(alias.username)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void resolveHiddenUsername(Context context, HiddenUsers.Mode mode, String key, long addedAt, Runnable refresh) {
+        if (isPaused() || observedHiddenPrefs == null || hiddenLookup != null || !key.startsWith("@")
+                || !hiddenCardAvailable(context, mode, key, addedAt)) return;
+        final HiddenLookup lookup = new HiddenLookup(mode, key, addedAt);
+        hiddenLookup = lookup;
+        hiddenLookupStatus = tr("Загрузка профиля…", "Loading profile…");
+        refresh.run();
+        if (hiddenLookup != lookup) return;
+        org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername request = new org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername();
+        request.username = key.substring(1);
+        lookup.requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (hiddenLookup != lookup) return;
+            hiddenLookup = null;
+            if (isPaused() || observedHiddenPrefs == null || !hiddenCardAvailable(context, mode, key, addedAt)) {
+                hiddenLookupStatus = "";
+                if (!isPaused() && hiddenManagerRefresh != null) hiddenManagerRefresh.run();
+                return;
+            }
+            org.telegram.tgnet.TLRPC.User resolved = null;
+            if (error == null && response instanceof org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer) {
+                org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer result = (org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer) response;
+                if (result.peer instanceof org.telegram.tgnet.TLRPC.TL_peerUser && result.users != null) {
+                    for (org.telegram.tgnet.TLRPC.User candidate : result.users) {
+                        if (candidate != null && candidate.id == result.peer.user_id && candidate.id != userId
+                                && hiddenUsernameMatches(candidate, key)) {
+                            resolved = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (resolved != null) {
+                getMessagesController().putUser(resolved, false);
+                hiddenLookupStatus = tr("Профиль обновлён", "Profile updated");
+            } else {
+                hiddenLookupStatus = error != null && error.text != null && error.text.startsWith("FLOOD_WAIT")
+                        ? tr("Telegram ограничил запросы. Повторите позже.", "Telegram rate limited the request. Try later.")
+                        : tr("Не удалось подтвердить профиль пользователя. Запись сохранена.", "Could not verify the user profile. The entry was retained.");
+            }
+            refresh.run();
+        }));
+        getConnectionsManager().bindRequestToGuid(lookup.requestId, getClassGuid());
+    }
+
     private org.telegram.tgnet.TLRPC.User cachedHiddenUser(String key) {
         org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(getCurrentAccount());
-        return key.startsWith("@") ? controller.getUser(key.substring(1)) : controller.getUser(Long.parseLong(key));
+        if (!key.startsWith("@")) return controller.getUser(Long.parseLong(key));
+        org.telegram.tgnet.TLRPC.User user = controller.getUser(key.substring(1));
+        return hiddenUsernameMatches(user, key) && user.id != userId ? user : null;
     }
 
     private static String hiddenCardName(org.telegram.tgnet.TLRPC.User user) {
@@ -655,8 +743,11 @@ public final class MakuSettingsActivity extends BaseFragment {
             refresh.run();
             return;
         }
-        CharSequence[] actions = {tr("Копировать сохранённый ID / username", "Copy stored ID / username"),
-                tr("Убрать из списка", "Remove from list")};
+        CharSequence[] actions = key.startsWith("@")
+                ? new CharSequence[]{tr("Копировать сохранённый ID / username", "Copy stored ID / username"),
+                    tr("Убрать из списка", "Remove from list"), tr("Проверить профиль через Telegram", "Check profile via Telegram")}
+                : new CharSequence[]{tr("Копировать сохранённый ID / username", "Copy stored ID / username"),
+                    tr("Убрать из списка", "Remove from list")};
         showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity(), getResourceProvider())
                 .setTitle(tr("Действия", "Actions"))
                 .setItems(actions, (dialog, which) -> {
@@ -666,6 +757,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     }
                     if (which == 0) AndroidUtilities.addToClipboard(key);
                     else if (which == 1) AndroidUtilities.runOnUIThread(() -> confirmHiddenRemoval(context, mode, key, addedAt, refresh));
+                    else if (which == 2 && key.startsWith("@")) resolveHiddenUsername(context, mode, key, addedAt, refresh);
                 }).create());
     }
 
@@ -722,7 +814,9 @@ public final class MakuSettingsActivity extends BaseFragment {
         words.addView(details);
         if (user == null) {
             TextView unresolved = new TextView(context);
-            unresolved.setText(tr("Нет данных в локальном кеше", "No local profile data"));
+            unresolved.setText(key.startsWith("@")
+                    ? tr("Проверьте username через меню карточки", "Check username via card menu")
+                    : tr("Нет данных в локальном кеше", "No local profile data"));
             unresolved.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             words.addView(unresolved);
         }

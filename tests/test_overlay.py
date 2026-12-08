@@ -368,7 +368,7 @@ class HiddenManagerLifecycleSourceTest(unittest.TestCase):
                        "observedHiddenPrefs.unregisterOnSharedPreferenceChangeListener(hiddenPrefsListener)",
                        "observedHiddenCenter = getNotificationCenter()", "hiddenRefreshHandler.removeCallbacks(pendingHiddenRefresh)",
                        "if (observedHiddenPrefs != null && !hiddenRefreshScheduled)",
-                       "if (accountValid() && !syncingHiddenToggle)"):
+                       "if (accountValid() && !syncingHiddenToggle && !MakuSettings.streamerMode(context, userId))"):
             self.assertIn(marker, source)
         for event in ("updateInterfaces", "userInfoDidLoad"):
             self.assertIn("addObserver(hiddenPeerObserver, NotificationCenter." + event + ")", source)
@@ -837,5 +837,27 @@ class HiddenManagerActionsTest(unittest.TestCase):
         self.assertIn('HiddenUsers next = old.removeIfUnchanged(key, expectedAddedAt);', settings)
         self.assertIn('if (next == old) return false;', settings)
         self.assertIn('public static synchronized boolean removeHiddenUserIfUnchanged(', settings)
+
+class HiddenUsernameLookupSourceTest(unittest.TestCase):
+    def test_explicit_scoped_lookup_and_cancellation(self):
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        method = source.split('private void resolveHiddenUsername(', 1)[1].split('private org.telegram.tgnet.TLRPC.User cachedHiddenUser(', 1)[0]
+        for marker in ('isPaused() || observedHiddenPrefs == null || hiddenLookup != null',
+                       '!key.startsWith("@")', 'hiddenCardAvailable(context, mode, key, addedAt)',
+                       'request.username = key.substring(1)', 'if (hiddenLookup != lookup) return;',
+                       'result.peer instanceof org.telegram.tgnet.TLRPC.TL_peerUser',
+                       'candidate.id == result.peer.user_id && candidate.id != userId',
+                       'hiddenUsernameMatches(candidate, key)', 'getMessagesController().putUser(resolved, false)',
+                       'FLOOD_WAIT', 'bindRequestToGuid(lookup.requestId, getClassGuid())'):
+            self.assertIn(marker, method)
+        self.assertEqual(method.count('sendRequest('), 1)
+        self.assertLess(method.index('if (hiddenLookup != lookup) return;', method.index('sendRequest(')), method.index('putUser(resolved, false)'))
+        self.assertNotIn('editHiddenUser(', method)
+        self.assertNotIn('putUsers(', method)
+        self.assertIn('if (old != null && old.requestId != 0) getConnectionsManager().cancelRequest(old.requestId, true);', source)
+        self.assertIn('private void stopHiddenObservation() {\n        cancelHiddenLookup();', source)
+        self.assertIn('else if (which == 2 && key.startsWith("@")) resolveHiddenUsername(', source)
+        self.assertEqual(source.count('resolveHiddenUsername('), 2)
+        self.assertIn('alias.active && username.equalsIgnoreCase(alias.username)', source)
 
 if __name__ == '__main__': unittest.main()
