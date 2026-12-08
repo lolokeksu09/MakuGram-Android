@@ -22,3 +22,6 @@ java -cp "$work" org.telegram.makugram.HiddenUsersTest
 
 javac --release 17 -encoding UTF-8 -cp "$work" -d "$work" src/org/telegram/makugram/HistoryFilter.java tests/org/telegram/makugram/HistoryFilterTest.java
 java -cp "$work" org.telegram.makugram.HistoryFilterTest
+
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/CurrencyAmounts.java tests/org/telegram/makugram/CurrencyAmountsTest.java
+java -cp "$work" org.telegram.makugram.CurrencyAmountsTest

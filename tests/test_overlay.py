@@ -551,4 +551,16 @@ class ExpandedSelectionOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface(fixture.replace(EXPANDED_SELECTION_REPLACEMENTS[0][0], ""), EXPANDED_SELECTION_REPLACEMENTS)
 
+class CurrencyOverlayTest(unittest.TestCase):
+    def test_local_menu_guards(self):
+        from apply_overlay import CURRENCY_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in CURRENCY_REPLACEMENTS), CURRENCY_REPLACEMENTS)
+        for guard in ("currentEncryptedChat != null", "message.messageOwner.noforwards", "isPeerNoForwards()",
+                      "message.isHiddenSensitive()", "message.messageOwner.entities.isEmpty()",
+                      "MakuSettings.shouldConcealMessage", "MakuSettings.hideOrdinaryHistoryMessage",
+                      "CurrencyAmounts.find(message.messageOwner.message)", "getUserConfig().getClientUserId() == owner",
+                      "options.add(OPTION_MAKU_CURRENCY)"):
+            self.assertIn(guard, result)
+        self.assertNotIn("sendMessage(", result)
+
 if __name__ == '__main__': unittest.main()

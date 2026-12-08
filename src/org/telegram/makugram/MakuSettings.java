@@ -225,6 +225,20 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean currencyConverter(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("currencyConverter", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static java.util.List<String> currencyTargets(Context context, long owner) {
+        try {
+            if (context != null && owner > 0)
+                return CurrencyAmounts.targets(prefs(context, owner).getString("currencyConverterTargets", CurrencyAmounts.DEFAULT_TARGETS));
+        } catch (IllegalArgumentException | ClassCastException invalid) {}
+        return CurrencyAmounts.targets(CurrencyAmounts.DEFAULT_TARGETS);
+    }
+
     public static boolean increaseMessageSelectLimit(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("increaseMessageSelectLimit", true); }

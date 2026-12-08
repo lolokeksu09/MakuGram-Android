@@ -190,6 +190,9 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Скрывает подходящие входящие одиночные сообщения по правилам ниже. Не удаляет историю. Альбомы и специальные режимы не затрагиваются.", "Hides matching incoming standalone messages using the rules below. Does not delete history. Albums and special modes are unaffected."), false);
                 CheckBox enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
                 label(tr("Локальный фильтр текста сообщений. Не удаляет историю и не меняет серверные данные. Применяется при новом поиске.", "Local message text filter. Does not delete history or change server data. Applies to a new search."), false);
+                CheckBox currencies = toggle(tr("Конвертер валют", "Currency converter"), prefs.getBoolean("currencyConverter", false));
+                label(tr("Пункт конвертации появляется в обычных текстовых сообщениях с суммами. По выбору суммы загружаются общие курсы ExchangeRate-API; текст и сумма не отправляются.", "Conversion appears in ordinary text messages containing amounts. Selecting an amount fetches general ExchangeRate-API rates; text and amount are not sent."), false);
+                EditText currencyTargets = field(tr("Целевые валюты (USD,RUB,KZT)", "Target currencies (USD,RUB,KZT)"), String.join(",", MakuSettings.currencyTargets(getContext(), userId)), 256);
                 String savedRules = prefs.getString("spamKeywords", "");
                 EditText rules = field(tr("Правила: спам*, *реклама*", "Rules: spam*, *advert*"), savedRules, 65536);
                 String savedSummary;
@@ -238,7 +241,13 @@ public final class MakuSettingsActivity extends BaseFragment {
                         result.setText(error + "\n" + tr("Изменения не сохранены.", "Changes were not saved."));
                         return;
                     }
-                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).putBoolean("forwardWithoutAuthor", withoutAuthor.isChecked()).putBoolean("increaseMessageSelectLimit", expandedSelection.isChecked()).apply();
+                    java.util.List<String> targets;
+                    try { targets = CurrencyAmounts.targets(currencyTargets.getText().toString()); }
+                    catch (IllegalArgumentException invalid) {
+                        currencyTargets.setError(tr("Укажите 1–12 трёхбуквенных кодов через запятую", "Enter 1–12 three-letter codes separated by commas"));
+                        return;
+                    }
+                    prefs.edit().putBoolean("currencyConverter", currencies.isChecked()).putString("currencyConverterTargets", String.join(",", targets)).putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).putBoolean("forwardWithoutAuthor", withoutAuthor.isChecked()).putBoolean("increaseMessageSelectLimit", expandedSelection.isChecked()).apply();
                     finishFragment();
                 });
                 break;

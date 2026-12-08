@@ -1,0 +1,119 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package org.telegram.makugram;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Bounded local recognition; never sends message text to a rate provider. */
+public final class CurrencyAmounts {
+    public static final String DEFAULT_TARGETS = "USD,RUB,KZT";
+    private static final String NUMBER = "(?:[0-9]{1,3}(?:[ \\u00a0\\u202f][0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:[.,][0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]{1,15}(?:[.,][0-9]{1,2})?)";
+    private static final String MULT = "(?:kk|кк|млрд\\.?|млн\\.?|тыс\\.?|k|к|m|м|b)";
+    private static final String CURRENCY = "(?:USD|RUB|RUR|EUR|KZT|UAH|BYN|TRY|GBP|CNY|JPY|IDR|PLN|THB|AED|GEL|AMD|CAD|AUD|CHF|INR|KRW|SGD|ILS|UZS|BRL|руб(?:лей|ля|ль|ли|\\.)?|доллар(?:ов|а|ы)?|евро|тенге|грив(?:ен|ны|на)|грн\\.?|злот(?:ых|ый|ые)|zł|₽|\\$|€|₸|₴|£|₺|฿|₾|֏)";
+    private static final String LEFT = "(?<![\\p{L}\\p{N}_.,+\\-])";
+    private static final String RIGHT = "(?![\\p{L}\\p{N}_]|[.,][0-9])";
+    private static final String SPACE = "[ \\t\\u00a0\\u202f]*";
+    private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final Pattern SUFFIX = Pattern.compile(LEFT + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?" + SPACE + "(" + CURRENCY + ")" + RIGHT, FLAGS);
+    private static final Pattern PREFIX = Pattern.compile(LEFT + "(\\$|€|₽|£|₸|₴|₺|฿|₾|֏)" + SPACE + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?" + RIGHT, FLAGS);
+    private CurrencyAmounts() {}
+
+    public static final class Amount {
+        public final int start, end;
+        public final BigDecimal value;
+        public final String code;
+        Amount(int start, int end, BigDecimal value, String code) {
+            this.start = start; this.end = end; this.value = value; this.code = code;
+        }
+        public String label() { return value.stripTrailingZeros().toPlainString() + " " + code; }
+    }
+
+    private static String code(String raw) {
+        String s = raw.toLowerCase(Locale.ROOT);
+        if (s.equals("₽") || s.equals("rur") || s.startsWith("руб")) return "RUB";
+        if (s.equals("$") || s.startsWith("доллар")) return "USD";
+        if (s.equals("€") || s.equals("евро")) return "EUR";
+        if (s.equals("₸") || s.equals("тенге")) return "KZT";
+        if (s.equals("₴") || s.startsWith("гр")) return "UAH";
+        if (s.equals("£")) return "GBP";
+        if (s.equals("₺")) return "TRY";
+        if (s.equals("฿")) return "THB";
+        if (s.equals("₾")) return "GEL";
+        if (s.equals("֏")) return "AMD";
+        if (s.equals("zł") || s.startsWith("злот")) return "PLN";
+        return raw.toUpperCase(Locale.ROOT);
+    }
+
+    private static BigDecimal number(String raw, String multiplier) {
+        String s = raw.replace(" ", "").replace("\u00a0", "").replace("\u202f", "");
+        int last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+        if (last >= 0 && s.length() - last - 1 <= 2) {
+            s = s.substring(0, last).replace(".", "").replace(",", "") + "." + s.substring(last + 1);
+        } else {
+            s = s.replace(".", "").replace(",", "");
+        }
+        BigDecimal v = new BigDecimal(s);
+        String m = multiplier == null ? "" : multiplier.toLowerCase(Locale.ROOT);
+        if (m.equals("k") || m.equals("к") || m.startsWith("тыс")) v = v.movePointRight(3);
+        else if (m.equals("b") || m.startsWith("млрд")) v = v.movePointRight(9);
+        else if (!m.isEmpty()) v = v.movePointRight(6);
+        return v;
+    }
+
+    private static void collect(String text, Pattern pattern, boolean prefix, List<Amount> out) {
+        Matcher m = pattern.matcher(text);
+        int examined = 0;
+        while (examined++ < 64 && m.find()) {
+            try {
+                BigDecimal value = number(m.group(prefix ? 2 : 1), m.group(prefix ? 3 : 2));
+                if (value.signum() > 0 && value.compareTo(new BigDecimal("1000000000000000")) <= 0)
+                    out.add(new Amount(m.start(), m.end(), value, code(m.group(prefix ? 1 : 3))));
+            } catch (NumberFormatException ignored) {}
+        }
+    }
+
+    public static List<Amount> find(String text) {
+        if (text == null || text.length() > 8192) return Collections.emptyList();
+        List<Amount> found = new ArrayList<>();
+        collect(text, SUFFIX, false, found);
+        collect(text, PREFIX, true, found);
+        found.sort(Comparator.comparingInt((Amount a) -> a.start).thenComparingInt(a -> -a.end));
+        List<Amount> result = new ArrayList<>();
+        int end = -1;
+        for (Amount a : found) {
+            if (a.start >= end) {
+                result.add(a);
+                end = a.end;
+                if (result.size() == 12) break;
+            }
+        }
+        return result;
+    }
+
+    public static List<String> targets(String raw) {
+        if (raw == null || raw.length() > 256) throw new IllegalArgumentException("Invalid target list");
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        for (String part : raw.split(",", -1)) {
+            String s = part.trim().toUpperCase(Locale.ROOT);
+            if (!s.matches("[A-Z]{3}")) throw new IllegalArgumentException("Invalid currency code");
+            result.add(s);
+            if (result.size() > 12) throw new IllegalArgumentException("Too many targets");
+        }
+        return new ArrayList<>(result);
+    }
+
+    public static BigDecimal convert(BigDecimal amount, String from, String to, Map<String, BigDecimal> rates) {
+        BigDecimal a = rates.get(from), b = rates.get(to);
+        if (amount == null || amount.signum() <= 0 || a == null || b == null || a.signum() <= 0 || b.signum() <= 0) return null;
+        return amount.multiply(b).divide(a, MathContext.DECIMAL128);
+    }
+}
