@@ -509,4 +509,24 @@ class FullscreenMediaSelectionOverlayTest(unittest.TestCase):
         self.assertIn("makuUpdateViewerSelectionMenu(null)", result)
         self.assertNotIn("SendMessagesHelper.getInstance", result)
 
+class ForwardWithoutAuthorOverlayTest(unittest.TestCase):
+    def test_explicit_action_and_native_permissions(self):
+        from apply_overlay import FORWARD_WITHOUT_AUTHOR_REPLACEMENTS, patch_mask_surface
+        fixture = "\n".join(old for old, _ in FORWARD_WITHOUT_AUTHOR_REPLACEMENTS)
+        result = patch_mask_surface(fixture, FORWARD_WITHOUT_AUTHOR_REPLACEMENTS)
+        for guard in ("group == null", "currentEncryptedChat == null",
+                      "message.currentAccount == currentAccount", "message.getDialogId() == dialog_id",
+                      "!message.messageOwner.noforwards", "!isPeerNoForwards()", "message.canForwardMessage()",
+                      "!message.isEphemeral()", "!message.isHiddenSensitive()", "message.getGroupId() == 0",
+                      "forwardingMessage != expected", "DialogObject.isEncryptedDialog(key.dialogId)",
+                      "fragment.setDelegate(this)", "getMessagesController().isFrozen()"):
+            self.assertIn(guard, result)
+        self.assertIn("options.add(OPTION_MAKU_FORWARD_NO_AUTHOR)", result)
+        self.assertIn("sendMessage(fmessages, did, makuWithoutAuthor, false,", result)
+        self.assertIn("messagePreviewParams.hideCaption = false;", result)
+        self.assertIn("finally {\n            makuForwardWithoutAuthorDraft = false;", result)
+        self.assertNotIn("MessageObject.TYPE_ARTICLE", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface(fixture.replace(FORWARD_WITHOUT_AUTHOR_REPLACEMENTS[0][0], ""), FORWARD_WITHOUT_AUTHOR_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

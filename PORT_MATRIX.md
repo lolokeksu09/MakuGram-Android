@@ -9,14 +9,14 @@
 - [Android preferences](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/src/org/telegram/makugram/MakuSettings.java), [UI](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/src/org/telegram/makugram/MakuSettingsActivity.java), [hooks](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/scripts/apply_overlay.py), [README](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/README.md).
 - W = подключён исходный функциональный механизм, эквивалентность на устройстве не доказана; P = частично/смежный механизм; N = порт-реализация не найдена в проверенных файлах (нативный Android аналог может существовать); R = отложено для проверки допустимости/ограничений API. Ни один статус не означает физическую приёмку.
 - Desktop использует общие QSettings, Android — SharedPreferences по Telegram user ID; изоляция аккаунтов сохранена намеренно. Значения по умолчанию ниже — Desktop, не утверждение о текущих значениях Android. ghostMode по умолчанию false, четыре зависимых флага читаются с fallback на master и OR с master.
-- 40 ключей: W 4; P 16; N 14; R 6 (с учётом кандидатов Port 020–025 ниже). Нельзя интерпретировать как процент готовности всего клиента. Покрытие ключей сверено программно с исходным конструктором.
+- 40 ключей: W 4; P 17; N 13; R 6 (с учётом кандидатов Port 020–025 ниже). Нельзя интерпретировать как процент готовности всего клиента. Покрытие ключей сверено программно с исходным конструктором.
 
 ## Сообщения
 
 | Ключ Desktop | Default | Статус | Android / критерий следующего патча |
 |---|---|---|---|
 | `showUnreadFilterButton` | true | W | Port 021: кнопка основного списка, временный режим с нативной проекцией непрочитанных, в том числе без папок; проверка устройства не проведена. |
-| `forwardWithoutAuthor` | true | N | Контекстный пункт пересылки без автора; использовать разрешённые нативные механизмы. |
+| `forwardWithoutAuthor` | true | P | Port 026: отдельный пункт для обычного одиночного текста/фото/видео с нативной пересылкой; множественное выделение, альбомы, специальные режимы и QA не покрыты. |
 | `increaseMessageSelectLimit` | true | N | 100 → 1000 сообщений и медиа; проверить реальные ограничения API, разбивку операций и память. |
 | `showExactTime` | false | W | Port 016: MessageClock и два анкора ChatMessageCell; проверить часовой пояс, редактирование и остальные поверхности на устройстве. |
 | `spamFilterEnabled` | false | P | Port 020: локальная проекция входящих одиночных сообщений в обычной истории по исходному тексту. Альбомы, специальные режимы и физическая QA остаются открытыми. |
@@ -226,3 +226,8 @@ Port 024 follow-up: Android compilation of Port 022 failed because `newVisibilit
 ## Port 025 — выделение медиа из просмотрщика
 
 Desktop v1.1.0 `fullscreenMediaSelection` default false. Android: отдельная account-scoped настройка. Пункты Select/Deselect в меню обычного полноэкранного viewer меняют настоящий native selection в исходном открытом чате; выделенные сообщения доступны после закрытия viewer. Общая функция входа в action mode выделена из нативного блока без изменения обычного long press. Выбор ограничен загруженными сообщениями текущего аккаунта и основного диалога с исходным photoViewerProvider. Проверяются актуальная запись messagesDict, native canForwardMessage, noforwards, ephemeral, sensitive, hidden/spam projection; альбомы выбираются по одному элементу. Не поддерживаются отдельные media tab, поиск, темы, секретные/платные/специальные viewer. Никаких автоматических отправок, нового хранилища или обхода ограничений. Пересылка остаётся в штатном action mode чата; прямой batch-forward в viewer ещё не добавлен. Лимит 100 не повышен до аудита всех native/API операций. Добавлены overlay-регрессии; CI/APK/device QA новой ревизии требуют проверки.
+
+
+## Port 026 — пересылка без автора (частично)
+
+Desktop v1.1.0: `forwardWithoutAuthor` default true, отдельное действие контекстного меню. Android: account-scoped настройка и отдельный пункт для одиночных обычных текста/фото/видео. Штатный picker, проверка возможности пересылки, подтверждение платных отправок и серверные ограничения сохранены; флаг скрытия автора передаётся только для явно выбранного действия. Для обычного draft он применяется до построения preview; для прямой штатной отправки используется существующий `forwardFromMyName`, подпись сохраняется. Защищённые, секретные, чувствительные, ephemeral, альбомы, статьи/Premium, темы и специальные режимы не затрагиваются. Не увеличен лимит 100, не добавлено действие в multi-selection. Статус P; overlay-регрессия добавлена, Android compile/APK/device QA ожидаются.
