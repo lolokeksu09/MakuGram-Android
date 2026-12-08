@@ -225,6 +225,12 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean fullscreenMediaSelection(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("fullscreenMediaSelection", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
     public static boolean expandMediaSendDialog(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("expandMediaSendDialog", false); }

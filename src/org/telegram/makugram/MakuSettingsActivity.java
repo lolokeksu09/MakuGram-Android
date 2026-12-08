@@ -357,13 +357,15 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Добавляет размер фото или метаданные видео в просмотрщике сообщений и предпросмотре неизменённых локальных медиа перед отправкой.", "Adds photo dimensions or video metadata to the message viewer and unedited local media preview before sending."), false);
                 CheckBox mediaWheel = toggle(tr("Громкость колесом мыши", "Mouse wheel volume control"), prefs.getBoolean("videoVolumeWheel", false));
                 label(tr("Внешняя мышь регулирует системную громкость медиа при просмотре обычного видео. Жесты пальцем не меняются.", "An external mouse adjusts system media volume while viewing ordinary video. Touch gestures are unchanged."), false);
+                CheckBox fullscreenSelection = toggle(tr("Выделение медиа в просмотрщике", "Fullscreen media selection"), prefs.getBoolean("fullscreenMediaSelection", false));
+                label(tr("В меню обычного просмотрщика можно выделять фото и видео. Выбор сохраняется в чате, где доступны штатные действия. Лимит 100 и запреты пересылки сохраняются.", "Select photos and videos from the ordinary viewer menu. Selection is retained in the chat with native actions. The limit of 100 and forwarding restrictions remain."), false);
                 CheckBox mediaExpand = toggle(tr("Расширенный предпросмотр отправки", "Expanded send preview"), prefs.getBoolean("expandMediaSendDialog", false));
                 label(tr("На достаточно высоком портретном экране открывает больше области предпросмотра и до восьми строк подписи. При недостатке места сохраняется штатный размер. Лимит текста не меняется.", "On a sufficiently tall portrait screen, shows more preview space and up to eight caption lines. Compact windows keep the native size. The text limit is unchanged."), false);
                 CheckBox mediaHd = toggle(tr("HD-фото по умолчанию", "HD photos by default"), prefs.getBoolean("sendMediaHighQuality", false));
                 label(tr("Включает штатное HD при выборе фото или съёмке в обычном чате. Можно вручную выбрать обычное качество. Размер определяется Telegram Android.", "Uses native HD when selecting or capturing a photo in an ordinary chat. Standard quality remains selectable. Telegram Android determines the output size."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    prefs.edit().putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).putBoolean("expandMediaSendDialog", mediaExpand.isChecked()).apply();
+                    prefs.edit().putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).putBoolean("expandMediaSendDialog", mediaExpand.isChecked()).putBoolean("fullscreenMediaSelection", fullscreenSelection.isChecked()).apply();
                     finishFragment();
                 });
                 break;

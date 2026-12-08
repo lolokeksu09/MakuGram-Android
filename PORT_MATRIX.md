@@ -9,7 +9,7 @@
 - [Android preferences](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/src/org/telegram/makugram/MakuSettings.java), [UI](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/src/org/telegram/makugram/MakuSettingsActivity.java), [hooks](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/scripts/apply_overlay.py), [README](https://github.com/lolokeksu09/MakuGram-Android/blob/38ba01773b868a419d3a6ae6dc0cbccfece79dfe/README.md).
 - W = подключён исходный функциональный механизм, эквивалентность на устройстве не доказана; P = частично/смежный механизм; N = порт-реализация не найдена в проверенных файлах (нативный Android аналог может существовать); R = отложено для проверки допустимости/ограничений API. Ни один статус не означает физическую приёмку.
 - Desktop использует общие QSettings, Android — SharedPreferences по Telegram user ID; изоляция аккаунтов сохранена намеренно. Значения по умолчанию ниже — Desktop, не утверждение о текущих значениях Android. ghostMode по умолчанию false, четыре зависимых флага читаются с fallback на master и OR с master.
-- 40 ключей: W 4; P 15; N 15; R 6 (с учётом кандидатов Port 020–024 ниже). Нельзя интерпретировать как процент готовности всего клиента. Покрытие ключей сверено программно с исходным конструктором.
+- 40 ключей: W 4; P 16; N 14; R 6 (с учётом кандидатов Port 020–025 ниже). Нельзя интерпретировать как процент готовности всего клиента. Покрытие ключей сверено программно с исходным конструктором.
 
 ## Сообщения
 
@@ -77,7 +77,7 @@
 | `videoVolumeWheel` | false | W | Port 023: внешняя мышь, вертикальное колесо меняет системную громкость обычного открытого видео; сенсорные жесты и штатные клавиши не меняются. Device QA pending. |
 | `sendMediaHighQuality` | false | P | Port 023: нативное HD для нового выбранного/снятого обычного фото в чате, явный выбор качества сохраняется; видео, другие picker и точный лимит Desktop не покрыты. |
 | `showMediaResolution` | false | P | Port 023–024: размер наибольшей версии фото/метаданные видео в обычном просмотрщике и исходные размеры неизменённого локального медиа перед отправкой; неизвестные размеры, редактор и прочие входы не покрыты. |
-| `fullscreenMediaSelection` | false | N | Выделение и пересылка из просмотрщика с сохранением выбора. |
+| `fullscreenMediaSelection` | false | P | Port 025: выбор/снятие выбора обычных загруженных фото/видео через меню fullscreen с использованием штатного action mode чата; пересылка после возврата в чат. Прямой batch-forward внутри viewer и другие режимы не покрыты. |
 | `expandMediaSendDialog` | false | P | Port 024: больше области предпросмотра в портретном окне и до 8 строк обеих подписей при достаточном свободном месте; ширина окна Desktop и устройство не проверены. |
 
 ## Режим невидимки
@@ -221,3 +221,8 @@ Desktop v1.1.0 `settings_makugram.cpp`: `expandMediaSendDialog` default false. A
 
 
 Port 024 follow-up: Android compilation of Port 022 failed because `newVisibility` was reassigned before capture in animator listeners. Replaced the original decision tree with a `final boolean newVisibility` assigned exactly once in mutually exclusive branches; retained the disabled/self/archive semantics. Added source regression and excluded story attachment picker from expanded send preview. Android recompilation pending.
+
+
+## Port 025 — выделение медиа из просмотрщика
+
+Desktop v1.1.0 `fullscreenMediaSelection` default false. Android: отдельная account-scoped настройка. Пункты Select/Deselect в меню обычного полноэкранного viewer меняют настоящий native selection в исходном открытом чате; выделенные сообщения доступны после закрытия viewer. Общая функция входа в action mode выделена из нативного блока без изменения обычного long press. Выбор ограничен загруженными сообщениями текущего аккаунта и основного диалога с исходным photoViewerProvider. Проверяются актуальная запись messagesDict, native canForwardMessage, noforwards, ephemeral, sensitive, hidden/spam projection; альбомы выбираются по одному элементу. Не поддерживаются отдельные media tab, поиск, темы, секретные/платные/специальные viewer. Никаких автоматических отправок, нового хранилища или обхода ограничений. Пересылка остаётся в штатном action mode чата; прямой batch-forward в viewer ещё не добавлен. Лимит 100 не повышен до аудита всех native/API операций. Добавлены overlay-регрессии; CI/APK/device QA новой ревизии требуют проверки.

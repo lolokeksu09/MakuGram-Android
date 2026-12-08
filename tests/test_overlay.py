@@ -481,4 +481,32 @@ class MediaSendPreviewOverlayTest(unittest.TestCase):
         self.assertIn("MakuSettings.localMediaResolutionSubtitle", result)
         self.assertIn('actionBarContainer.setSubtitle(customSub != null ? customSub : "");', result)
 
+class FullscreenMediaSelectionOverlayTest(unittest.TestCase):
+    def test_selection_reuses_native_chat_mode_and_checks_permissions(self):
+        from apply_overlay import MEDIA_SELECTION_CHAT_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MEDIA_SELECTION_CHAT_REPLACEMENTS), MEDIA_SELECTION_CHAT_REPLACEMENTS)
+        self.assertIn("provider != photoViewerProvider", result)
+        self.assertIn("message.getDialogId() != dialog_id", result)
+        self.assertIn("messagesDict[0].get(message.getId())", result)
+        self.assertIn("isPeerNoForwards() || message.messageOwner.noforwards || !message.canForwardMessage()", result)
+        self.assertIn("loaded.messageOwner.noforwards || !loaded.canForwardMessage()", result)
+        self.assertIn("loaded.isEphemeral() || loaded.isHiddenSensitive()", result)
+        self.assertIn("galleryConcealment(getContext(), currentAccount, loaded) != 0", result)
+        self.assertIn("hideOrdinaryHistoryMessage(getContext(), currentAccount, currentChat != null, loaded)", result)
+        self.assertIn("count >= 100", result)
+        self.assertIn("makuBeginMessageSelection(message, listView)", result)
+        self.assertIn("makuBeginMessageSelection(loaded, false)", result)
+        self.assertIn("addToSelectedMessages(loaded, false)", result)
+        self.assertEqual(result.count("actionMode.setItemVisibility(delete, View.VISIBLE);"), 1)
+
+    def test_viewer_does_not_send_or_select_during_transition(self):
+        from apply_overlay import MEDIA_SELECTION_VIEWER_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MEDIA_SELECTION_VIEWER_REPLACEMENTS), MEDIA_SELECTION_VIEWER_REPLACEMENTS)
+        self.assertIn("currentIndex != switchingToIndex", result)
+        self.assertIn("parentChatActivity.makuToggleViewerSelection(currentMessageObject, placeProvider", result)
+        self.assertIn("menuItem.setSubItemShown(maku_gallery_select, state == 0)", result)
+        self.assertIn("menuItem.setSubItemShown(maku_gallery_deselect, state == 1)", result)
+        self.assertIn("makuUpdateViewerSelectionMenu(null)", result)
+        self.assertNotIn("SendMessagesHelper.getInstance", result)
+
 if __name__ == '__main__': unittest.main()
