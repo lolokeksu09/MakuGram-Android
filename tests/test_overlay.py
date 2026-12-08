@@ -218,4 +218,29 @@ class FullHistoryOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", FULL_REPLY_REPLACEMENTS)
 
+class MemberTypingOverlayTest(unittest.TestCase):
+    def test_member_projection_remaps_clicks_and_sort(self):
+        from apply_overlay import FULL_MEMBER_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in FULL_MEMBER_REPLACEMENTS), FULL_MEMBER_REPLACEMENTS)
+        self.assertIn("remap[i] = visibleChatParticipants.size();", result)
+        self.assertIn("visibleSortedUsers.add(remap[raw]);", result)
+        self.assertIn("if (visibleSortedUsers.size() != visibleChatParticipants.size()) visibleSortedUsers.clear();", result)
+        self.assertEqual(result.count("rowCount += visibleChatParticipants.size();"), 2)
+        self.assertEqual(result.count("makuInlineMemberAt(position);"), 3)
+        self.assertIn("makuInlineMemberAt(newItemPosition)", result)
+        self.assertNotIn("source.remove", result)
+
+    def test_typing_uses_copy_and_preserves_threads(self):
+        from apply_overlay import HIDDEN_TYPING_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in HIDDEN_TYPING_REPLACEMENTS), HIDDEN_TYPING_REPLACEMENTS)
+        self.assertIn("arr = new ArrayList<>(arr);", result)
+        self.assertIn("pu.userId", result)
+        self.assertIn("if (arr.isEmpty()) continue;", result)
+        self.assertIn("newStrings.get(key)", result)
+        self.assertIn("if (!isEncryptedChat", result)
+        self.assertIn("hiddenUserLabel()", result)
+        self.assertNotIn("printingUsers.remove", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", HIDDEN_TYPING_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

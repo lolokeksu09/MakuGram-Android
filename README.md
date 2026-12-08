@@ -99,3 +99,7 @@ MASK hides incoming ordinary text and single-photo ChatMessageCell content behin
 ### Port 019 follow-up — hidden ordinary history rows and loaded replies
 
 FULL projects eligible incoming ungrouped contentType=0 messages in ordinary chat history into an inert 1-pixel row with the original stable ID and adapter position. Original history, pagination and server messages are untouched. It removes the loaded reply header to a matched incoming hidden author from ChatMessageCell presentation. Grouped media, encrypted chats, special modes, service messages, unresolved quotes and other reply surfaces remain native. Existing rows require rebind/reopen. This is a conservative presentation-only adaptation, not complete Desktop disappearance. Source anchors and regression tests added; compile and device QA pending.
+
+### Port 019 follow-up — inline group members and incoming typing
+
+FULL projects only the inline group-profile member list, remapping sorted indices and using the same projected member for binding, tap, long press and diff. Source participant records, counts, moderation screens and shared-media participant tabs remain unchanged. Incoming typing display omits fully hidden users before formatting, keeps other typists and per-topic strings, and masks names in group typing labels in MASK mode. No outgoing typing events or membership are changed. Encrypted typing filtering, already displayed labels until refresh, separate member/search/admin screens and device QA remain outside this slice.
