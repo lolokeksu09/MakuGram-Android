@@ -37,3 +37,7 @@ java -cp "$work" org.telegram.makugram.MediaFitPolicyTest
 # Port 034: date/identity rules for bounded deletion.
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/OwnMessagePeriod.java tests/org/telegram/makugram/OwnMessagePeriodTest.java
 java -cp "$work" org.telegram.makugram.OwnMessagePeriodTest
+
+# Port 044: available room and adaptive caption/preview bounds.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/MediaSendLayoutPolicy.java tests/org/telegram/makugram/MediaSendLayoutPolicyTest.java
+java -cp "$work" org.telegram.makugram.MediaSendLayoutPolicyTest

@@ -256,3 +256,8 @@ Matches the Desktop HD-default intent using Android's own photo quality setting 
 ## Port 043 — shared photo resolution and fit geometry
 
 Photo resolution subtitles and non-upscaling photo fit now share a single largest-valid-size selection. Empty, stripped and vector-path placeholders are excluded according to the pinned Telegram Android FileLoader size handling. Invalid or absent geometry preserves native presentation; pixel area comparison is overflow-safe and ties retain source order. No changes to video playback fit, local media metadata, download or encoding. JVM size-selection tests and source regression added. Port 042 verification PASS (48132862258); Port 043 CI and APK/device QA pending.
+
+
+## Port 044 — adaptive media-send layout
+
+The existing expanded-send setting now accounts for system insets, keyboard/list obstruction and emoji-search padding before expanding caption lines and preview. Roomy portrait windows allow eight lines; wide landscape windows allow six to eight; compact or disabled cases preserve four. Preview padding never increases; native anchors and text limits remain unchanged. Pure Java boundary tests and overlay checks added. This is a mobile adaptation, not literal Desktop window-width parity. Port 043 verification PASS (48140666107); CI and APK/device QA for this revision pending.
