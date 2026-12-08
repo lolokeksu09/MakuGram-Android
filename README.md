@@ -139,3 +139,8 @@ Both hidden-user managers now render a native 42dp round avatar for locally know
 ### Port 019 — reactive manager refresh
 
 The two manager pages observe their own account/mode preferences and native account profile/name/avatar updates while resumed. Refreshes coalesce over 120 ms, preserve query and clamp the current page; checkbox synchronization does not write preferences. Observers and scheduled callbacks are removed on pause, view clearing and destruction. Returning to the page refreshes its current state. Invalid enabled/list values show an error without rewriting saved data. No remote username lookup or global chat refresh is introduced. Structural lifecycle assertions are not Android runtime tests.
+
+
+## Port 020 — локальные фильтры истории
+
+Desktop v1.1.0 `makugram_filter.cpp`: `IsSpamKeywordMessageHidden` и `IsBlockedMessageHidden`. Android: два независимых переключателя, default false, по user ID. Используется существующая неинтерактивная строка 1px для обычной истории без изменения сообщений, индексов, пагинации или серверных блокировок. Фильтр спама проверяет исходный текст входящих сообщений; поиск остаётся отдельной настройкой. Фильтр блокировок проверяет известные клиенту блокировки положительных ID автора и via-bot только в группах/каналах; частичный кеш не считается полным списком. При возврате с настроек сравнивается состояние, при штатном blockedUsersDidLoad обновляется адаптер. Кеш правил ограничен восемью аккаунтами. Не фильтруются альбомы, специальные режимы, уведомления, цитаты или отдельные viewer; нативные ограничения не меняются. JVM и overlay-регрессии добавлены; CI/APK/device QA новой ревизии требуют проверки. Port 019 остаётся частичным.

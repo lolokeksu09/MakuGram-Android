@@ -376,4 +376,16 @@ class HiddenManagerLifecycleSourceTest(unittest.TestCase):
         for lifecycle in ("onPause", "clearViews", "onFragmentDestroy"):
             self.assertIn("public void " + lifecycle + "() {\n        stopHiddenObservation();", source)
 
+class HistoryFilterOverlayTest(unittest.TestCase):
+    def test_history_policy_and_block_refresh(self):
+        from apply_overlay import FULL_HISTORY_REPLACEMENTS, HIDDEN_CHAT_RESUME, HISTORY_BLOCK_REFRESH, patch_mask_surface
+        replacements = FULL_HISTORY_REPLACEMENTS + HIDDEN_CHAT_RESUME + HISTORY_BLOCK_REFRESH
+        patched = patch_mask_surface("\n".join(old for old, _ in replacements), replacements)
+        self.assertIn("MakuSettings.hideOrdinaryHistoryMessage(mContext, currentAccount, currentChat != null, message)", patched)
+        self.assertIn("message.getGroupId() == 0", patched)
+        self.assertIn("!isReport()", patched)
+        self.assertIn("nextHistory.equals(makuHistoryFilterState)", patched)
+        self.assertIn("MakuSettings.hideMessagesFromBlocked(getContext(), getUserConfig().getClientUserId())", patched)
+        self.assertIn("if (currentUser != null && !UserObject.isReplyUser(currentUser))", patched)
+
 if __name__ == '__main__': unittest.main()

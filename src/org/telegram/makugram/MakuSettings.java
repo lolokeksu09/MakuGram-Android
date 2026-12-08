@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 public final class MakuSettings {
     private MakuSettings() {}
     private static final HiddenUsers.ParseCache HIDDEN_CACHE = new HiddenUsers.ParseCache(16);
+    private static final HistoryFilter.Cache HISTORY_SPAM_CACHE = new HistoryFilter.Cache();
     static SharedPreferences prefs(Context context, long userId) {
         if (userId <= 0) throw new IllegalArgumentException("Invalid user ID");
         return context.getSharedPreferences("makugram_user_" + userId, Context.MODE_PRIVATE);
@@ -212,6 +213,46 @@ public final class MakuSettings {
         try { return PrivacyPolicy.hiddenDialogs(p.getString("hiddenDialogIds", "")); }
         catch (IllegalArgumentException e) { return java.util.Collections.emptySet(); }
     }
+    public static java.util.List<Object> historyFilterState(Context context, long owner) {
+        if (owner <= 0) return java.util.Arrays.asList(owner, false, false, "");
+        try {
+            SharedPreferences p = prefs(context, owner);
+            boolean spam = p.getBoolean("spamFilterEnabled", false);
+            return java.util.Arrays.asList(owner, spam, p.getBoolean("hideMessagesFromBlocked", false),
+                    spam ? p.getString("spamKeywords", "") : "");
+        } catch (ClassCastException invalid) {
+            return java.util.Arrays.asList(owner, false, false, "");
+        }
+    }
+
+    public static boolean hideMessagesFromBlocked(Context context, long owner) {
+        if (owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("hideMessagesFromBlocked", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean hideOrdinaryHistoryMessage(Context context, int account, boolean nonPrivateChat,
+                                                      org.telegram.messenger.MessageObject message) {
+        if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
+                || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
+                || message.preview || message.isSponsored() || message.isSecretMedia() || message.isStory()
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+        long dialog = message.getDialogId(), author = message.getFromChatId();
+        if (dialog == 777000L || dialog == 489000L || dialog == 489001L
+                || author == 777000L || author == 489000L || author == 489001L) return false;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner <= 0 || message.currentAccount != account) return false;
+        SpamFilter spam = null;
+        try {
+            SharedPreferences p = prefs(context, owner);
+            if (p.getBoolean("spamFilterEnabled", false)) spam = HISTORY_SPAM_CACHE.read(owner, p.getString("spamKeywords", ""));
+        } catch (ClassCastException invalid) { /* Do not overwrite malformed preferences. */ }
+        final org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
+        return HistoryFilter.hides(true, nonPrivateChat, author, message.messageOwner.via_bot_id,
+                hideMessagesFromBlocked(context, owner), id -> controller.blockePeers.indexOfKey(id) >= 0,
+                spam, message.messageOwner.message);
+    }
+
     public static SpamFilter searchFilter(Context context, long userId) {
         if (userId <= 0) return null;
         SharedPreferences p = prefs(context, userId);

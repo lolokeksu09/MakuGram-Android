@@ -180,6 +180,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MESSAGES:
                 CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
                 label(tr("Время отправки обычных сообщений в формате ЧЧ:ММ:СС. Применяется при повторном открытии чата. Особые метки времени сохраняются.", "Ordinary message send times use HH:mm:ss. Reopen the chat to apply. Special timestamp labels are preserved."), false);
+                CheckBox historySpam = toggle(tr("Скрывать спам в истории", "Hide spam in chat history"), prefs.getBoolean("spamFilterEnabled", false));
+                label(tr("Скрывает подходящие входящие одиночные сообщения по правилам ниже. Не удаляет историю. Альбомы и специальные режимы не затрагиваются.", "Hides matching incoming standalone messages using the rules below. Does not delete history. Albums and special modes are unaffected."), false);
                 CheckBox enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
                 label(tr("Локальный фильтр текста сообщений. Не удаляет историю и не меняет серверные данные. Применяется при новом поиске.", "Local message text filter. Does not delete history or change server data. Applies to a new search."), false);
                 String savedRules = prefs.getString("spamKeywords", "");
@@ -230,15 +232,17 @@ public final class MakuSettingsActivity extends BaseFragment {
                         result.setText(error + "\n" + tr("Изменения не сохранены.", "Changes were not saved."));
                         return;
                     }
-                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).apply();
+                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).apply();
                     finishFragment();
                 });
                 break;
             case PRIVACY:
+                CheckBox blocked = toggle(tr("Скрывать сообщения заблокированных в группах и каналах", "Hide blocked users' messages in groups and channels"), prefs.getBoolean("hideMessagesFromBlocked", false));
+                label(tr("Использует известный клиенту список блокировок автора и бота-посредника. Личные чаты, альбомы и специальные режимы не затрагиваются.", "Uses the client's known block list for authors and via-bots. Private chats, albums and special modes are unaffected."), false);
                 CheckBox phone = toggle(tr("Скрывать номер в шапке настроек", "Hide phone in settings header"), prefs.getBoolean("hidePhoneNumberInSettings", false));
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    prefs.edit().putBoolean("hidePhoneNumberInSettings", phone.isChecked()).apply();
+                    prefs.edit().putBoolean("hidePhoneNumberInSettings", phone.isChecked()).putBoolean("hideMessagesFromBlocked", blocked.isChecked()).apply();
                     if (onSaved != null) onSaved.run();
                     finishFragment();
                 });
