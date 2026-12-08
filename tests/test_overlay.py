@@ -931,4 +931,27 @@ class AboutPageSourceTest(unittest.TestCase):
                           'ACTION_SEND', 'http://'):
             self.assertNotIn(forbidden, about)
 
+class StoriesRingOverlayTest(unittest.TestCase):
+    def test_account_scoped_rings_preserve_ordinary_avatar_and_live_community_paths(self):
+        from apply_overlay import STORIES_DIALOG_RING_REPLACEMENTS, STORIES_HEADER_RING_REPLACEMENTS, patch_mask_surface
+        for replacements in (STORIES_DIALOG_RING_REPLACEMENTS, STORIES_HEADER_RING_REPLACEMENTS):
+            fixture = "\n".join(old for old, _ in replacements)
+            result = patch_mask_surface(fixture, replacements)
+            for marker in ('getClientUserId()', 'MakuSettings.disableStories(getContext()',
+                           '.hasLiveStory(', 'if (makuHideStoryRing())',
+                           'if (onDone != null) onDone.run();', 'MotionEvent.ACTION_CANCEL'):
+                self.assertIn(marker, result)
+            for bad in (fixture + "\n" + replacements[0][0], result):
+                with self.assertRaises(ValueError):
+                    patch_mask_surface(bad, replacements)
+        dialog = patch_mask_surface("\n".join(old for old, _ in STORIES_DIALOG_RING_REPLACEMENTS), STORIES_DIALOG_RING_REPLACEMENTS)
+        header = patch_mask_surface("\n".join(old for old, _ in STORIES_HEADER_RING_REPLACEMENTS), STORIES_HEADER_RING_REPLACEMENTS)
+        for marker in ('currentDialogFolderId != 0', 'currentDialogCommunityId != 0',
+                       'isShareToStoryCell', 'linked_community_id != 0', 'avatarImage.draw(canvas)',
+                       'storyParams.drawnLive = false', '!makuHideStoryRing() && rightFragmentOpenedProgress'):
+            self.assertIn(marker, dialog)
+        self.assertIn('parentFragment.getChatMode() != ChatActivity.MODE_DEFAULT', header)
+        self.assertIn('baseFragment.getCurrentAccount()', header)
+        self.assertIn('allowDrawStories && animatedEmojiDrawable == null && !makuHideStoryRing()', header)
+
 if __name__ == '__main__': unittest.main()

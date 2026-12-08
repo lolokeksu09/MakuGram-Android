@@ -305,8 +305,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             case PROFILE:
                 CheckBox ids = toggle(tr("Показывать числовой ID в профиле", "Show numeric ID in profile"), prefs.getBoolean("showProfileDetails", true));
                 label(tr("Нажмите на ID для копирования. ID чатов отображается во внутреннем формате Telegram Android. Режим стримера скрывает ID.", "Tap the ID to copy. Chat IDs use Telegram Android internal format. Streamer mode hides IDs."), false);
-                CheckBox stories = toggle(tr("Скрывать верхнюю панель историй", "Hide top stories bar"), prefs.getBoolean("disableStories", false));
-                label(tr("Скрывает панель историй в основном списке и архиве. Кольца аватаров и разделы профиля пока сохраняются.", "Hides the stories bar in the main list and archive. Avatar rings and profile sections remain available."), false);
+                CheckBox stories = toggle(tr("Скрывать истории", "Hide stories"), prefs.getBoolean("disableStories", false));
+                label(tr("Скрывает верхнюю панель историй в списке и архиве, а также кольца и открытие историй через аватары обычных диалогов и шапок чатов. Прямые трансляции, сообщества и разделы профиля сохраняются. Для обновления всех элементов повторно откройте экран.", "Hides the top stories bar in the list and archive, and story rings and avatar story opening in ordinary dialog rows and chat headers. Live broadcasts, communities and profile sections remain available. Reopen the screen to refresh all elements."), false);
                 CheckBox subscribers = toggle(tr("Автообновление подписчиков канала (10 сек)", "Auto-refresh channel subscribers (10 sec)"), prefs.getBoolean("autoRefreshChannelSubscribers", true));
                 label(tr("Работает в открытом профиле канала, в котором вы состоите. При задержке или ошибке повтор не чаще раза в минуту. В шапке переписки автообновление пока не подключено.", "Applies to the open profile of a joined channel. Delayed or failed refreshes retry no faster than once per minute. Chat header refresh is not yet connected."), false);
                 button(tr("Сохранить", "Save"), () -> {

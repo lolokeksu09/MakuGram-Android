@@ -266,3 +266,8 @@ The existing expanded-send setting now accounts for system insets, keyboard/list
 ## Port 045 — forward explicitly selected media in viewer
 
 The existing fullscreen-selection setting now exposes a native ShareAlert action for an explicitly selected batch of 2–100 loaded standalone ordinary photos/videos in the same chat and account. The entire batch is revalidated on tap, including forwarding restrictions and existing concealment rules. Deleted/grouped/mixed selections are rejected, with ordinary chat forwarding unchanged. No custom sending path, automatic recipient selection or selection clearing. Source regression added; prior Port 044 verification PASS (48146748122). New CI/APK/device acceptance pending.
+
+
+## Port 046 — ordinary avatar story rings
+
+The existing per-account hide-stories option now also suppresses story rings and avatar story opening in ordinary dialog rows and normal chat headers. Native avatar rendering and regular touch handling remain; live stories, linked communities, special/share rows and profile sections are intentionally unchanged by the new hooks. No server setting or global story availability mutation. Added overlay regressions. Port 045 verification PASS (48147974046); new CI/APK/device QA pending.

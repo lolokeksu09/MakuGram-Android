@@ -50,7 +50,7 @@
 | Ключ Desktop | Default | Статус | Android / критерий следующего патча |
 |---|---|---|---|
 | `showProfileDetails` | true | W | Port 022: копируемый ID в обычном профиле и меню; режим стримера исключает его. Дата регистрации не угадывается. Device QA pending. |
-| `disableStories` | false | P | Port 022: верхняя панель основного списка и архива; кольца и профиль не покрыты. |
+| `disableStories` | false | P | Port 022/046: верхняя панель основного списка/архива; скрытие колец и отключение открытия истории через аватар обычных диалогов и шапок чатов. Live/community/special rows и разделы профиля остаются штатными; device QA pending. |
 | `autoRefreshChannelSubscribers` | true | P | Port 022: обновление активного профиля канала участника через штатный запрос, 10 сек при успехе и 60 сек при отсутствии результата. Шапка чата не покрыта. |
 
 ## Скрытие пользователей
@@ -323,3 +323,8 @@ Desktop ShowMediaBox, `settings_makugram.cpp` (1360–1371): HD по умолч�
 ### Port 045 — пересылка выделенных медиа из viewer
 
 Desktop fullscreenMediaSelection (settings_makugram.cpp, строки 1384–1395), pinned Android PhotoViewer.showShareAlert и ChatActivity.openForward. Добавлен отдельный пункт меню, только если текущее медиа выделено, весь набор 2–100 элементов обычного текущего чата проходит прежние проверки eligibility, без альбомов/удалённых/смешанных/merged selections. На нажатие набор повторно строится из загруженных объектов, без автоматической отправки; передаётся существующему ShareAlert, получатели и отправка выбираются пользователем. Выделение не очищается. Проверки нативных запретов, sensitive и локального скрытия сохраняются. Не претендует на полное покрытие desktop: альбомы/другие режимы и физическая QA остаются. Port 044 CI PASS (48146748122); новый CI/APK/device QA pending. W4/P33/R3, 37/40.
+
+
+### Port 046 — кольца историй в обычных диалогах и шапках
+
+Сверен Desktop disableStories (settings_makugram.cpp) и pinned DialogCell/ChatAvatarContainer/StoriesUtilities. Учитывается настройка аккаунта конкретного элемента. В обычных строках вместо story ring рисуется нативный аватар, в шапке используется штатный BackupImageView; жест открытия истории и отложенный openStory блокируются в том же scope, CANCEL сохраняется. Live stories, community actions, специальная строка отправки в историю, архивные/специальные строки и профили не меняются этими hooks. Без изменения серверных данных и глобального storiesEnabled. Добавлены overlay regression; APK/device QA pending. Port 045 PASS (48147974046), W4/P33/R3, 37/40.
