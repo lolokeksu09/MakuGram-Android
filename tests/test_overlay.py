@@ -860,4 +860,23 @@ class HiddenUsernameLookupSourceTest(unittest.TestCase):
         self.assertEqual(source.count('resolveHiddenUsername('), 2)
         self.assertIn('alias.active && username.equalsIgnoreCase(alias.username)', source)
 
+class AboutPageSourceTest(unittest.TestCase):
+    def test_desktop_links_version_and_port_identity(self):
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        about = source.split('private void showAbout(Context context)', 1)[1].split('private void hiddenManager(', 1)[0]
+        self.assertIn('case ABOUT:\n                showAbout(context);', source)
+        for url in ('https://github.com/MarkAdderly/MakuGram', 'https://t.me/adderly324',
+                    'https://youtube.com/@makuadarii', 'https://boosty.to/adderly',
+                    'https://github.com/lolokeksu09/MakuGram-Android'):
+            self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
+        self.assertEqual(about.count('button(tr('), 5)
+        for marker in ('getPackageInfo(context.getPackageName(), 0)', 'info.versionName',
+                       'info.getLongVersionCode()', 'info.versionCode', 'page != Page.ABOUT',
+                       '!accountValid()', 'isPaused()', 'Intent.ACTION_VIEW', 'Intent.CATEGORY_BROWSABLE',
+                       'ActivityNotFoundException | SecurityException', 'Automatic updates are not available yet'):
+            self.assertIn(marker, about)
+        for forbidden in ('sendRequest(', 'putExtra(', 'DownloadManager', 'ACTION_INSTALL_PACKAGE',
+                          'ACTION_SEND', 'http://'):
+            self.assertNotIn(forbidden, about)
+
 if __name__ == '__main__': unittest.main()

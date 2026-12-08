@@ -470,12 +470,44 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case ABOUT:
-                label("MakuGram Android", true);
-                label(tr("Независимая адаптация MakuGram 1.1.0. Основа: Telegram Android. Авторы оригинала: Mark Adderly, pon4ikisdonut и участники Telegram. GPLv3.", "Independent adaptation of MakuGram 1.1.0. Based on Telegram Android. Original authors: Mark Adderly, pon4ikisdonut and Telegram contributors. GPLv3."), false);
+                showAbout(context);
                 break;
         }
         return fragmentView;
     }
+    private void showAbout(Context context) {
+        label("MakuGram Android", true);
+        label(tr("Независимый Android-порт MakuGram. Не является официальным клиентом Telegram или оригинальным MakuGram.", "Independent Android port of MakuGram. Not the official Telegram client or original MakuGram."), false);
+        try {
+            android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            String name = info.versionName == null || info.versionName.isEmpty() ? "—" : info.versionName;
+            label(tr("Установленная версия: ", "Installed version: ") + name + " (" + code + ")", false);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            label(tr("Установленная версия недоступна", "Installed version unavailable"), false);
+        }
+        label(tr("Источник: MakuGram Desktop 1.1.0; база: Telegram Android 13.4.4.", "Source: MakuGram Desktop 1.1.0; base: Telegram Android 13.4.4."), false);
+        label(tr("Автор оригинала: Mark Adderly. Благодарность за функции и улучшения: pon4ikisdonut (MakuGramR) и участники Telegram. GPLv3.", "Original author: Mark Adderly. Thanks for features and improvements: pon4ikisdonut (MakuGramR) and Telegram contributors. GPLv3."), false);
+        button(tr("GitHub оригинала", "Original project on GitHub"), () -> openAboutLink("https://github.com/MarkAdderly/MakuGram"));
+        button(tr("Telegram-канал автора", "Author's Telegram channel"), () -> openAboutLink("https://t.me/adderly324"));
+        button(tr("YouTube-канал автора", "Author's YouTube channel"), () -> openAboutLink("https://youtube.com/@makuadarii"));
+        button(tr("Поддержать автора оригинала", "Support the original author"), () -> openAboutLink("https://boosty.to/adderly"));
+        label(tr("Обновления Android-порта", "Android port updates"), true);
+        label(tr("Автоматическое обновление пока недоступно. Установочный файл Windows не подходит для Android.", "Automatic updates are not available yet. The Windows installer is not compatible with Android."), false);
+        button(tr("Репозиторий Android-порта (ограниченный доступ)", "Android port repository (restricted access)"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android"));
+    }
+
+    private void openAboutLink(String url) {
+        if (page != Page.ABOUT || !accountValid() || isPaused() || getParentActivity() == null) return;
+        try {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+            getParentActivity().startActivity(intent);
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            android.widget.Toast.makeText(getParentActivity(), tr("Не удалось открыть ссылку", "Unable to open link"), android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void hiddenManager(HiddenUsers.Mode mode) {
         Context context = content.getContext();
         CheckBox enabled = toggle(tr("Включено", "Enabled"), false);
