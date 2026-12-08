@@ -281,29 +281,127 @@ public final class MakuSettingsActivity extends BaseFragment {
         enabled.setOnCheckedChangeListener((v, checked) -> {
             if (accountValid()) MakuSettings.setHiddenUsersEnabled(context, userId, mode, checked);
         });
-        label(tr("Добавляйте по @username или положительному ID. Изменения сохраняются сразу. Для нового поиска повторите запрос.", "Add by @username or positive user ID. Changes save immediately. Restart a search to refresh results."), false);
-        TextView list = label("", false);
-        Runnable refresh = () -> {
-            if (!accountValid()) return;
-            StringBuilder rows = new StringBuilder();
-            try {
-                java.text.DateFormat format = java.text.DateFormat.getDateInstance();
-                MakuSettings.hiddenUsers(context, userId, mode).entries().forEach((key, date) -> {
-                    rows.append(key).append("  ·  ").append(format.format(new java.util.Date(date * 1000L))).append('\n');
-                });
-                list.setText(rows.length() == 0 ? tr("Список пуст", "List is empty") : rows.toString());
-            } catch (IllegalArgumentException invalid) {
-                list.setText(tr("Ошибка сохранённого списка. Скрытие этого режима недоступно; записи не удалены. Редактирование запрещено до восстановления.", "Stored list is invalid. Hiding for this mode is unavailable; entries have not been deleted. Editing is blocked until recovery."));
-            }
-        };
+        label(tr("Добавляйте по @username или положительному ID. Изменения сохраняются сразу. Для нового глобального поиска повторите запрос.", "Add by @username or positive user ID. Changes save immediately. Restart a global search to refresh results."), false);
         EditText identifier = field("@username / ID", "", 64);
         identifier.setSaveEnabled(false);
-        Runnable add = () -> editHiddenEntry(context, mode, identifier, true, refresh);
-        Runnable remove = () -> editHiddenEntry(context, mode, identifier, false, refresh);
-        button(tr("Добавить", "Add"), add);
-        button(tr("Убрать", "Remove"), remove);
-        refresh.run();
+        // Keep the add control above the list, as in Desktop.
+        final Runnable[] refreshRef = new Runnable[1];
+        button(tr("Добавить", "Add"), () -> editHiddenEntry(context, mode, identifier, true, refreshRef[0]));
+        EditText search = field(tr("Поиск по списку", "Search list"), "", 64);
+        search.setSingleLine(true);
+        search.setSaveEnabled(false);
+        TextView count = label("", false);
+        LinearLayout cards = new LinearLayout(context);
+        cards.setOrientation(LinearLayout.VERTICAL);
+        content.addView(cards, new LinearLayout.LayoutParams(-1, -2));
+        final int pageSize = 30;
+        final int[] page = {0};
+        Button previous = new Button(context), next = new Button(context);
+        previous.setAllCaps(false);
+        next.setAllCaps(false);
+        previous.setText(tr("Назад", "Previous"));
+        next.setText(tr("Далее", "Next"));
+        LinearLayout pagination = new LinearLayout(context);
+        pagination.addView(previous, new LinearLayout.LayoutParams(0, -2, 1));
+        pagination.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
+        content.addView(pagination, new LinearLayout.LayoutParams(-1, -2));
+        refreshRef[0] = () -> {
+            if (!accountValid()) {
+                cards.removeAllViews();
+                count.setText(tr("Аккаунт недоступен", "Account unavailable"));
+                previous.setEnabled(false);
+                next.setEnabled(false);
+                return;
+            }
+            cards.removeAllViews();
+            try {
+                HiddenUsers list = MakuSettings.hiddenUsers(context, userId, mode);
+                java.util.List<String> keys = list.matchingKeys(search.getText().toString());
+                int pages = Math.max(1, (keys.size() + pageSize - 1) / pageSize);
+                page[0] = Math.min(Math.max(0, page[0]), pages - 1);
+                int start = page[0] * pageSize, end = Math.min(start + pageSize, keys.size());
+                count.setText(tr("Показано: ", "Showing: ") + keys.size() + " / " + list.entries().size() + " · " + (page[0] + 1) + "/" + pages);
+                previous.setEnabled(page[0] > 0);
+                next.setEnabled(page[0] + 1 < pages);
+                if (keys.isEmpty()) {
+                    TextView empty = new TextView(context);
+                    empty.setText(list.entries().isEmpty() ? tr("Список пуст", "List is empty") : tr("Ничего не найдено", "No matches"));
+                    empty.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+                    empty.setPadding(0, AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12));
+                    cards.addView(empty);
+                }
+                java.text.DateFormat format = java.text.DateFormat.getDateInstance();
+                for (int i = start; i < end; i++) {
+                    final String key = keys.get(i);
+                    addHiddenCard(cards, key, format.format(new java.util.Date(list.entries().get(key) * 1000L)), mode, refreshRef[0]);
+                }
+            } catch (IllegalArgumentException invalid) {
+                count.setText(tr("Ошибка сохранённого списка. Скрытие этого режима недоступно; записи не удалены.", "Stored list is invalid. Hiding for this mode is unavailable; entries have not been deleted."));
+                previous.setEnabled(false);
+                next.setEnabled(false);
+            }
+        };
+        previous.setOnClickListener(v -> { page[0]--; refreshRef[0].run(); });
+        next.setOnClickListener(v -> { page[0]++; refreshRef[0].run(); });
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                page[0] = 0;
+                refreshRef[0].run();
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        refreshRef[0].run();
     }
+
+    private void addHiddenCard(LinearLayout cards, String key, String added, HiddenUsers.Mode mode, Runnable refresh) {
+        Context context = cards.getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8));
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+        background.setCornerRadius(AndroidUtilities.dp(12));
+        background.setStroke(AndroidUtilities.dp(1), getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon));
+        row.setBackground(background);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = AndroidUtilities.dp(8);
+        cards.addView(row, rowParams);
+        LinearLayout words = new LinearLayout(context);
+        words.setOrientation(LinearLayout.VERTICAL);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(getCurrentAccount());
+        org.telegram.tgnet.TLRPC.User user = key.startsWith("@") ? controller.getUser(key.substring(1)) : controller.getUser(Long.parseLong(key));
+        String titleText = key;
+        if (user != null) {
+            String name = ((user.first_name == null ? "" : user.first_name) + " " + (user.last_name == null ? "" : user.last_name)).trim();
+            if (!name.isEmpty()) titleText = name;
+        }
+        TextView title = new TextView(context);
+        title.setText(titleText);
+        title.setTextSize(16);
+        title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        words.addView(title);
+        TextView details = new TextView(context);
+        details.setText(key + "\n" + tr("Добавлено: ", "Added: ") + added);
+        details.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        words.addView(details);
+        Button remove = new Button(context);
+        remove.setAllCaps(false);
+        remove.setText(tr("Убрать", "Remove"));
+        remove.setContentDescription(tr("Убрать ", "Remove ") + key);
+        remove.setOnClickListener(v -> {
+            if (!accountValid()) return;
+            try {
+                MakuSettings.editHiddenUser(context, userId, mode, key, false);
+            } catch (IllegalArgumentException invalid) {
+                android.widget.Toast.makeText(context, tr("Не удалось изменить список", "Could not edit list"), android.widget.Toast.LENGTH_SHORT).show();
+            }
+            refresh.run();
+        });
+        row.addView(remove, new LinearLayout.LayoutParams(-2, -2));
+    }
+
     private void editHiddenEntry(Context context, HiddenUsers.Mode mode, EditText identifier, boolean add, Runnable refresh) {
         if (!accountValid()) return;
         try {

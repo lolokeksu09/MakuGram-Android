@@ -107,3 +107,7 @@ FULL projects only the inline group-profile member list, remapping sorted indice
 ### Port 019 follow-up — parsed-list cache and audit
 
 Decode builds an immutable list in one pass instead of copying on each item. Bounded account/mode cache validates exact stored input; numeric matches avoid username lookups. Invalid stored lists are retained; rendering uses an empty list for the affected mode, the manager warns and blocks editing. This is fail-open for display, not a privacy guarantee. Full parity remains pending for mentions, live refresh, manager cards and uncovered surfaces. Tests cover 1000 entries, duplicates, cache hits, isolation, eviction, changes and malformed input.
+
+### Port 019 — manager cards, mention concealment and resume refresh
+
+Separate paginated manager cards show cached names, identifiers and insertion dates, with per-entry removal and local identifier search. Explicit incoming mention entities use the existing whole-message local cover/preview mask, not a span-level spoiler. Chat and profile screens compare account-scoped active-list snapshots on resume and rebind after changes; native dialogs resume refresh remains in use. No network resolution, avatar cards, active global-search invalidation, free-text name matching or global live-event coverage. Storage and server data unchanged. Regression tests added; device QA pending.

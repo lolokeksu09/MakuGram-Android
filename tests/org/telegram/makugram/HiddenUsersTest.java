@@ -48,6 +48,22 @@ public final class HiddenUsersTest {
         }
         check(cache.read(1, HiddenUsers.Mode.MASK, raw).matches(1, 22, null));
         check(cache.read(0, HiddenUsers.Mode.MASK, "corrupt") == HiddenUsers.empty());
+        check(mask.matchesMention("Hi @ALICE!", 3, 6));
+        check(!mask.matchesMention("Hi @ALICE2!", 3, 7));
+        check(!mask.matchesMention("Hi ALICE!", 3, 5));
+        check(!mask.matchesMention("@alice", -1, 6));
+        check(!mask.matchesMention("@alice", 1, Integer.MAX_VALUE));
+        check(!full.matchesMention("@33", 0, 3));
+        HiddenUsers.ViewState snapshot = new HiddenUsers.ViewState(1, mask, full);
+        check(snapshot.sameAs(new HiddenUsers.ViewState(1, HiddenUsers.decode(mask.encode()), full)));
+        check(!snapshot.sameAs(new HiddenUsers.ViewState(2, mask, full)));
+        check(!snapshot.sameAs(new HiddenUsers.ViewState(1, full, mask)));
+        check(!snapshot.sameAs(new HiddenUsers.ViewState(1, HiddenUsers.empty(), full)));
+        check(!snapshot.sameAs(null));
+        check(mask.matchingKeys("@AL").equals(Arrays.asList("@alice")));
+        check(mask.matchingKeys("22").equals(Arrays.asList("22")));
+        check(mask.matchingKeys("missing").isEmpty());
+        check(mask.matchingKeys("").size() == 2);
         System.out.println("HiddenUsersTest passed");
     }
 }

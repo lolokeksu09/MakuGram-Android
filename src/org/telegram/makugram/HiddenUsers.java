@@ -32,6 +32,42 @@ public final class HiddenUsers {
         return "@" + s;
     }
     public Map<String, Long> entries() { return entries; }
+
+    /** Explicit username entity: validate UTF-16 boundaries, never match arbitrary substrings. */
+    public boolean matchesMention(CharSequence text, int offset, int length) {
+        if (text == null || offset < 0 || length < 2 || offset > text.length() || length > text.length() - offset) return false;
+        String token = text.subSequence(offset, offset + length).toString();
+        if (!token.startsWith("@")) return false;
+        try {
+            String key = normalize(token);
+            return key.startsWith("@") && entries.containsKey(key);
+        } catch (IllegalArgumentException invalid) { return false; }
+    }
+
+    /** Immutable render snapshot; detects account switches and changed active lists. */
+    public static final class ViewState {
+        private final long owner;
+        private final HiddenUsers mask, full;
+        public ViewState(long owner, HiddenUsers mask, HiddenUsers full) {
+            this.owner = owner;
+            this.mask = Objects.requireNonNull(mask);
+            this.full = Objects.requireNonNull(full);
+        }
+        public boolean sameAs(ViewState previous) {
+            return previous != null && owner == previous.owner
+                    && (mask == previous.mask || mask.entries.equals(previous.mask.entries))
+                    && (full == previous.full || full.entries.equals(previous.full.entries));
+        }
+    }
+
+    /** Local manager filter and stable, bounded pagination. */
+    public List<String> matchingKeys(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (q.startsWith("@")) q = q.substring(1);
+        List<String> keys = new ArrayList<>();
+        for (String key : entries.keySet()) if (key.contains(q)) keys.add(key);
+        return Collections.unmodifiableList(keys);
+    }
     public HiddenUsers add(String input, long addedAt) {
         if (addedAt <= 0) throw new IllegalArgumentException("Invalid date");
         String key = normalize(input);

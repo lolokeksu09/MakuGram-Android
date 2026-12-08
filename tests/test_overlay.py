@@ -243,4 +243,19 @@ class MemberTypingOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", HIDDEN_TYPING_REPLACEMENTS)
 
+class HiddenRefreshOverlayTest(unittest.TestCase):
+    def test_return_from_settings_refreshes_changed_account_state(self):
+        from apply_overlay import HIDDEN_CHAT_RESUME, HIDDEN_PROFILE_RESUME, patch_mask_surface
+        for replacements, action in ((HIDDEN_CHAT_RESUME, "chatAdapter.notifyDataSetChanged(false)"), (HIDDEN_PROFILE_RESUME, "updateRowsIds()")):
+            result = patch_mask_surface(replacements[0][0], replacements)
+            self.assertIn("!next.sameAs(makuHiddenViewState)", result)
+            self.assertIn("makuHiddenViewState = next;", result)
+            self.assertIn(action, result)
+            with self.assertRaises(ValueError):
+                patch_mask_surface("", replacements)
+    def test_mention_policy_is_used_by_chat_and_preview(self):
+        from apply_overlay import MASK_CONTENT_CHAT, MASK_CONTENT_PREVIEW
+        self.assertIn("shouldConcealMessage", "".join(new for old, new in MASK_CONTENT_CHAT))
+        self.assertEqual("".join(new for old, new in MASK_CONTENT_PREVIEW).count("shouldConcealMessage"), 2)
+
 if __name__ == '__main__': unittest.main()

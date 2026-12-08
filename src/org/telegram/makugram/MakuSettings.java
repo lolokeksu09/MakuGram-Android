@@ -82,6 +82,42 @@ public final class MakuSettings {
         HiddenUsers full = activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL);
         return !full.entries().isEmpty() && muteHiddenMessage(HiddenUsers.empty(), full, account, owner, message);
     }
+    public static HiddenUsers.ViewState hiddenViewState(Context context, int account) {
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        return new HiddenUsers.ViewState(owner, activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK),
+                activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL));
+    }
+
+    /** Local display policy. Only explicit mention entities are considered. No message mutation or network resolution. */
+    public static boolean shouldConcealMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
+                || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+        long dialog = message.getDialogId(), author = message.getFromChatId();
+        if (dialog == 777000L || dialog == 489000L || dialog == 489001L || author == 777000L || author == 489000L || author == 489001L) return false;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
+        if (mask.entries().isEmpty()) return false;
+        if (muteHiddenMessage(mask, HiddenUsers.empty(), account, owner, message)) return true;
+        String text = message.messageOwner.message;
+        if (text == null || message.messageOwner.entities == null) return false;
+        for (org.telegram.tgnet.TLRPC.MessageEntity entity : message.messageOwner.entities) {
+            if (entity == null || entity.offset < 0 || entity.length <= 0
+                    || entity.offset > text.length() || entity.length > text.length() - entity.offset) continue;
+            if (entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityMentionName) {
+                long id = ((org.telegram.tgnet.TLRPC.TL_messageEntityMentionName) entity).user_id;
+                if (matchesHiddenPeer(mask, account, owner, id)) return true;
+            } else if (entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityMention) {
+                if (mask.matchesMention(text, entity.offset, entity.length)) return true;
+                String token = text.substring(entity.offset, entity.offset + entity.length);
+                if (token.length() > 1 && token.charAt(0) == '@') {
+                    org.telegram.tgnet.TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(token.substring(1).toLowerCase(java.util.Locale.ROOT));
+                    if (user != null && matchesHiddenPeer(mask, account, owner, user.id)) return true;
+                }
+            }
+        }
+        return false;
+    }
     public static boolean isMaskedIncomingMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
