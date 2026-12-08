@@ -246,3 +246,8 @@ Desktop ShowHiddenUsersManagerBox использует contacts.resolveUsername;
 ## Port 041 — About MakuGram
 
 Original ShowAboutBox at MakuGram Desktop v1.1.0 (pinned source) contains version/credits, project GitHub, author Telegram/YouTube, Boosty and Desktop updater. The Android adaptation now displays the installed package version/code, reference source versions, independent identity and the four original links plus the Android repository. Explicit taps open HTTPS links through Android ACTION_VIEW; unavailable handlers are reported. No account data is attached to intents. Desktop updater is deliberately not ported: a signed Android update path remains a separate task. Coverage stays 37/40 including partial mechanisms. Port 040 verification passed (run 48130085011); Port 041 verification and APK/device acceptance are pending.
+
+
+## Port 042 — native HD default in local photo preview
+
+Matches the Desktop HD-default intent using Android's own photo quality setting before the native full-screen preview reads it. Only ordinary unedited non-video/non-live photos in an ordinary chat with matching account and unset highQuality are eligible; document/GIF/poll/edit paths remain native. No global setting mutation or custom encoding; explicit HD/SD choice survives. Android native output dimensions are not claimed to match the Desktop 2560px limit. Port 041 verification passed (48132333375); new source regression and CI/APK/device QA pending.

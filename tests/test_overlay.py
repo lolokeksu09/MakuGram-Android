@@ -473,6 +473,24 @@ class MediaSendPreviewOverlayTest(unittest.TestCase):
         self.assertIn("Math.min(paddingTop, availableHeight / 5)", result)
         self.assertIn("paddingTop = 0;", result)
 
+    def test_preview_hd_default_before_native_quality_control(self):
+        from apply_overlay import MEDIA_LOCAL_VIEWER_REPLACEMENTS, patch_mask_surface
+        fixture = "\n".join(old for old, _ in MEDIA_LOCAL_VIEWER_REPLACEMENTS)
+        result = patch_mask_surface(fixture, MEDIA_LOCAL_VIEWER_REPLACEMENTS)
+        for marker in ('sendPhotoType == 0 && !isDocumentsPicker && !sendPhotoTypeIsGif',
+                       '!sendPhotoTypeIsPollMedia && !sendPhotoTypeIsPollMediaEdit',
+                       'currentEditMode == EDIT_MODE_NONE', 'parentChatActivity.getCurrentAccount() == currentAccount',
+                       'parentChatActivity.getChatMode() == ChatActivity.MODE_DEFAULT',
+                       'photoEntry.highQuality == null', '!photoEntry.isVideo && !photoEntry.isLivePhoto()',
+                       'photoEntry.editedInfo == null', 'UserConfig.getInstance(currentAccount).getClientUserId()'):
+            self.assertIn(marker, result)
+        self.assertEqual(result.count('photoEntry.highQuality = true;'), 1)
+        self.assertLess(result.index('photoEntry.highQuality = true;'), result.index('highQuality = photoEntry.isHighQuality();'))
+        self.assertNotIn('SharedConfig.photoHighQualityDefault', result)
+        for bad in (fixture + "\n" + MEDIA_LOCAL_VIEWER_REPLACEMENTS[0][0], result):
+            with self.assertRaises(ValueError):
+                patch_mask_surface(bad, MEDIA_LOCAL_VIEWER_REPLACEMENTS)
+
     def test_local_resolution_does_not_replace_native_subtitle_unconditionally(self):
         from apply_overlay import MEDIA_LOCAL_VIEWER_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in MEDIA_LOCAL_VIEWER_REPLACEMENTS), MEDIA_LOCAL_VIEWER_REPLACEMENTS)
