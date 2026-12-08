@@ -429,6 +429,9 @@ class ProfileDetailsOverlayTest(unittest.TestCase):
         result = patch_mask_surface("\n".join(old for old, _ in STORIES_BAR_REPLACEMENTS), STORIES_BAR_REPLACEMENTS)
         self.assertIn("MakuSettings.disableStories(", result)
         self.assertIn("onlySelfStories = false;\n            newVisibility = false;", result)
+        self.assertIn("final boolean newVisibility;", result)
+        self.assertIn("} else if (communityId != 0) {", result)
+        self.assertNotIn("boolean newVisibility;\n        if (communityId != 0)", result)
         self.assertIn("updateStoriesVisibility(false)", result)
         with self.assertRaises(ValueError):
             patch_mask_surface(result, STORIES_BAR_REPLACEMENTS)
