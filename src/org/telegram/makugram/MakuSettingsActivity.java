@@ -178,6 +178,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Нажмите на категорию для настройки параметров MakuGram.", "Tap a category to configure MakuGram settings."), false);
                 break;
             case MESSAGES:
+                CheckBox unread = toggle(tr("Кнопка непрочитанных чатов", "Unread chats button"), prefs.getBoolean("showUnreadFilterButton", true));
+                label(tr("Кнопка в основном списке переключает все чаты и непрочитанные. Режим MakuGram временный; штатные настройки папок сохраняются.", "A main-list button switches between all chats and unread chats. MakuGram mode is temporary; native folder settings are retained."), false);
                 CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
                 label(tr("Время отправки обычных сообщений в формате ЧЧ:ММ:СС. Применяется при повторном открытии чата. Особые метки времени сохраняются.", "Ordinary message send times use HH:mm:ss. Reopen the chat to apply. Special timestamp labels are preserved."), false);
                 CheckBox historySpam = toggle(tr("Скрывать спам в истории", "Hide spam in chat history"), prefs.getBoolean("spamFilterEnabled", false));
@@ -232,7 +234,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                         result.setText(error + "\n" + tr("Изменения не сохранены.", "Changes were not saved."));
                         return;
                     }
-                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).apply();
+                    prefs.edit().putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).apply();
                     finishFragment();
                 });
                 break;

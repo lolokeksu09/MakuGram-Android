@@ -225,6 +225,12 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean showUnreadFilterButton(Context context, long owner) {
+        if (owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("showUnreadFilterButton", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
     public static boolean hideMessagesFromBlocked(Context context, long owner) {
         if (owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("hideMessagesFromBlocked", false); }

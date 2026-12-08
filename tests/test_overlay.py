@@ -388,4 +388,25 @@ class HistoryFilterOverlayTest(unittest.TestCase):
         self.assertIn("MakuSettings.hideMessagesFromBlocked(getContext(), getUserConfig().getClientUserId())", patched)
         self.assertIn("if (currentUser != null && !UserObject.isReplyUser(currentUser))", patched)
 
+class UnreadButtonOverlayTest(unittest.TestCase):
+    def test_controller_reuses_native_unread_projection(self):
+        from apply_overlay import UNREAD_CONTROLLER_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in UNREAD_CONTROLLER_REPLACEMENTS), UNREAD_CONTROLLER_REPLACEMENTS)
+        self.assertIn("return makuUnreadOnly || (dialogFilters.size() > 1", result)
+        self.assertIn("if (unreadOnlyFilterIds.remove(0)) saveUnreadOnlyFilters();", result)
+        self.assertIn("makuUnreadOnly = false;\n        keptReadDialogs.clear();", result)
+        self.assertIn("NotificationCenter.dialogFiltersUnreadOnlyChanged, 0", result)
+        self.assertIn("boolean hadTemporary = filter.id == 0 && makuUnreadOnly;", result)
+
+    def test_button_scope_and_native_refresh(self):
+        from apply_overlay import UNREAD_DIALOGS_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in UNREAD_DIALOGS_REPLACEMENTS), UNREAD_DIALOGS_REPLACEMENTS)
+        self.assertIn("initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0", result)
+        self.assertIn("getMessagesController().toggleMakuUnreadOnly()", result)
+        self.assertIn("getMessagesController().clearMakuUnreadOnly()", result)
+        self.assertIn("!searching && !searchIsShowed", result)
+        self.assertIn("getMessagesController().isMakuUnreadOnly()", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface(result, UNREAD_DIALOGS_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()
