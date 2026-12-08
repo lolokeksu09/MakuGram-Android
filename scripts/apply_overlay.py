@@ -670,6 +670,17 @@ def patch_streamer_views(text, replacements):
         raise ValueError('Streamer view overlay already applied')
     return patch_mask_surface(text, replacements)
 
+# Port 038: fresh generic summary before any ordinary child-notification publication.
+STREAMER_NOTIFICATION_REPLACEMENTS = [
+    ("        notificationBuilder.setOnlyAlertOnce(isSilent);\n        Notification mainNotification = notificationBuilder.build();\n        if (Build.VERSION.SDK_INT <= 19) {", "        notificationBuilder.setOnlyAlertOnce(isSilent);\n        Notification mainNotification = notificationBuilder.build();\n        if (org.telegram.makugram.MakuSettings.streamerMode(ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {\n            // Do not publish the populated builder, child conversations, people, shortcuts or wearable actions.\n            makuPostStreamerNotification(mainNotification, isSilent);\n            return;\n        }\n        if (Build.VERSION.SDK_INT <= 19) {"),
+    ("    @SuppressLint(\"InlinedApi\")\n    private void showExtraNotifications(", "    /** Queue-owned replacement; retain unread data and native notification channel, never copy payload extras. */\n    @SuppressLint(\"MissingPermission\")\n    private void makuPostStreamerNotification(Notification original, boolean silent) {\n        try {\n            for (int i = 0; i < wearNotificationsIds.size(); i++) {\n                notificationManager.cancel(wearNotificationsIds.valueAt(i));\n            }\n            wearNotificationsIds.clear();\n            lastWearNotifiedMessageId.clear();\n            // Cancel the prior detailed summary before any new publication attempt.\n            notificationManager.cancel(notificationId);\n            final String title = LocaleController.getString(R.string.AppName);\n            final String text = \"ru\".equals(LocaleController.getInstance().getCurrentLocale().getLanguage())\n                    ? \"Новая активность\" : \"New activity\";\n            Intent open = new Intent(ApplicationLoader.applicationContext, LaunchActivity.class);\n            open.setAction(\"org.telegram.makugram.STREAMER_NOTIFICATION.\" + currentAccount);\n            open.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);\n            open.putExtra(\"currentAccount\", currentAccount);\n            PendingIntent content = PendingIntent.getActivity(ApplicationLoader.applicationContext,\n                    notificationId, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);\n            NotificationCompat.Builder redacted = new NotificationCompat.Builder(ApplicationLoader.applicationContext)\n                    .setSmallIcon(R.drawable.notification)\n                    .setContentTitle(title)\n                    .setContentText(text)\n                    .setContentIntent(content)\n                    .setAutoCancel(true)\n                    .setShowWhen(false)\n                    .setOnlyAlertOnce(true)\n                    .setLocalOnly(true)\n                    .setVisibility(NotificationCompat.VISIBILITY_SECRET)\n                    .setCategory(NotificationCompat.CATEGORY_MESSAGE)\n                    .setColor(0xff11acfa)\n                    .setPriority(original.priority);\n            if (Build.VERSION.SDK_INT >= 26) {\n                redacted.setChannelId(original.getChannelId());\n            } else if (!silent) {\n                redacted.setSound(original.sound);\n                redacted.setVibrate(original.vibrate);\n                redacted.setDefaults(original.defaults);\n                redacted.setLights(original.ledARGB, original.ledOnMS, original.ledOffMS);\n            }\n            // No fallback to a detailed notification if Android rejects the redacted one.\n            notificationManager.notify(notificationId, redacted.build());\n        } catch (Exception e) {\n            FileLog.e(e);\n        }\n    }\n\n    @SuppressLint(\"InlinedApi\")\n    private void showExtraNotifications("),
+]
+
+def patch_streamer_notifications(text):
+    if 'private void makuPostStreamerNotification(' in text:
+        raise ValueError('Streamer notification overlay already applied')
+    return patch_mask_surface(text, STREAMER_NOTIFICATION_REPLACEMENTS)
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -721,7 +732,7 @@ def main():
     notification_blob = hashlib.sha1(f'blob {len(notification_raw)}\0'.encode('ascii') + notification_raw).hexdigest()
     if notification_blob != NOTIFICATIONS_BLOB:
         raise SystemExit('NotificationsController.java differs from inspected upstream blob; refusing patch')
-    notification_patched = patch_hidden_notifications(notification_raw.decode('utf-8'))
+    notification_patched = patch_streamer_notifications(patch_hidden_notifications(notification_raw.decode('utf-8')))
     compact_cell_source = patch_mask_surface(compact_cell_source, MASK_DIALOG_REPLACEMENTS)
     compact_cell_source = patch_mask_surface(compact_cell_source, MASK_CONTENT_PREVIEW)
     compact_cell_source = patch_streamer_surface(compact_cell_source, STREAMER_DIALOG_REPLACEMENTS)

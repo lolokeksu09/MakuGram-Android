@@ -788,4 +788,37 @@ class StreamerViewsOverlayTest(unittest.TestCase):
         self.assertIn('canvas.drawRect(0, 0, width, height, PAINT.get())', source)
         self.assertIn('if (!enabled(account)) return false;', source)
 
+class StreamerNotificationOverlayTest(unittest.TestCase):
+    def test_generic_notification_before_native_publication(self):
+        from apply_overlay import STREAMER_NOTIFICATION_REPLACEMENTS, patch_streamer_notifications
+        fixture = '\n\n'.join(old for old, _ in STREAMER_NOTIFICATION_REPLACEMENTS)
+        result = patch_streamer_notifications(fixture)
+        self.assertIn('getUserConfig().getClientUserId()', result)
+        self.assertIn('makuPostStreamerNotification(mainNotification, isSilent);\n            return;', result)
+        self.assertLess(result.index('makuPostStreamerNotification(mainNotification, isSilent);'), result.index('if (Build.VERSION.SDK_INT <= 19)'))
+        for bad in ('', fixture + '\n' + STREAMER_NOTIFICATION_REPLACEMENTS[0][0], result):
+            with self.assertRaises(ValueError):
+                patch_streamer_notifications(bad)
+
+    def test_fresh_payload_cancels_old_notifications(self):
+        from apply_overlay import STREAMER_NOTIFICATION_REPLACEMENTS
+        method = STREAMER_NOTIFICATION_REPLACEMENTS[1][1]
+        for token in ('notificationManager.cancel(wearNotificationsIds.valueAt(i))',
+                      'notificationManager.cancel(notificationId)', 'wearNotificationsIds.clear()',
+                      'new NotificationCompat.Builder(', '.setContentTitle(title)', '.setContentText(text)',
+                      '.setLocalOnly(true)', '.setVisibility(NotificationCompat.VISIBILITY_SECRET)',
+                      'redacted.setChannelId(original.getChannelId())',
+                      'notificationManager.notify(notificationId, redacted.build())'):
+            self.assertIn(token, method)
+        self.assertLess(method.index('notificationManager.cancel(notificationId)'), method.index('notificationManager.notify('))
+        for forbidden in ('original.extras', '.setLargeIcon(', '.addPerson(', '.setStyle(', '.setShortcutId(',
+                          '.addAction(', '.extend(', '.setTicker(', '.setSubText(', 'pushMessages.clear()',
+                          'resetNotificationSound(', 'oauth_url'):
+            self.assertNotIn(forbidden, method)
+        root = pathlib.Path(__file__).resolve().parents[1]
+        activity = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        self.assertIn('if (changed) getNotificationsController().showNotifications();', activity)
+        self.assertIn('notification_patched = patch_streamer_notifications(patch_hidden_notifications(', 
+                      (root / 'scripts/apply_overlay.py').read_text(encoding='utf-8'))
+
 if __name__ == '__main__': unittest.main()

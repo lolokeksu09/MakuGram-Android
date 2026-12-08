@@ -439,7 +439,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case STREAMER:
                 CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
-                label(tr("Скрывает телефон в шапке настроек и обычных строках профиля, ID профиля и аватары в списках чатов, поиске, обычной истории, шапках, поддерживаемых списках контактов и участников, основном профиле. Используются непрозрачные заглушки. Имена, сообщения, открытые фото, уведомления, переходы и другие экраны могут раскрывать данные. Перезапустите клиент после изменения. Не является полной защитой при трансляции.", "Hides the phone in the settings header and ordinary profile rows, profile IDs, and avatars in chat lists, search rows, ordinary history, chat headers, supported contacts/member lists and main profile views. Uses opaque placeholders. Names, messages, opened photos, notifications, transitions and other screens may expose data. Restart the client after changing. Not complete protection while streaming."), false);
+                label(tr("Скрывает телефон в шапке настроек и обычных строках профиля, ID профиля и аватары в списках чатов, поиске, обычной истории, шапках, поддерживаемых списках контактов и участников, основном профиле. Используются непрозрачные заглушки. Системные уведомления о сообщениях и историях заменяются общим уведомлением без текста и имени. Имена в интерфейсе, сообщения, открытые фото, старые записи системной истории уведомлений, другие виды уведомлений и переходы могут раскрывать данные. Перезапустите клиент после изменения. Не является полной защитой при трансляции.", "Hides the phone in the settings header and ordinary profile rows, profile IDs, and avatars in chat lists, search rows, ordinary history, chat headers, supported contacts/member lists and main profile views. Uses opaque placeholders. System message and story notifications are replaced with a generic alert without message text or sender. UI names, messages, opened photos, existing OS notification history, other notification types and transitions may expose data. Restart the client after changing. Not complete protection while streaming."), false);
                 TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
                 streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 streamer.setOnCheckedChangeListener((view, checked) -> {
@@ -448,7 +448,9 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
+                    boolean changed = prefs.getBoolean("streamerMode", false) != streamer.isChecked();
                     prefs.edit().putBoolean("streamerMode", streamer.isChecked()).apply();
+                    if (changed) getNotificationsController().showNotifications();
                     if (onSaved != null) onSaved.run();
                     finishFragment();
                 });
