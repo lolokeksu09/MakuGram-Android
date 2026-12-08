@@ -152,6 +152,13 @@ public final class MakuSettings {
         return !activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK).entries().isEmpty()
                 || !activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL).entries().isEmpty();
     }
+    public static boolean ordinaryViewerMedia(org.telegram.messenger.MessageObject message) {
+        return message != null && message.messageOwner != null && !message.preview && !message.scheduled
+                && !message.isQuickReply() && !message.isSponsored() && !message.isSecretMedia() && !message.isStory()
+                && !message.hasRevealedExtendedMedia()
+                && (message.messageOwner.action == null || message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty)
+                && (message.type == org.telegram.messenger.MessageObject.TYPE_PHOTO || message.type == org.telegram.messenger.MessageObject.TYPE_VIDEO);
+    }
     public static int galleryConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
         if (message == null || message.preview || message.isSponsored() || message.isSecretMedia() || message.isStory()
                 || (message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO && message.type != org.telegram.messenger.MessageObject.TYPE_VIDEO)) return 0;

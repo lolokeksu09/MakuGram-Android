@@ -345,4 +345,20 @@ class AlbumCoverOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", ALBUM_PARENT_REPLACEMENTS)
 
+class ChatViewerOverlayTest(unittest.TestCase):
+    def test_chat_viewer_opt_in_and_stream_cleanup(self):
+        from apply_overlay import CHAT_VIEWER_ENTRY, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, new in CHAT_VIEWER_ENTRY), CHAT_VIEWER_ENTRY)
+        for guard in ("chatMode == MODE_DEFAULT", "currentEncryptedChat == null", "!isFiltered()", "!inPreviewMode", "!isReport()", "ordinaryViewerMedia(message)", "concealment == 2", "cell.makuIsCovered()", "if (!opened && startStream) getFileLoader().cancelLoadFile"):
+            self.assertIn(guard, result)
+        self.assertIn("openMakuChatHistory(message, messages, ChatActivity.this", result)
+    def test_snapshot_keeps_selected_and_avoids_protected_neighbors(self):
+        from apply_overlay import CHAT_VIEWER_SESSION, patch_mask_surface
+        result = patch_mask_surface(CHAT_VIEWER_SESSION[0][0], CHAT_VIEWER_SESSION)
+        for guard in ("candidate.currentAccount != selected.currentAccount", "candidate.getDialogId() != selected.getDialogId()", "candidate.isHiddenSensitive()", "candidate.messageOwner.noforwards", "snapshot.add(selected)", "galleryConcealment(parentActivity, candidate.currentAccount, candidate) != 0", "makuNextGalleryProjection = false;", "chatActivity, dialogId, mergeDialogId, topicId"):
+            self.assertIn(guard, result)
+        self.assertNotIn("history.remove", result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", CHAT_VIEWER_SESSION)
+
 if __name__ == '__main__': unittest.main()

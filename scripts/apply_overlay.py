@@ -386,6 +386,16 @@ ALBUM_PARENT_REPLACEMENTS = [
     ("        public void didPressOther(ChatMessageCell cell, float otherX, float otherY) {\n            MessageObject messageObject = cell.getMessageObject();", "        public void didPressOther(ChatMessageCell cell, float otherX, float otherY) {\n            if (cell.makuIsCovered()) return;\n            MessageObject messageObject = cell.getMessageObject();"),
 ]
 
+
+# Port 019: normal chat photo/video viewer uses the bounded projection with chat context.
+CHAT_VIEWER_ENTRY = [
+    ("        if (message.isVideo()) {\n            sendSecretMessageRead(message, true);\n        }\n        // Mirrors PhotoViewer's streaming condition;", "        final boolean makuHistoryViewer = chatMode == MODE_DEFAULT && currentEncryptedChat == null\n                && !isFiltered() && !inPreviewMode && !isReport() && getContext() != null\n                && org.telegram.makugram.MakuSettings.ordinaryViewerMedia(message)\n                && org.telegram.makugram.MakuSettings.hasActiveHiddenUsers(getContext(), currentAccount);\n        if (makuHistoryViewer) {\n            int concealment = org.telegram.makugram.MakuSettings.galleryConcealment(getContext(), currentAccount, message);\n            if (concealment == 2 || (concealment == 1 && (cell == null || cell.makuIsCovered()))) return false;\n        }\n        if (message.isVideo()) {\n            sendSecretMessageRead(message, true);\n        }\n        // Mirrors PhotoViewer's streaming condition;"),
+    ("            opened = PhotoViewer.getInstance().openPhoto(arrayList, arrayList.indexOf(message), dialog_id, 0, getTopicId(),photoViewerProvider);\n        } else {", "            opened = PhotoViewer.getInstance().openPhoto(arrayList, arrayList.indexOf(message), dialog_id, 0, getTopicId(),photoViewerProvider);\n        } else if (makuHistoryViewer) {\n            opened = PhotoViewer.getInstance().openMakuChatHistory(message, messages, ChatActivity.this, dialog_id, mergeDialogId, getTopicId(), photoViewerProvider);\n            if (!opened && startStream) getFileLoader().cancelLoadFile(message.getDocument());\n        } else {"),
+]
+CHAT_VIEWER_SESSION = [
+    ("    public boolean openPhoto(final MessageObject messageObject, ChatActivity chatActivity, long dialogId, long mergeDialogId, long topicId, final PhotoViewerProvider provider) {", "    /** Loaded ordinary chat media only; retain native chat context and the selected object. */\n    public boolean openMakuChatHistory(MessageObject selected, ArrayList<MessageObject> history, ChatActivity chatActivity,\n                                      long dialogId, long mergeDialogId, long topicId, PhotoViewerProvider provider) {\n        if (parentActivity == null || chatActivity == null || !org.telegram.makugram.MakuSettings.ordinaryViewerMedia(selected)\n                || org.telegram.makugram.MakuSettings.galleryConcealment(parentActivity, selected.currentAccount, selected) == 2) return false;\n        ArrayList<MessageObject> snapshot = new ArrayList<>();\n        int selectedIndex = -1;\n        // Chat history is newest first; native viewer order is oldest first.\n        for (int i = history.size() - 1; i >= 0; i--) {\n            MessageObject candidate = history.get(i);\n            if (candidate == null || candidate.currentAccount != selected.currentAccount || candidate.getDialogId() != selected.getDialogId()) continue;\n            if (candidate.getId() == selected.getId()) {\n                if (selectedIndex < 0) {\n                    selectedIndex = snapshot.size();\n                    snapshot.add(selected);\n                }\n                continue;\n            }\n            if (!org.telegram.makugram.MakuSettings.ordinaryViewerMedia(candidate)\n                    || candidate.isHiddenSensitive()\n                    || candidate.messageOwner.noforwards\n                    || org.telegram.makugram.MakuSettings.galleryConcealment(parentActivity, candidate.currentAccount, candidate) != 0) continue;\n            snapshot.add(candidate);\n        }\n        if (selectedIndex < 0) {\n            snapshot.clear();\n            selectedIndex = 0;\n            snapshot.add(selected);\n        }\n        makuNextGalleryProjection = true;\n        try {\n            return openPhoto(selected, null, null, null, snapshot, null, null, selectedIndex, provider,\n                    chatActivity, dialogId, mergeDialogId, topicId, true, null, null);\n        } finally {\n            makuNextGalleryProjection = false;\n        }\n    }\n\n    public boolean openPhoto(final MessageObject messageObject, ChatActivity chatActivity, long dialogId, long mergeDialogId, long topicId, final PhotoViewerProvider provider) {"),
+]
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -439,7 +449,7 @@ def main():
     compact_cell_source = patch_mask_surface(compact_cell_source, MASK_CONTENT_PREVIEW)
     mask_search, mask_search_source = checked_mask_surface(checkout, 'ui/Cells/ProfileSearchCell.java', MASK_SEARCH_BLOB, MASK_SEARCH_REPLACEMENTS)
     mask_avatar, mask_avatar_source = checked_mask_surface(checkout, 'ui/Components/AvatarDrawable.java', MASK_AVATAR_BLOB, MASK_AVATAR_REPLACEMENTS)
-    history, history_source = checked_mask_surface(checkout, 'ui/ChatActivity.java', HISTORY_BLOB, FULL_HISTORY_REPLACEMENTS + HIDDEN_CHAT_RESUME + ALBUM_PARENT_REPLACEMENTS)
+    history, history_source = checked_mask_surface(checkout, 'ui/ChatActivity.java', HISTORY_BLOB, FULL_HISTORY_REPLACEMENTS + HIDDEN_CHAT_RESUME + ALBUM_PARENT_REPLACEMENTS + CHAT_VIEWER_ENTRY)
     typing, typing_source = checked_mask_surface(checkout, 'messenger/MessagesController.java', TYPING_BLOB, HIDDEN_TYPING_REPLACEMENTS)
     shared_media = checkout / JAVA / 'ui/Components/SharedMediaLayout.java'
     shared_media_raw = shared_media.read_bytes()
@@ -447,7 +457,7 @@ def main():
     if shared_media_blob != SHARED_MEDIA_BLOB:
         raise ValueError('SharedMediaLayout.java differs from inspected upstream blob')
     shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS + GALLERY_VIEWER_ENTRY)
-    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS)
+    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION)
     gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)

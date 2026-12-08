@@ -127,3 +127,7 @@ Ordinary photo/video grid opens an opt-in PhotoViewer session when hidden lists 
 ### Port 019 — grouped photo/video history cover
 
 Ordinary grouped photo/video cells retain native album layout; a local tile cover uses image receiver coordinates. MASK can reveal the tile, FULL cannot reveal it. Parent clicks, long presses and selected deferred draw paths check cover state. Group collections, positions and server history are unchanged. Secret/paid/special media and document albums remain native. FULL keeps tile space; chat viewer entry, all external draw paths, playback and device QA are not covered.
+
+### Port 019 — ordinary chat media viewer
+
+The main chat photo/video viewer opening path now uses a bounded loaded-history snapshot when hidden lists are active, keeping ChatActivity context and the explicitly revealed selected item. Concealed neighboring media, hidden-sensitive and per-message noforwards neighbors are omitted; other accounts/dialogs and special message types are excluded. Existing stream cancellation and native selected-object restrictions remain. Other viewer entries, rotation of already-playing video, document albums, remote pagination and device QA are not covered.
