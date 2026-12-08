@@ -324,4 +324,25 @@ class GalleryViewerOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", GALLERY_VIEWER_REPLACEMENTS)
 
+class AlbumCoverOverlayTest(unittest.TestCase):
+    def test_grouped_cover_preserves_native_geometry_and_full_is_not_revealable(self):
+        from apply_overlay import MASK_CONTENT_CHAT, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, new in MASK_CONTENT_CHAT), MASK_CONTENT_CHAT)
+        self.assertIn("currentMessagesGroup.isDocuments", result)
+        self.assertIn("currentPosition == null", result)
+        self.assertIn("mode == 2 || (mode == 1 && m != makuRevealedMessage)", result)
+        self.assertIn("photoImage.getImageWidth() - offset", result)
+        self.assertIn("if (makuAlbumMode() == 2) return true;", result)
+        self.assertIn("if (makuAlbumMode() == 2) return false;", result)
+        self.assertIn("if (makuAlbumMode() == 2) return;", result)
+        self.assertNotIn("currentMessagesGroup.messages.remove", result)
+    def test_parent_click_and_deferred_draw_guards(self):
+        from apply_overlay import ALBUM_DRAW_REPLACEMENTS, ALBUM_PARENT_REPLACEMENTS, patch_mask_surface
+        draw = patch_mask_surface("\n".join(old for old, new in ALBUM_DRAW_REPLACEMENTS), ALBUM_DRAW_REPLACEMENTS)
+        self.assertEqual(draw.count("if (makuContentConcealed()) return;"), len(ALBUM_DRAW_REPLACEMENTS))
+        parent = patch_mask_surface("\n".join(old for old, new in ALBUM_PARENT_REPLACEMENTS), ALBUM_PARENT_REPLACEMENTS)
+        self.assertEqual(parent.count(".makuIsCovered()) return"), 4)
+        with self.assertRaises(ValueError):
+            patch_mask_surface("", ALBUM_PARENT_REPLACEMENTS)
+
 if __name__ == '__main__': unittest.main()

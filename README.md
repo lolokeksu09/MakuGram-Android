@@ -123,3 +123,7 @@ FULL uses the existing ordinary DialogsSearchAdapter filter for local, supported
 ### Port 019 — bounded gallery viewer
 
 Ordinary photo/video grid opens an opt-in PhotoViewer session when hidden lists are active. Its loaded snapshot preserves the explicitly selected revealed MASK item, excludes other concealed candidates and rejects direct FULL entry. Native sensitive filtering stays in place. The selected index is remapped against the immutable source index. The session intentionally disables unfiltered page/count events and shows only already loaded visible media. Other entry points, chat album cells, live list changes while viewing and device QA remain outside this slice.
+
+### Port 019 — grouped photo/video history cover
+
+Ordinary grouped photo/video cells retain native album layout; a local tile cover uses image receiver coordinates. MASK can reveal the tile, FULL cannot reveal it. Parent clicks, long presses and selected deferred draw paths check cover state. Group collections, positions and server history are unchanged. Secret/paid/special media and document albums remain native. FULL keeps tile space; chat viewer entry, all external draw paths, playback and device QA are not covered.
