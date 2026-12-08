@@ -6,23 +6,29 @@ import java.util.*;
  /** Independent immutable user lists. Positive user IDs never match negative chat IDs. */
 public final class HiddenUsers {
     public enum Mode { MASK, FULL }
+    private static final HiddenUsers EMPTY = new HiddenUsers(Collections.emptyMap());
+    private static final java.util.regex.Pattern NUMERIC = java.util.regex.Pattern.compile("[0-9]+");
+    private static final java.util.regex.Pattern USERNAME = java.util.regex.Pattern.compile("[a-z][a-z0-9_]{0,31}");
     private final Map<String, Long> entries;
+    private final boolean containsUsernames;
     private HiddenUsers(Map<String, Long> entries) {
         this.entries = Collections.unmodifiableMap(new LinkedHashMap<>(entries));
+        this.containsUsernames = this.entries.keySet().stream().anyMatch(key -> key.startsWith("@"));
     }
-    public static HiddenUsers empty() { return new HiddenUsers(Collections.emptyMap()); }
+    public static HiddenUsers empty() { return EMPTY; }
+    public boolean containsUsernames() { return containsUsernames; }
     public static String normalize(String value) {
         if (value == null) throw new IllegalArgumentException("Empty user");
         String s = value.trim().toLowerCase(Locale.ROOT);
         if (s.startsWith("@")) s = s.substring(1);
-        if (s.matches("[0-9]+")) {
+        if (NUMERIC.matcher(s).matches()) {
             try {
                 long id = Long.parseLong(s);
                 if (id > 0) return Long.toString(id);
             } catch (NumberFormatException ignored) {}
             throw new IllegalArgumentException("Invalid user ID");
         }
-        if (!s.matches("[a-z][a-z0-9_]{0,31}")) throw new IllegalArgumentException("Invalid username");
+        if (!USERNAME.matcher(s).matches()) throw new IllegalArgumentException("Invalid username");
         return "@" + s;
     }
     public Map<String, Long> entries() { return entries; }
@@ -37,6 +43,7 @@ public final class HiddenUsers {
     }
     public HiddenUsers remove(String input) {
         String key = normalize(input);
+        if (!entries.containsKey(key)) return this;
         Map<String, Long> copy = new LinkedHashMap<>(entries);
         copy.remove(key);
         return new HiddenUsers(copy);
@@ -66,14 +73,63 @@ public final class HiddenUsers {
         return out.toString();
     }
     public static HiddenUsers decode(String raw) {
-        HiddenUsers result = empty();
-        if (raw == null || raw.isEmpty()) return result;
+        if (raw == null || raw.isEmpty()) return empty();
         if (raw.length() > 100000) throw new IllegalArgumentException("List too long");
+        Map<String, Long> parsed = new LinkedHashMap<>();
         for (String row : raw.split("\\n")) {
             String[] parts = row.split("\\t", -1);
             if (parts.length != 2) throw new IllegalArgumentException("Invalid saved entry");
-            result = result.add(parts[0], Long.parseLong(parts[1]));
+            String key = normalize(parts[0]);
+            long date = Long.parseLong(parts[1]);
+            if (date <= 0) throw new IllegalArgumentException("Invalid date");
+            if (!parsed.containsKey(key) && parsed.size() >= 1000) throw new IllegalArgumentException("List full");
+            parsed.putIfAbsent(key, date);
         }
-        return result;
+        return parsed.isEmpty() ? empty() : new HiddenUsers(parsed);
+    }
+
+    /** Bounded immutable parse cache, keyed by account, mode and exact stored value.
+     * A bad value is cached too; UI/edit callers receive an error instead of silently replacing it. */
+    public static final class ParseCache {
+        private final LinkedHashMap<Key, Entry> values = new LinkedHashMap<>(16, 0.75f, true);
+        private final int limit;
+        public ParseCache(int limit) {
+            if (limit <= 0) throw new IllegalArgumentException("Invalid cache limit");
+            this.limit = limit;
+        }
+        private static final class Key {
+            final long owner;
+            final Mode mode;
+            Key(long owner, Mode mode) { this.owner = owner; this.mode = mode; }
+            @Override public int hashCode() { return 31 * Long.hashCode(owner) + mode.hashCode(); }
+            @Override public boolean equals(Object other) {
+                if (!(other instanceof Key)) return false;
+                Key k = (Key) other;
+                return owner == k.owner && mode == k.mode;
+            }
+        }
+        private static final class Entry {
+            final String raw;
+            final HiddenUsers parsed;
+            Entry(String raw) {
+                this.raw = raw;
+                HiddenUsers result;
+                try { result = decode(raw); }
+                catch (IllegalArgumentException invalid) { result = null; }
+                this.parsed = result;
+            }
+        }
+        public synchronized HiddenUsers read(long owner, Mode mode, String raw) {
+            if (owner <= 0) return empty();
+            Key key = new Key(owner, Objects.requireNonNull(mode));
+            Entry entry = values.get(key);
+            if (entry == null || !Objects.equals(entry.raw, raw)) {
+                entry = new Entry(raw);
+                values.put(key, entry);
+                if (values.size() > limit) values.remove(values.keySet().iterator().next());
+            }
+            if (entry.parsed == null) throw new IllegalArgumentException("Invalid stored hidden-user list");
+            return entry.parsed;
+        }
     }
 }

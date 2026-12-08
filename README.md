@@ -103,3 +103,7 @@ FULL projects eligible incoming ungrouped contentType=0 messages in ordinary cha
 ### Port 019 follow-up — inline group members and incoming typing
 
 FULL projects only the inline group-profile member list, remapping sorted indices and using the same projected member for binding, tap, long press and diff. Source participant records, counts, moderation screens and shared-media participant tabs remain unchanged. Incoming typing display omits fully hidden users before formatting, keeps other typists and per-topic strings, and masks names in group typing labels in MASK mode. No outgoing typing events or membership are changed. Encrypted typing filtering, already displayed labels until refresh, separate member/search/admin screens and device QA remain outside this slice.
+
+### Port 019 follow-up — parsed-list cache and audit
+
+Decode builds an immutable list in one pass instead of copying on each item. Bounded account/mode cache validates exact stored input; numeric matches avoid username lookups. Invalid stored lists are retained; rendering uses an empty list for the affected mode, the manager warns and blocks editing. This is fail-open for display, not a privacy guarantee. Full parity remains pending for mentions, live refresh, manager cards and uncovered surfaces. Tests cover 1000 entries, duplicates, cache hits, isolation, eviction, changes and malformed input.

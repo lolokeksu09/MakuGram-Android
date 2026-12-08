@@ -286,10 +286,15 @@ public final class MakuSettingsActivity extends BaseFragment {
         Runnable refresh = () -> {
             if (!accountValid()) return;
             StringBuilder rows = new StringBuilder();
-            MakuSettings.hiddenUsers(context, userId, mode).entries().forEach((key, date) -> {
-                rows.append(key).append("  ·  ").append(java.text.DateFormat.getDateInstance().format(new java.util.Date(date * 1000L))).append('\n');
-            });
-            list.setText(rows.length() == 0 ? tr("Список пуст", "List is empty") : rows.toString());
+            try {
+                java.text.DateFormat format = java.text.DateFormat.getDateInstance();
+                MakuSettings.hiddenUsers(context, userId, mode).entries().forEach((key, date) -> {
+                    rows.append(key).append("  ·  ").append(format.format(new java.util.Date(date * 1000L))).append('\n');
+                });
+                list.setText(rows.length() == 0 ? tr("Список пуст", "List is empty") : rows.toString());
+            } catch (IllegalArgumentException invalid) {
+                list.setText(tr("Ошибка сохранённого списка. Скрытие этого режима недоступно; записи не удалены. Редактирование запрещено до восстановления.", "Stored list is invalid. Hiding for this mode is unavailable; entries have not been deleted. Editing is blocked until recovery."));
+            }
         };
         EditText identifier = field("@username / ID", "", 64);
         identifier.setSaveEnabled(false);
@@ -307,7 +312,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             identifier.setText("");
             refresh.run();
         } catch (IllegalArgumentException error) {
-            identifier.setError(tr("Недопустимый ID, username или лимит списка", "Invalid ID, username or list limit"));
+            identifier.setError(tr("Недопустимый ID, username, лимит или повреждённый сохранённый список", "Invalid ID, username, list limit or damaged stored list"));
         }
     }
     private String filterDraftError(SpamFilter.DraftError error) {

@@ -23,6 +23,31 @@ public final class HiddenUsersTest {
         check(mask.remove("@alice").entries().size() == 1);
         reject("-22"); reject("0"); reject("foo bar"); reject("9223372036854775808"); reject("@"); reject("");
         try { HiddenUsers.decode("invalid"); throw new AssertionError(); } catch (IllegalArgumentException expected) {}
+        check(HiddenUsers.empty() == HiddenUsers.empty());
+        check(mask.containsUsernames());
+        check(!full.containsUsernames());
+        check(full.remove("999") == full);
+        check(HiddenUsers.decode("alice\t100\n@Alice\t200\n").entries().get("@alice") == 100L);
+        StringBuilder bulk = new StringBuilder();
+        for (int i = 1; i <= 1000; i++) bulk.append(i).append('\t').append(i).append('\n');
+        check(HiddenUsers.decode(bulk.toString()).entries().size() == 1000);
+        try { HiddenUsers.decode(bulk + "1001\t1\n"); throw new AssertionError("limit"); }
+        catch (IllegalArgumentException expected) {}
+        HiddenUsers.ParseCache cache = new HiddenUsers.ParseCache(2);
+        String raw = mask.encode();
+        HiddenUsers first = cache.read(1, HiddenUsers.Mode.MASK, raw);
+        check(first == cache.read(1, HiddenUsers.Mode.MASK, new String(raw)));
+        check(first != cache.read(1, HiddenUsers.Mode.FULL, raw));
+        check(first != cache.read(2, HiddenUsers.Mode.MASK, raw));
+        check(first != cache.read(1, HiddenUsers.Mode.MASK, raw));
+        check(cache.read(1, HiddenUsers.Mode.MASK, full.encode()).matches(1, 33, null));
+        check(!cache.read(1, HiddenUsers.Mode.MASK, full.encode()).matches(1, 22, null));
+        for (int i = 0; i < 2; i++) {
+            try { cache.read(1, HiddenUsers.Mode.MASK, "corrupt"); throw new AssertionError("bad cache"); }
+            catch (IllegalArgumentException expected) {}
+        }
+        check(cache.read(1, HiddenUsers.Mode.MASK, raw).matches(1, 22, null));
+        check(cache.read(0, HiddenUsers.Mode.MASK, "corrupt") == HiddenUsers.empty());
         System.out.println("HiddenUsersTest passed");
     }
 }

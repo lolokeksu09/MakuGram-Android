@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 /** Account-scoped local settings; no server mutations. */
 public final class MakuSettings {
     private MakuSettings() {}
+    private static final HiddenUsers.ParseCache HIDDEN_CACHE = new HiddenUsers.ParseCache(16);
     static SharedPreferences prefs(Context context, long userId) {
         if (userId <= 0) throw new IllegalArgumentException("Invalid user ID");
         return context.getSharedPreferences("makugram_user_" + userId, Context.MODE_PRIVATE);
@@ -19,10 +20,20 @@ public final class MakuSettings {
     }
     public static HiddenUsers hiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
         if (userId <= 0) return HiddenUsers.empty();
-        return HiddenUsers.decode(prefs(context, userId).getString(hiddenKey(mode) + "EntriesV1", ""));
+        try {
+            return HIDDEN_CACHE.read(userId, mode, prefs(context, userId).getString(hiddenKey(mode) + "EntriesV1", ""));
+        } catch (ClassCastException invalid) {
+            throw new IllegalArgumentException("Invalid stored hidden-user list", invalid);
+        }
     }
     public static HiddenUsers activeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
-        return hiddenUsersEnabled(context, userId, mode) ? hiddenUsers(context, userId, mode) : HiddenUsers.empty();
+        if (!hiddenUsersEnabled(context, userId, mode)) return HiddenUsers.empty();
+        try { return hiddenUsers(context, userId, mode); }
+        catch (IllegalArgumentException | ClassCastException invalid) {
+            // Display paths must not crash on corrupted preferences. Do not write or erase them.
+            // The manager explicitly reports the error and refuses edits.
+            return HiddenUsers.empty();
+        }
     }
     public static synchronized void setHiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode, boolean enabled) {
         prefs(context, userId).edit().putBoolean(hiddenKey(mode) + "Enabled", enabled).apply();
@@ -37,10 +48,12 @@ public final class MakuSettings {
         writeHiddenUsers(context, userId, mode, add ? old.add(key, System.currentTimeMillis() / 1000L) : old.remove(key));
     }
     private static java.util.List<String> usernames(int account, long peerId) {
+        if (peerId <= 0) return java.util.Collections.emptyList();
+        return usernames(org.telegram.messenger.MessagesController.getInstance(account).getUser(peerId));
+    }
+    private static java.util.List<String> usernames(org.telegram.tgnet.TLRPC.User user) {
+        if (user == null) return java.util.Collections.emptyList();
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
-        if (peerId <= 0) return names;
-        org.telegram.tgnet.TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(peerId);
-        if (user == null) return names;
         if (user.username != null) names.add(user.username);
         if (user.usernames != null) for (org.telegram.tgnet.TLRPC.TL_username name : user.usernames) {
             if (name != null && name.active && name.username != null) names.add(name.username);
@@ -48,7 +61,9 @@ public final class MakuSettings {
         return names;
     }
     public static boolean matchesHiddenPeer(HiddenUsers list, int account, long owner, long peer) {
-        return !list.entries().isEmpty() && peer > 0 && peer != owner && list.matches(owner, peer, usernames(account, peer));
+        if (owner <= 0 || peer <= 0 || peer == owner || list.entries().isEmpty()) return false;
+        if (list.matches(owner, peer, null)) return true;
+        return list.containsUsernames() && list.matches(owner, peer, usernames(account, peer));
     }
     /** Ordinary incoming messages only. Security, service, story and reaction pushes retain native handling. */
     public static boolean muteHiddenMessage(HiddenUsers mask, HiddenUsers full, int account, long owner, org.telegram.messenger.MessageObject message) {
@@ -85,10 +100,13 @@ public final class MakuSettings {
                 || user.id == 489000L || user.id == 489001L) return false;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
-        return matchesHiddenPeer(mask, account, owner, user.id);
+        if (owner <= 0 || owner == user.id || mask.entries().isEmpty()) return false;
+        if (mask.matches(owner, user.id, null)) return true;
+        return mask.containsUsernames() && mask.matches(owner, user.id, usernames(user));
     }
     public static boolean isListed(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
-        return matchesHiddenPeer(hiddenUsers(context, owner, mode), account, owner, peer);
+        try { return matchesHiddenPeer(hiddenUsers(context, owner, mode), account, owner, peer); }
+        catch (IllegalArgumentException | ClassCastException invalid) { return false; }
     }
     public static synchronized void toggleHiddenPeer(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
         if (owner <= 0 || peer <= 0 || owner == peer || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner) return;
