@@ -32,7 +32,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, STREAMER, ABOUT }
+    private enum Page { HOME, MESSAGES, PRIVACY, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, STREAMER, ABOUT }
     private final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -171,7 +171,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Профиль и информация", "Profile & Info"), R.drawable.maku_menu_profile, Page.PROFILE);
                 category(tr("Скрытие пользователей", "Hidden Users"), R.drawable.maku_menu_spoiler_on, Page.HIDDEN_DIALOGS);
                 category(tr("Внешний вид", "Appearance"), R.drawable.maku_menu_colors, Page.APPEARANCE);
-                category(tr("Медиа", "Media"), R.drawable.maku_menu_image, null);
+                category(tr("Медиа", "Media"), R.drawable.maku_menu_image, Page.MEDIA);
                 category(tr("Режим невидимки", "Ghost Mode"), R.drawable.maku_menu_stealth, null);
                 category(tr("Режим стримера", "Streamer Mode"), R.drawable.maku_menu_permissions, Page.STREAMER);
                 category(tr("О клиенте", "About MakuGram"), R.drawable.maku_menu_info, Page.ABOUT);
@@ -347,6 +347,21 @@ public final class MakuSettingsActivity extends BaseFragment {
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("compactChatList", compact.isChecked()).putBoolean("disableReactionAnimations", reactionEffects.isChecked()).apply();
+                    finishFragment();
+                });
+                break;
+            case MEDIA:
+                label(tr("Просмотр и отправка медиа", "Media viewing and sending"), true);
+                label(tr("Штатный просмотрщик Android уже вписывает медиа в экран с сохранением пропорций.", "The native Android viewer already fits media to the screen while preserving aspect ratio."), false);
+                CheckBox mediaResolution = toggle(tr("Показывать разрешение медиа", "Show media resolution"), prefs.getBoolean("showMediaResolution", false));
+                label(tr("Добавляет размер доступной версии фото или метаданные видео к заголовку обычного просмотрщика.", "Adds available photo dimensions or video metadata to the ordinary viewer subtitle."), false);
+                CheckBox mediaWheel = toggle(tr("Громкость колесом мыши", "Mouse wheel volume control"), prefs.getBoolean("videoVolumeWheel", false));
+                label(tr("Внешняя мышь регулирует системную громкость медиа при просмотре обычного видео. Жесты пальцем не меняются.", "An external mouse adjusts system media volume while viewing ordinary video. Touch gestures are unchanged."), false);
+                CheckBox mediaHd = toggle(tr("HD-фото по умолчанию", "HD photos by default"), prefs.getBoolean("sendMediaHighQuality", false));
+                label(tr("Включает штатное HD при выборе фото или съёмке в обычном чате. Можно вручную выбрать обычное качество. Размер определяется Telegram Android.", "Uses native HD when selecting or capturing a photo in an ordinary chat. Standard quality remains selectable. Telegram Android determines the output size."), false);
+                button(tr("Сохранить", "Save"), () -> {
+                    if (!accountValid()) return;
+                    prefs.edit().putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).apply();
                     finishFragment();
                 });
                 break;
@@ -604,6 +619,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case FULL_USERS: return tr("Полностью скрытые", "Fully hidden users");
             case LEGACY_HIDDEN_DIALOGS: return tr("Фильтр диалогов", "Dialog filter");
             case APPEARANCE: return tr("Внешний вид", "Appearance");
+            case MEDIA: return tr("Медиа", "Media");
             case STREAMER: return tr("Режим стримера", "Streamer Mode");
             case ABOUT: return tr("О клиенте", "About MakuGram");
             default: return tr("Функции MakuGram", "MakuGram Features");

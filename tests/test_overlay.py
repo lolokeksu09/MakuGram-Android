@@ -433,4 +433,23 @@ class ProfileDetailsOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface(result, STORIES_BAR_REPLACEMENTS)
 
+class MediaSettingsOverlayTest(unittest.TestCase):
+    def test_viewer_native_subtitle_and_mouse_only_volume(self):
+        from apply_overlay import MEDIA_VIEWER_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MEDIA_VIEWER_REPLACEMENTS), MEDIA_VIEWER_REPLACEMENTS)
+        self.assertIn("MakuSettings.mediaResolutionSubtitle(parentActivity, currentAccount, newMessageObject, subtitle)", result)
+        self.assertIn("actionBarContainer.setSubtitle(subtitle, animated);", result)
+        self.assertIn("event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)", result)
+        self.assertIn("event.getActionMasked() == MotionEvent.ACTION_SCROLL", result)
+        self.assertIn("android.media.AudioManager.STREAM_MUSIC", result)
+        self.assertIn("return super.dispatchGenericMotionEvent(event)", result)
+
+    def test_hd_default_preserves_explicit_quality(self):
+        from apply_overlay import MEDIA_ATTACH_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in MEDIA_ATTACH_REPLACEMENTS), MEDIA_ATTACH_REPLACEMENTS)
+        self.assertIn("entry.highQuality != null || entry.isVideo || entry.editedInfo != null", result)
+        self.assertIn("parentAlert.baseFragment.getCurrentAccount() != parentAlert.currentAccount", result)
+        self.assertIn("makuApplyDefaultPhotoQuality(object);\n            object.highQuality = object.isHighQuality();", result)
+        self.assertIn("makuApplyDefaultPhotoQuality(entry);\n            selectedPhotos.put(entry.imageId, entry);", result)
+
 if __name__ == '__main__': unittest.main()

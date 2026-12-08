@@ -438,6 +438,18 @@ STORIES_BAR_REPLACEMENTS = [
 ]
 
 
+MEDIA_VIEWER_REPLACEMENTS = [
+    ("            actionBarContainer.setSubtitle(subtitle, animated);\n\n            boolean isInvoice = newMessageObject.isInvoice();", "            subtitle = org.telegram.makugram.MakuSettings.mediaResolutionSubtitle(parentActivity, currentAccount, newMessageObject, subtitle);\n            actionBarContainer.setSubtitle(subtitle, animated);\n\n            boolean isInvoice = newMessageObject.isInvoice();"),
+    ("    private class PhotoViewerWindowView extends FrameLayout {\n\n        public PhotoViewerWindowView(@NonNull Context context) {", "    private class PhotoViewerWindowView extends FrameLayout {\n\n        @Override\n        public boolean dispatchGenericMotionEvent(MotionEvent event) {\n            if (isVisible && currentEditMode == EDIT_MODE_NONE && isCurrentVideo && videoPlayer != null\n                    && !muteVideo && parentActivity != null && currentMessageObject != null\n                    && currentMessageObject.isVideo() && !currentMessageObject.isLivePhoto()\n                    && org.telegram.makugram.MakuSettings.ordinaryViewerMedia(currentMessageObject)\n                    && org.telegram.makugram.MakuSettings.videoVolumeWheel(parentActivity, currentAccount)\n                    && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)\n                    && event.getActionMasked() == MotionEvent.ACTION_SCROLL) {\n                float delta = event.getAxisValue(MotionEvent.AXIS_VSCROLL);\n                if (Float.isFinite(delta) && delta != 0f) {\n                    android.media.AudioManager audio = (android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);\n                    if (audio != null) {\n                        try {\n                            audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,\n                                    delta > 0f ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER,\n                                    android.media.AudioManager.FLAG_SHOW_UI);\n                            return true;\n                        } catch (SecurityException ignored) {\n                            // Fall back to the native input handling.\n                        }\n                    }\n                }\n            }\n            return super.dispatchGenericMotionEvent(event);\n        }\n\n        public PhotoViewerWindowView(@NonNull Context context) {"),
+]
+MEDIA_ATTACH_BLOB = '358e4c44562ee7435b0571c6d716cf356cf5931d'
+MEDIA_ATTACH_REPLACEMENTS = [
+    ("    private int addToSelectedPhotos(MediaController.PhotoEntry object, int index) {", "    private void makuApplyDefaultPhotoQuality(MediaController.PhotoEntry entry) {\n        if (entry == null || entry.highQuality != null || entry.isVideo || entry.editedInfo != null\n                || !(parentAlert.baseFragment instanceof ChatActivity)\n                || ((ChatActivity) parentAlert.baseFragment).getChatMode() != ChatActivity.MODE_DEFAULT\n                || parentAlert.baseFragment.getCurrentAccount() != parentAlert.currentAccount) return;\n        long owner = UserConfig.getInstance(parentAlert.currentAccount).getClientUserId();\n        if (org.telegram.makugram.MakuSettings.sendMediaHighQuality(getContext(), owner)) entry.highQuality = true;\n    }\n\n    private int addToSelectedPhotos(MediaController.PhotoEntry object, int index) {"),
+    ("            object.highQuality = object.isHighQuality();", "            makuApplyDefaultPhotoQuality(object);\n            object.highQuality = object.isHighQuality();"),
+    ("            cameraPhotos.add(entry);\n            selectedPhotos.put(entry.imageId, entry);", "            cameraPhotos.add(entry);\n            makuApplyDefaultPhotoQuality(entry);\n            selectedPhotos.put(entry.imageId, entry);"),
+]
+
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -499,9 +511,10 @@ def main():
     if shared_media_blob != SHARED_MEDIA_BLOB:
         raise ValueError('SharedMediaLayout.java differs from inspected upstream blob')
     shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS + GALLERY_VIEWER_ENTRY)
-    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION)
+    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION + MEDIA_VIEWER_REPLACEMENTS)
     gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
     unread_dialogs, unread_dialogs_source = checked_mask_surface(checkout, 'ui/DialogsActivity.java', UNREAD_DIALOGS_BLOB, UNREAD_DIALOGS_REPLACEMENTS + STORIES_BAR_REPLACEMENTS)
+    media_attach, media_attach_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayout.java', MEDIA_ATTACH_BLOB, MEDIA_ATTACH_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
     for target, raw in icon_files:
@@ -510,6 +523,7 @@ def main():
     mask_search.write_text(mask_search_source, encoding='utf-8')
     mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
     gallery_viewer.write_text(gallery_viewer_source, encoding='utf-8')
+    media_attach.write_text(media_attach_source, encoding='utf-8')
     gallery_cell.write_text(gallery_source, encoding='utf-8')
     shared_media.write_text(shared_media_source, encoding='utf-8')
     unread_dialogs.write_text(unread_dialogs_source, encoding='utf-8')

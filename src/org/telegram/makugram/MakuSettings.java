@@ -225,6 +225,55 @@ public final class MakuSettings {
         }
     }
 
+    public static boolean sendMediaHighQuality(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("sendMediaHighQuality", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean videoVolumeWheel(Context context, int account) {
+        if (context == null) return false;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("videoVolumeWheel", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static CharSequence mediaResolutionSubtitle(Context context, int account, org.telegram.messenger.MessageObject message, CharSequence nativeSubtitle) {
+        if (context == null || !ordinaryViewerMedia(message) || message.currentAccount != account) return nativeSubtitle;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner <= 0) return nativeSubtitle;
+        try { if (!prefs(context, owner).getBoolean("showMediaResolution", false)) return nativeSubtitle; }
+        catch (ClassCastException invalid) { return nativeSubtitle; }
+        int w = 0, h = 0;
+        if (message.isVideo() && !message.isLivePhoto()) {
+            org.telegram.tgnet.TLRPC.Document document = message.getDocument();
+            if (document != null && document.attributes != null) {
+                for (org.telegram.tgnet.TLRPC.DocumentAttribute attribute : document.attributes) {
+                    if (attribute instanceof org.telegram.tgnet.TLRPC.TL_documentAttributeVideo
+                            && attribute.w > 0 && attribute.h > 0) {
+                        w = attribute.w;
+                        h = attribute.h;
+                        break;
+                    }
+                }
+            }
+        } else {
+            org.telegram.tgnet.TLRPC.Photo photo = message.getPhoto();
+            if (photo != null && photo.sizes != null) {
+                for (org.telegram.tgnet.TLRPC.PhotoSize size : photo.sizes) {
+                    if (size != null && size.w > 0 && size.h > 0 && (long) size.w * size.h > (long) w * h) {
+                        w = size.w;
+                        h = size.h;
+                    }
+                }
+            }
+        }
+        if (w <= 0 || h <= 0) return nativeSubtitle;
+        String resolution = w + " × " + h;
+        return android.text.TextUtils.isEmpty(nativeSubtitle) ? resolution : android.text.TextUtils.concat(nativeSubtitle, " · ", resolution);
+    }
+
     public static boolean disableStories(Context context, long owner) {
         if (owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("disableStories", false); }
