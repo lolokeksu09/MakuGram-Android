@@ -131,3 +131,7 @@ Ordinary grouped photo/video cells retain native album layout; a local tile cove
 ### Port 019 — ordinary chat media viewer
 
 The main chat photo/video viewer opening path now uses a bounded loaded-history snapshot when hidden lists are active, keeping ChatActivity context and the explicitly revealed selected item. Concealed neighboring media, hidden-sensitive and per-message noforwards neighbors are omitted; other accounts/dialogs and special message types are excluded. Existing stream cancellation and native selected-object restrictions remain. Other viewer entries, rotation of already-playing video, document albums, remote pagination and device QA are not covered.
+
+### Port 019 — desktop-style manager card identity
+
+Both hidden-user managers now render a native 42dp round avatar for locally known users (standard account-scoped Telegram image loading), or an identifier-based placeholder. Cards show the known name, public username, numeric user ID, stored identifier and date; unknown users retain their identifier. Search also matches cached display metadata without resolving unknown users over the network. The add field supports the IME Done action. Removal still uses the stored key, not the displayed identity; storage and server state are unchanged. Desktop source: `ShowHiddenUsersManagerBox` at pinned v1.1.0; Android APIs checked at pinned upstream. Remote username resolution, live peer-update refresh and device QA remain open. No full parity claim.

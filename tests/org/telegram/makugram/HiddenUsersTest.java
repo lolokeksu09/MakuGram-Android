@@ -64,6 +64,13 @@ public final class HiddenUsersTest {
         check(mask.matchingKeys("22").equals(Arrays.asList("22")));
         check(mask.matchingKeys("missing").isEmpty());
         check(mask.matchingKeys("").size() == 2);
+        java.util.function.Function<String, String> metadata = key -> key.equals("@alice") ? "Алиса Иванова @alice 44" : null;
+        check(mask.matchingKeys("АЛИСА", metadata).equals(Arrays.asList("@alice")));
+        check(mask.matchingKeys("44", metadata).equals(Arrays.asList("@alice")));
+        check(mask.matchingKeys("22", metadata).equals(Arrays.asList("22")));
+        check(mask.matchingKeys("missing", metadata).isEmpty());
+        check(mask.matchingKeys("", key -> { throw new AssertionError("unnecessary metadata lookup"); }).size() == 2);
+        check(mask.entries().get("@alice") == 100L);
         List<String> source = new ArrayList<>(Arrays.asList("a", "hidden", "b", "hidden"));
         List<String> visible = HiddenUsers.project(source, value -> !"hidden".equals(value));
         check(visible.equals(Arrays.asList("a", "b")));

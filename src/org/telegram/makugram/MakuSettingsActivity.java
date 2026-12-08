@@ -287,7 +287,14 @@ public final class MakuSettingsActivity extends BaseFragment {
         // Keep the add control above the list, as in Desktop.
         final Runnable[] refreshRef = new Runnable[1];
         button(tr("Добавить", "Add"), () -> editHiddenEntry(context, mode, identifier, true, refreshRef[0]));
-        EditText search = field(tr("Поиск по списку", "Search list"), "", 64);
+        identifier.setSingleLine(true);
+        identifier.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        identifier.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE || refreshRef[0] == null) return false;
+            editHiddenEntry(context, mode, identifier, true, refreshRef[0]);
+            return true;
+        });
+        EditText search = field(tr("Имя, @username или ID", "Name, @username or ID"), "", 64);
         search.setSingleLine(true);
         search.setSaveEnabled(false);
         TextView count = label("", false);
@@ -316,7 +323,11 @@ public final class MakuSettingsActivity extends BaseFragment {
             cards.removeAllViews();
             try {
                 HiddenUsers list = MakuSettings.hiddenUsers(context, userId, mode);
-                java.util.List<String> keys = list.matchingKeys(search.getText().toString());
+                java.util.List<String> keys = list.matchingKeys(search.getText().toString(), key -> {
+                    org.telegram.tgnet.TLRPC.User user = cachedHiddenUser(key);
+                    if (user == null) return "";
+                    return hiddenCardName(user) + " " + hiddenCardUsername(user) + " " + user.id;
+                });
                 int pages = Math.max(1, (keys.size() + pageSize - 1) / pageSize);
                 page[0] = Math.min(Math.max(0, page[0]), pages - 1);
                 int start = page[0] * pageSize, end = Math.min(start + pageSize, keys.size());
@@ -354,6 +365,20 @@ public final class MakuSettingsActivity extends BaseFragment {
         refreshRef[0].run();
     }
 
+    private org.telegram.tgnet.TLRPC.User cachedHiddenUser(String key) {
+        org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(getCurrentAccount());
+        return key.startsWith("@") ? controller.getUser(key.substring(1)) : controller.getUser(Long.parseLong(key));
+    }
+
+    private static String hiddenCardName(org.telegram.tgnet.TLRPC.User user) {
+        return ((user.first_name == null ? "" : user.first_name) + " " + (user.last_name == null ? "" : user.last_name)).trim();
+    }
+
+    private static String hiddenCardUsername(org.telegram.tgnet.TLRPC.User user) {
+        String name = org.telegram.messenger.UserObject.getPublicUsername(user);
+        return name == null || name.isEmpty() ? "" : "@" + name;
+    }
+
     private void addHiddenCard(LinearLayout cards, String key, String added, HiddenUsers.Mode mode, Runnable refresh) {
         Context context = cards.getContext();
         LinearLayout row = new LinearLayout(context);
@@ -367,15 +392,33 @@ public final class MakuSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.bottomMargin = AndroidUtilities.dp(8);
         cards.addView(row, rowParams);
+        org.telegram.tgnet.TLRPC.User user = cachedHiddenUser(key);
+        org.telegram.ui.Components.AvatarDrawable placeholder = new org.telegram.ui.Components.AvatarDrawable();
+        org.telegram.ui.Components.BackupImageView avatar = new org.telegram.ui.Components.BackupImageView(context);
+        avatar.getImageReceiver().setCurrentAccount(getCurrentAccount());
+        avatar.setRoundRadius(AndroidUtilities.dp(21));
+        avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (user != null) {
+            placeholder.setInfo(getCurrentAccount(), user);
+            avatar.setForUserOrChat(user, placeholder);
+        } else {
+            String seed = key.startsWith("@") ? key.substring(1) : key;
+            placeholder.setInfo((long) key.hashCode(), seed, null);
+            avatar.setImageDrawable(placeholder);
+        }
+        LinearLayout.LayoutParams avatarParams = new LinearLayout.LayoutParams(AndroidUtilities.dp(42), AndroidUtilities.dp(42));
+        avatarParams.setMarginEnd(AndroidUtilities.dp(12));
+        row.addView(avatar, avatarParams);
+
         LinearLayout words = new LinearLayout(context);
         words.setOrientation(LinearLayout.VERTICAL);
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(getCurrentAccount());
-        org.telegram.tgnet.TLRPC.User user = key.startsWith("@") ? controller.getUser(key.substring(1)) : controller.getUser(Long.parseLong(key));
         String titleText = key;
         if (user != null) {
-            String name = ((user.first_name == null ? "" : user.first_name) + " " + (user.last_name == null ? "" : user.last_name)).trim();
-            if (!name.isEmpty()) titleText = name;
+            String name = hiddenCardName(user);
+            String username = hiddenCardUsername(user);
+            if (!name.isEmpty()) titleText = name + (username.isEmpty() ? "" : " (" + username + ")");
+            else if (!username.isEmpty()) titleText = username;
         }
         TextView title = new TextView(context);
         title.setText(titleText);
@@ -383,7 +426,8 @@ public final class MakuSettingsActivity extends BaseFragment {
         title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         words.addView(title);
         TextView details = new TextView(context);
-        details.setText(key + "\n" + tr("Добавлено: ", "Added: ") + added);
+        String identity = user != null ? "ID: " + user.id + (key.equals(Long.toString(user.id)) ? "" : " · " + key) : (key.startsWith("@") ? key : "ID: " + key);
+        details.setText(identity + "\n" + tr("Добавлено: ", "Added: ") + added);
         details.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         words.addView(details);
         Button remove = new Button(context);

@@ -95,10 +95,21 @@ public final class HiddenUsers {
 
     /** Local manager filter and stable, bounded pagination. */
     public List<String> matchingKeys(String query) {
+        return matchingKeys(query, key -> "");
+    }
+    /** Optional account-local display metadata; never changes the stored identity. */
+    public List<String> matchingKeys(String query, java.util.function.Function<String, String> displayText) {
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         if (q.startsWith("@")) q = q.substring(1);
         List<String> keys = new ArrayList<>();
-        for (String key : entries.keySet()) if (key.contains(q)) keys.add(key);
+        for (String key : entries.keySet()) {
+            if (key.contains(q)) {
+                keys.add(key);
+                continue;
+            }
+            String text = displayText.apply(key);
+            if (text != null && text.toLowerCase(Locale.ROOT).contains(q)) keys.add(key);
+        }
         return Collections.unmodifiableList(keys);
     }
     public HiddenUsers add(String input, long addedAt) {
