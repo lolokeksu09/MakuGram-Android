@@ -591,6 +591,20 @@ OWN_PERIOD_DELETE_REPLACEMENTS = [
     ("                public void onShowSubMenu() {\n                    updateScrimSourceBitmap();", "                public void onShowSubMenu() {\n                    updateScrimSourceBitmap();\n                    headerItem.setSubItemShown(MAKU_PERIOD_DELETE, makuPeriodDeleteAllowed());"),
 ]
 
+def patch_own_period_delete(text):
+    if 'private static final int MAKU_PERIOD_DELETE = ' in text:
+        raise ValueError('Own-period delete overlay already applied')
+    return patch_mask_surface(text, OWN_PERIOD_DELETE_REPLACEMENTS)
+
+# Port 035: optional outgoing text typing only; leave cancel, uploads, recording and encrypted chats untouched.
+GHOST_TYPING_ANCHOR = "    public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {\n        if (action < 0 || action >= sendingTypings.length || dialogId == 0) {\n            return false;\n        }"
+GHOST_TYPING_REPLACEMENT = "    public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {\n        if (action < 0 || action >= sendingTypings.length || dialogId == 0) {\n            return false;\n        }\n        if (action == 0 && !DialogObject.isEncryptedDialog(dialogId)\n                && org.telegram.makugram.MakuSettings.hideTypingStatus(ApplicationLoader.applicationContext,\n                        getUserConfig().getClientUserId())) {\n            return false;\n        }"
+
+def patch_ghost_typing(text):
+    if 'MakuSettings.hideTypingStatus(' in text:
+        raise ValueError('Ghost typing overlay already applied')
+    return once(text, GHOST_TYPING_ANCHOR, GHOST_TYPING_REPLACEMENT)
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -645,11 +659,13 @@ def main():
     compact_cell_source = patch_mask_surface(compact_cell_source, MASK_CONTENT_PREVIEW)
     mask_search, mask_search_source = checked_mask_surface(checkout, 'ui/Cells/ProfileSearchCell.java', MASK_SEARCH_BLOB, MASK_SEARCH_REPLACEMENTS)
     mask_avatar, mask_avatar_source = checked_mask_surface(checkout, 'ui/Components/AvatarDrawable.java', MASK_AVATAR_BLOB, MASK_AVATAR_REPLACEMENTS)
-    history, history_source = checked_mask_surface(checkout, 'ui/ChatActivity.java', HISTORY_BLOB, FULL_HISTORY_REPLACEMENTS + HIDDEN_CHAT_RESUME + HISTORY_BLOCK_REFRESH + ALBUM_PARENT_REPLACEMENTS + CHAT_VIEWER_ENTRY + MEDIA_SELECTION_CHAT_REPLACEMENTS + FORWARD_WITHOUT_AUTHOR_REPLACEMENTS + EXPANDED_SELECTION_REPLACEMENTS + CURRENCY_REPLACEMENTS + AUTHOR_SEARCH_REPLACEMENTS + BAN_AUTHORS_REPLACEMENTS + OWN_PERIOD_DELETE_REPLACEMENTS)
+    history, history_source = checked_mask_surface(checkout, 'ui/ChatActivity.java', HISTORY_BLOB, FULL_HISTORY_REPLACEMENTS + HIDDEN_CHAT_RESUME + HISTORY_BLOCK_REFRESH + ALBUM_PARENT_REPLACEMENTS + CHAT_VIEWER_ENTRY + MEDIA_SELECTION_CHAT_REPLACEMENTS + FORWARD_WITHOUT_AUTHOR_REPLACEMENTS + EXPANDED_SELECTION_REPLACEMENTS + CURRENCY_REPLACEMENTS + AUTHOR_SEARCH_REPLACEMENTS + BAN_AUTHORS_REPLACEMENTS)
+    history_source = patch_own_period_delete(history_source)
     request_activity, request_activity_source = checked_mask_surface(checkout, 'ui/MemberRequestsActivity.java', REQUEST_ACTIVITY_BLOB, REQUEST_ACTIVITY_REPLACEMENTS)
     request_delegate, request_delegate_source = checked_mask_surface(checkout, 'ui/Delegates/MemberRequestsDelegate.java', REQUEST_DELEGATE_BLOB, REQUEST_DELEGATE_REPLACEMENTS + BAN_APPLICANT_REPLACEMENTS)
     request_controller, request_controller_source = checked_mask_surface(checkout, 'messenger/MemberRequestsController.java', REQUEST_CONTROLLER_BLOB, REQUEST_CONTROLLER_REPLACEMENTS)
     typing, typing_source = checked_mask_surface(checkout, 'messenger/MessagesController.java', TYPING_BLOB, HIDDEN_TYPING_REPLACEMENTS + UNREAD_CONTROLLER_REPLACEMENTS)
+    typing_source = patch_ghost_typing(typing_source)
     shared_media = checkout / JAVA / 'ui/Components/SharedMediaLayout.java'
     shared_media_raw = shared_media.read_bytes()
     shared_media_blob = hashlib.sha1(f'blob {len(shared_media_raw)}\0'.encode('ascii') + shared_media_raw).hexdigest()

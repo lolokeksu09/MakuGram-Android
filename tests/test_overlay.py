@@ -669,9 +669,9 @@ class MediaFitOverlayTest(unittest.TestCase):
 
 class OwnPeriodDeleteOverlayTest(unittest.TestCase):
     def test_scope_and_confirmation_precede_single_native_delete(self):
-        from apply_overlay import OWN_PERIOD_DELETE_REPLACEMENTS, patch_mask_surface
+        from apply_overlay import OWN_PERIOD_DELETE_REPLACEMENTS, patch_own_period_delete
         fixture = '\n\n'.join(old for old, _ in OWN_PERIOD_DELETE_REPLACEMENTS)
-        result = patch_mask_surface(fixture, OWN_PERIOD_DELETE_REPLACEMENTS)
+        result = patch_own_period_delete(fixture)
         for token in ('currentChat.megagroup', '!ChatObject.isForum(currentChat)', '!isThreadChat()',
                       'owner == getUserConfig().getClientUserId()', 'dialog == dialog_id',
                       'message.isFromUser()', 'message.isOutOwner()', 'message.getGroupId() == 0',
@@ -683,7 +683,7 @@ class OwnPeriodDeleteOverlayTest(unittest.TestCase):
         self.assertNotIn('deleteDialog(', result)
         for bad in ('', fixture + '\n' + OWN_PERIOD_DELETE_REPLACEMENTS[0][0], result):
             with self.assertRaises(ValueError):
-                patch_mask_surface(bad, OWN_PERIOD_DELETE_REPLACEMENTS)
+                patch_own_period_delete(bad)
 
     def test_default_off_and_persistence(self):
         root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
@@ -691,5 +691,34 @@ class OwnPeriodDeleteOverlayTest(unittest.TestCase):
         activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean("quickMassDeleteMyMessages", false)', settings)
         self.assertIn('putBoolean("quickMassDeleteMyMessages", periodDelete.isChecked())', activity)
+
+class GhostTypingOverlayTest(unittest.TestCase):
+    def test_only_optional_plain_typing_is_suppressed(self):
+        from apply_overlay import GHOST_TYPING_ANCHOR, patch_ghost_typing
+        tail = '\n        LongSparseArray<LongSparseArray<Boolean>> dialogs = sendingTypings[action];'
+        fixture = GHOST_TYPING_ANCHOR + tail
+        result = patch_ghost_typing(fixture)
+        self.assertIn('action == 0 && !DialogObject.isEncryptedDialog(dialogId)', result)
+        self.assertIn('getUserConfig().getClientUserId()', result)
+        self.assertLess(result.index('MakuSettings.hideTypingStatus('), result.index('sendingTypings[action]'))
+        self.assertTrue(result.endswith(tail))
+        for bad in ('', fixture + GHOST_TYPING_ANCHOR, result):
+            with self.assertRaises(ValueError):
+                patch_ghost_typing(bad)
+
+    def test_native_privacy_actions_and_local_preference(self):
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        self.assertIn('getBoolean("hideTypingStatus", false)', settings)
+        self.assertIn('putBoolean("hideTypingStatus", hideTyping.isChecked())', activity)
+        section = activity.split('case GHOST:', 1)[1].split('case STREAMER:', 1)[0]
+        self.assertIn('PrivacyControlActivity', section)
+        self.assertIn('PRIVACY_RULES_TYPE_LASTSEEN', section)
+        self.assertIn('nativePrivacy.setCurrentAccount(getCurrentAccount())', section)
+        self.assertIn('StealthModeAlert.TYPE_FROM_DIALOGS', section)
+        self.assertEqual(section.count('UserConfig.selectedAccount != getCurrentAccount()'), 2)
+        self.assertNotIn('sendRequest(', section)
+        self.assertNotIn('putBoolean("ghostMode"', section)
 
 if __name__ == '__main__': unittest.main()

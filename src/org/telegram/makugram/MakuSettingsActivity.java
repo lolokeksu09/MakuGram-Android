@@ -32,7 +32,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, MODERATION, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, STREAMER, ABOUT }
+    private enum Page { HOME, MESSAGES, PRIVACY, MODERATION, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, GHOST, STREAMER, ABOUT }
     private final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -172,7 +172,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Скрытие пользователей", "Hidden Users"), R.drawable.maku_menu_spoiler_on, Page.HIDDEN_DIALOGS);
                 category(tr("Внешний вид", "Appearance"), R.drawable.maku_menu_colors, Page.APPEARANCE);
                 category(tr("Медиа", "Media"), R.drawable.maku_menu_image, Page.MEDIA);
-                category(tr("Режим невидимки", "Ghost Mode"), R.drawable.maku_menu_stealth, null);
+                category(tr("Режим невидимки", "Ghost Mode"), R.drawable.maku_menu_stealth, Page.GHOST);
                 category(tr("Режим стримера", "Streamer Mode"), R.drawable.maku_menu_permissions, Page.STREAMER);
                 category(tr("О клиенте", "About MakuGram"), R.drawable.maku_menu_info, Page.ABOUT);
                 label(tr("Нажмите на категорию для настройки параметров MakuGram.", "Tap a category to configure MakuGram settings."), false);
@@ -407,6 +407,34 @@ public final class MakuSettingsActivity extends BaseFragment {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("alwaysZoomMediaToScreen", mediaFit.isChecked()).putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).putBoolean("expandMediaSendDialog", mediaExpand.isChecked()).putBoolean("fullscreenMediaSelection", fullscreenSelection.isChecked()).apply();
                     finishFragment();
+                });
+                break;
+            case GHOST:
+                label(tr("Приватность активности", "Activity privacy"), true);
+                label(tr("Это не полная невидимость. Сетевой статус и истории управляются штатными настройками Telegram; отдельное отключение подтверждений прочтения не реализовано.", "This is not complete invisibility. Online status and stories use Telegram's native controls; disabling read acknowledgements is not implemented."), false);
+                CheckBox hideTyping = toggle(tr("Не показывать набор текста", "Hide typing status"), MakuSettings.hideTypingStatus(context, userId));
+                label(tr("Не отправляет новые сигналы обычного набора текста из этого клиента. Запись аудио, загрузки, секретные чаты и отправка сообщений не меняются.", "Suppresses new ordinary text-typing signals from this client. Recording, uploads, secret chats and message sending are unchanged."), false);
+                button(tr("Сохранить настройку набора", "Save typing preference"), () -> {
+                    if (!accountValid()) return;
+                    prefs.edit().putBoolean("hideTypingStatus", hideTyping.isChecked()).apply();
+                    finishFragment();
+                });
+                label(tr("Последняя активность и время прочтения", "Last seen and read time"), true);
+                label(tr("Откройте настройки Telegram, чтобы выбрать видимость последней активности и доступное скрытие времени прочтения. Это не отключает отметки о прочтении сообщений.", "Open Telegram settings to choose last-seen visibility and available read-time privacy. This does not disable read acknowledgements."), false);
+                button(tr("Настройки приватности Telegram", "Telegram privacy settings"), () -> {
+                    if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()) return;
+                    getContactsController().loadPrivacySettings();
+                    org.telegram.ui.PrivacyControlActivity nativePrivacy = new org.telegram.ui.PrivacyControlActivity(org.telegram.messenger.ContactsController.PRIVACY_RULES_TYPE_LASTSEEN);
+                    nativePrivacy.setCurrentAccount(getCurrentAccount());
+                    presentFragment(nativePrivacy);
+                });
+                label(tr("Истории", "Stories"), true);
+                label(tr("Официальный режим скрытого просмотра действует по условиям Telegram Premium и с серверным ограничением времени. Не включается автоматически.", "Official story stealth mode follows Telegram Premium eligibility and server time limits. It is not activated automatically."), false);
+                button(tr("Открыть режим историй Telegram", "Open Telegram story stealth mode"), () -> {
+                    if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()
+                            || getParentActivity() == null || getUserConfig().getCurrentUser() == null) return;
+                    showDialog(new org.telegram.ui.Stories.StealthModeAlert(getParentActivity(), 0,
+                            org.telegram.ui.Stories.StealthModeAlert.TYPE_FROM_DIALOGS, getResourceProvider()));
                 });
                 break;
             case STREAMER:
@@ -665,6 +693,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case LEGACY_HIDDEN_DIALOGS: return tr("Фильтр диалогов", "Dialog filter");
             case APPEARANCE: return tr("Внешний вид", "Appearance");
             case MEDIA: return tr("Медиа", "Media");
+            case GHOST: return tr("Режим невидимки", "Ghost Mode");
             case STREAMER: return tr("Режим стримера", "Streamer Mode");
             case ABOUT: return tr("О клиенте", "About MakuGram");
             default: return tr("Функции MakuGram", "MakuGram Features");

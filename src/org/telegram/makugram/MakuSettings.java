@@ -282,6 +282,13 @@ public final class MakuSettings {
                 ? "Новичок" : "Newbie";
     }
 
+    /** Only optional outgoing text-typing presence is affected; other native actions remain intact. */
+    public static boolean hideTypingStatus(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("hideTypingStatus", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
     public static boolean quickMassDeleteMyMessages(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("quickMassDeleteMyMessages", false); }
