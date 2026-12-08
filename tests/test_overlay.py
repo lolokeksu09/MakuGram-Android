@@ -954,4 +954,27 @@ class StoriesRingOverlayTest(unittest.TestCase):
         self.assertIn('baseFragment.getCurrentAccount()', header)
         self.assertIn('allowDrawStories && animatedEmojiDrawable == null && !makuHideStoryRing()', header)
 
+class StoriesProfileOverlayTest(unittest.TestCase):
+    def test_profile_hides_rings_and_story_tab_without_changing_editors(self):
+        from apply_overlay import STORIES_PROFILE_REPLACEMENTS, STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS, patch_mask_surface
+        for replacements in (STORIES_PROFILE_REPLACEMENTS, STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS):
+            fixture = "\n".join(old for old, _ in replacements)
+            result = patch_mask_surface(fixture, replacements)
+            for bad in (fixture + "\n" + replacements[0][0], result):
+                with self.assertRaises(ValueError):
+                    patch_mask_surface(bad, replacements)
+        profile = patch_mask_surface("\n".join(old for old, _ in STORIES_PROFILE_REPLACEMENTS), STORIES_PROFILE_REPLACEMENTS)
+        for marker in ('did == owner || myProfile || isTopic || initialStoryAlbum >= 0',
+                       'chat == null || chat.creator || ChatObject.hasAdminRights(chat)',
+                       'MakuSettings.disableStories(getContext(), owner)', '.hasLiveStory(did)',
+                       '!makuHideProfileStories() && getMessagesController()',
+                       'if (!makuHideProfileStories()) super.dispatchDraw(canvas)',
+                       'return makuHideProfileStories() || super.isEmpty()',
+                       'MotionEvent.ACTION_CANCEL', 'if (makuHideProfileStories()) return;',
+                       'protected boolean includeStories()', 'return !makuHideProfileStories();'):
+            self.assertIn(marker, profile)
+        shared = patch_mask_surface("\n".join(old for old, _ in STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS), STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS)
+        self.assertEqual(shared.count('else if (includeStories() &&'), 2)
+        self.assertIn('main_tab instanceof TLRPC.TL_profileTabPosts', shared)
+
 if __name__ == '__main__': unittest.main()

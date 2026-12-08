@@ -271,3 +271,8 @@ The existing fullscreen-selection setting now exposes a native ShareAlert action
 ## Port 046 — ordinary avatar story rings
 
 The existing per-account hide-stories option now also suppresses story rings and avatar story opening in ordinary dialog rows and normal chat headers. Native avatar rendering and regular touch handling remain; live stories, linked communities, special/share rows and profile sections are intentionally unchanged by the new hooks. No server setting or global story availability mutation. Added overlay regressions. Port 045 verification PASS (48147974046); new CI/APK/device QA pending.
+
+
+## Port 047 — profile stories presentation
+
+The per-account hide-stories option now suppresses the profile story drawing, touch entry and avatar inset in ordinary other-user and non-admin channel profiles, and excludes the stories tab through the native includeStories hook. Native initial-tab selection respects this hook. Own profiles, admin management, live stories, topics, explicit story albums and bot preview selection retain native behavior. No server changes. Source regression added; prior Port 046 verification PASS (48148574383); new CI/APK/device QA pending.
