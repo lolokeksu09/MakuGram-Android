@@ -44,10 +44,12 @@ def boot_ready():
         raise RuntimeError("Unexpected target; refusing installation")
     if "x86_64" not in shell("getprop", "ro.product.cpu.abilist").split(","):
         raise RuntimeError("Emulator ABI mismatch")
-    if "package:" in shell("pm", "path", PACKAGE):
-        raise RuntimeError("Target already has MakuGram installed")
     wait_for(lambda: shell("service", "check", "package") == "Service package: found",
              60, "Android package manager")
+    # pm path returns exit 1 for an absent package. Listing packages is a
+    # successful read even when the filter has no matches; match exactly.
+    if "package:" + PACKAGE in shell("pm", "list", "packages", PACKAGE).splitlines():
+        raise RuntimeError("Target already has MakuGram installed")
     print("Emulator preflight PASS: fresh API 35 x86_64 device, package manager ready.")
 
 

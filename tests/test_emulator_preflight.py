@@ -15,7 +15,7 @@ class BootReadyTest(unittest.TestCase):
             ("getprop", "ro.kernel.qemu"): "1",
             ("getprop", "ro.build.version.sdk"): "35",
             ("getprop", "ro.product.cpu.abilist"): "x86_64,x86",
-            ("pm", "path", smoke.PACKAGE): "",
+            ("pm", "list", "packages", smoke.PACKAGE): "",
             ("service", "check", "package"): "Service package: found",
         }[args]
 
@@ -23,6 +23,12 @@ class BootReadyTest(unittest.TestCase):
         with patch.object(smoke, "shell", side_effect=self.shell) as shell:
             smoke.boot_ready()
         self.assertIn(unittest.mock.call("service", "check", "package"), shell.call_args_list)
+
+    def test_similarly_named_package_is_not_the_target(self):
+        def similar(*args):
+            return "package:" + smoke.PACKAGE + ".other" if args == ("pm", "list", "packages", smoke.PACKAGE) else self.shell(*args)
+        with patch.object(smoke, "shell", side_effect=similar):
+            smoke.boot_ready()
 
     def test_reject_wrong_api(self):
         def wrong(*args):
@@ -32,7 +38,7 @@ class BootReadyTest(unittest.TestCase):
 
     def test_reject_existing_app(self):
         def installed(*args):
-            return "package:/data/app/base.apk" if args == ("pm", "path", smoke.PACKAGE) else self.shell(*args)
+            return "package:" + smoke.PACKAGE if args == ("pm", "list", "packages", smoke.PACKAGE) else self.shell(*args)
         with patch.object(smoke, "shell", side_effect=installed), self.assertRaises(RuntimeError):
             smoke.boot_ready()
 

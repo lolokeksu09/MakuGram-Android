@@ -48,3 +48,7 @@ Port 070 independent boot-only run 48341702557 failed with exit 127: QEMU could 
 ## Port 072 — explicit AVD registration
 
 Port 071 run 48344534525: libpulse0, QEMU version and KVM PASS. Boot-only failed after the interactive custom hardware profile prompt and before ADB/emulator startup. The exact AVD registration failure is not established because the previous inventory command was filtered. Use a fresh shared ANDROID_USER_HOME/ANDROID_EMULATOR_HOME/ANDROID_AVD_HOME and explicit pixel_2 device profile/path; assert both registration and config files, print inventories. Do not mask failures. Retry boot-only before a full rebuild. Port 069 retry 48338035836 completed x86_64 assembly and APK verification but failed with the old missing libpulse0 condition.
+
+## Port 073 — correct fresh-device package check
+
+Port 072 run 48351433332: AVD registration, ADB connection, API/ABI checks and Android boot observed (33473 ms). Boot-only test failed at pm path of absent target (exit 1), before any APK installation. Wait for package manager, query pm list packages with exact target matching, retain rejection of existing target, add similar-package regression. This is a test harness correction, not proof of application startup.
