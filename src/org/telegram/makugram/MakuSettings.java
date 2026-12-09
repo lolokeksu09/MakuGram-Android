@@ -80,7 +80,7 @@ public final class MakuSettings {
     }
     /** Ordinary incoming messages only. Security, service, story and reaction pushes retain native handling. */
     public static boolean muteHiddenMessage(HiddenUsers mask, HiddenUsers full, int account, long owner, org.telegram.messenger.MessageObject message) {
-        if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
+        if (message == null || message.currentAccount != account || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
                 || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
                 || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
         long dialog = message.getDialogId();
@@ -212,6 +212,7 @@ public final class MakuSettings {
         return mask.containsUsernames() && mask.matches(owner, user.id, usernames(user));
     }
     public static boolean isListed(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
+        if (context == null || owner <= 0 || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner) return false;
         try { return matchesHiddenPeer(hiddenUsers(context, owner, mode), account, owner, peer); }
         catch (IllegalArgumentException | ClassCastException invalid) { return false; }
     }

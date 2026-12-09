@@ -393,3 +393,8 @@ Desktop CheckForUpdates (settings_makugram.cpp) не переносится бу
 ### Port 059 — Android compile gate и целостность APK
 
 Рабочая ветка PR #2 автоматически запускает Java-компиляцию библиотеки Android при изменении исходников, ресурсов, скриптов или тестов; без Telegram/Firebase secrets и без выгрузки APK. Ручная сборка остаётся отдельной. Для полной APK-сборки добавлены проверки ZIP/CRC, DEX/ELF-заголовков, ABI и соответствия размеру/хешу из метаданных. Добавлены 4 fixture-теста. Не означает настройку branch protection, полной сборки приложения или device QA. Port 058 CI PASS (48253117483, 48253125883); новые CI pending. W4/P33/R3, 37/40.
+
+
+### Port 060 — исправление компиляции и изоляция локальных фильтров
+
+Port 059: overlay CI PASS, Android compile FAIL (48253708445, ProfileActivity.java:7681, missing return value). В boolean processOnClickOrPress guard режима стримера теперь возвращает true, отдельный void bind не меняется. Общий локальный фильтр входящих сообщений отклоняет MessageObject другого аккаунта; isListed проверяет соответствие owner текущему аккаунту. Без изменений формата списков, серверных данных и ограничений контента. Два регрессионных теста исходников; Android compile/device QA pending. W4/P33/R3, 37/40.

@@ -811,7 +811,7 @@ class StreamerSurfaceOverlayTest(unittest.TestCase):
             self.assertIn('if (!org.telegram.makugram.StreamerAvatar.draw(', replacements[0][1])
         profile = '\n'.join(new for _, new, _ in STREAMER_PROFILE_REPLACEMENTS)
         self.assertIn('PhoneHidden', profile)
-        self.assertIn('getUserConfig().getClientUserId())) return;', profile)
+        self.assertIn('getUserConfig().getClientUserId())) return true;', profile)
         root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
         source = (root / 'StreamerAvatar.java').read_text(encoding='utf-8')
         self.assertIn('UserConfig.getInstance(account).getClientUserId()', source)
@@ -1228,5 +1228,25 @@ class StoredSettingsGuardTest(unittest.TestCase):
         self.assertIn('try {\n            if (!hiddenUsersEnabled', settings)
         self.assertIn('Stored settings have an invalid type. Data has not been changed.', activity)
         self.assertIn('content.removeAllViews();', activity)
+
+class AccountAndProfileRegressionTest(unittest.TestCase):
+    def test_phone_action_guard_consumes_boolean_handler(self):
+        from apply_overlay import STREAMER_PROFILE_REPLACEMENTS, patch_streamer_surface
+        replacements = [item for item in STREAMER_PROFILE_REPLACEMENTS
+                        if 'position == phoneRow || position == numberRow' in item[0]]
+        self.assertEqual(len(replacements), 1)
+        result = patch_streamer_surface(replacements[0][0], replacements)
+        self.assertIn('return true;', result)
+        self.assertNotIn('return;', result)
+
+    def test_hidden_message_policy_rejects_cross_account_inputs(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        body = settings.split('public static boolean muteHiddenMessage(', 1)[1].split('public static ', 1)[0]
+        self.assertIn('message.currentAccount != account', body)
+        self.assertLess(body.index('message.currentAccount != account'), body.index('matchesHiddenPeer('))
+        listed = settings.split('public static boolean isListed(', 1)[1].split('public static ', 1)[0]
+        self.assertIn('getClientUserId() != owner) return false;', listed)
+        self.assertLess(listed.index('getClientUserId() != owner'), listed.index('hiddenUsers(context'))
 
 if __name__ == '__main__': unittest.main()
