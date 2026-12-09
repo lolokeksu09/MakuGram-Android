@@ -20,6 +20,15 @@ public final class MediaFitPolicy {
         return Math.min(nativeFit, Math.min(sourceWidth / bitmapWidth, sourceHeight / bitmapHeight));
     }
 
+    /** Display geometry for a stored photo; mirrors native quarter-turn orientation. */
+    public static String resolution(int width, int height, int rotationDegrees) {
+        if (width <= 0 || height <= 0) return null;
+        if (rotationDegrees % 90 == 0 && Math.floorMod(rotationDegrees, 180) == 90) {
+            return height + " × " + width;
+        }
+        return width + " × " + height;
+    }
+
     /** Prefer the largest positive pixel area; keep the first candidate on ties. */
     public static boolean preferDimensions(int width, int height, int currentWidth, int currentHeight) {
         if (width <= 0 || height <= 0) return false;

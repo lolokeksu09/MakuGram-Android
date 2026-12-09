@@ -454,6 +454,7 @@ class MediaSettingsOverlayTest(unittest.TestCase):
         from apply_overlay import MEDIA_ATTACH_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in MEDIA_ATTACH_REPLACEMENTS), MEDIA_ATTACH_REPLACEMENTS)
         self.assertIn("entry.highQuality != null || entry.isVideo || entry.editedInfo != null", result)
+        self.assertIn("entry.isCropped || entry.isPainted || entry.isFiltered || entry.isLivePhoto", result)
         self.assertIn("parentAlert.baseFragment.getCurrentAccount() != parentAlert.currentAccount", result)
         self.assertIn("makuApplyDefaultPhotoQuality(object);\n            object.highQuality = object.isHighQuality();", result)
         self.assertIn("makuApplyDefaultPhotoQuality(entry);\n            selectedPhotos.put(entry.imageId, entry);", result)
@@ -490,7 +491,7 @@ class MediaSendPreviewOverlayTest(unittest.TestCase):
                        'currentEditMode == EDIT_MODE_NONE', 'parentChatActivity.getCurrentAccount() == currentAccount',
                        'parentChatActivity.getChatMode() == ChatActivity.MODE_DEFAULT',
                        'photoEntry.highQuality == null', '!photoEntry.isVideo && !photoEntry.isLivePhoto()',
-                       'photoEntry.editedInfo == null', 'UserConfig.getInstance(currentAccount).getClientUserId()'):
+                       'photoEntry.editedInfo == null', '!photoEntry.isCropped && !photoEntry.isPainted && !photoEntry.isFiltered',\n                       'UserConfig.getInstance(currentAccount).getClientUserId()'):
             self.assertIn(marker, result)
         self.assertEqual(result.count('photoEntry.highQuality = true;'), 1)
         self.assertLess(result.index('photoEntry.highQuality = true;'), result.index('highQuality = photoEntry.isHighQuality();'))
@@ -505,6 +506,8 @@ class MediaSendPreviewOverlayTest(unittest.TestCase):
         self.assertIn("sendPhotoType == 0 && !isDocumentsPicker", result)
         self.assertIn("parentChatActivity.getCurrentAccount() == currentAccount", result)
         self.assertIn("MakuSettings.localMediaResolutionSubtitle", result)
+        self.assertIn("!sendPhotoTypeIsPollMedia && !sendPhotoTypeIsPollMediaEdit", result)
+        self.assertIn("currentEditMode == EDIT_MODE_NONE && object instanceof MediaController.PhotoEntry", result)
         self.assertIn('actionBarContainer.setSubtitle(customSub != null ? customSub : "");', result)
 
 class FullscreenMediaSelectionOverlayTest(unittest.TestCase):
@@ -1254,5 +1257,15 @@ class AccountAndProfileRegressionTest(unittest.TestCase):
         listed = settings.split('public static boolean isListed(', 1)[1].split('public static ', 1)[0]
         self.assertIn('getClientUserId() != owner) return false;', listed)
         self.assertLess(listed.index('getClientUserId() != owner'), listed.index('hiddenUsers(context'))
+
+class MediaGeometryRegressionTest(unittest.TestCase):
+    def test_local_resolution_and_wheel_scope(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        local = settings.split('public static CharSequence localMediaResolutionSubtitle(', 1)[1].split('public static ', 1)[0]
+        self.assertIn('MediaFitPolicy.resolution(entry.width, entry.height,', local)
+        self.assertIn('entry.isVideo ? 0 : entry.orientation', local)
+        from apply_overlay import MEDIA_VIEWER_REPLACEMENTS
+        self.assertIn('currentMessageObject.currentAccount == currentAccount', MEDIA_VIEWER_REPLACEMENTS[1][1])
 
 if __name__ == '__main__': unittest.main()

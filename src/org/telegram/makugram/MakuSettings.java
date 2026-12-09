@@ -429,8 +429,10 @@ public final class MakuSettings {
         if (owner <= 0) return nativeSubtitle;
         try { if (!prefs(context, owner).getBoolean("showMediaResolution", false)) return nativeSubtitle; }
         catch (ClassCastException invalid) { return nativeSubtitle; }
-        // These are stored source dimensions, not a promise about the outgoing encoded file.
-        String resolution = entry.width + " × " + entry.height;
+        // PhotoViewer applies PhotoEntry.orientation to the displayed photo.
+        // Video dimensions remain stored source dimensions, not encoded output geometry.
+        String resolution = MediaFitPolicy.resolution(entry.width, entry.height,
+                entry.isVideo ? 0 : entry.orientation);
         return android.text.TextUtils.isEmpty(nativeSubtitle) ? resolution : android.text.TextUtils.concat(nativeSubtitle, " · ", resolution);
     }
 

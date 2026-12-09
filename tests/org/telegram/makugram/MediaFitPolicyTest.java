@@ -28,6 +28,15 @@ public final class MediaFitPolicyTest {
                 || MediaFitPolicy.preferDimensions(300, 400, 400, 300)) {
             throw new AssertionError("positive pixel area, overflow and stable ties");
         }
+        if (!"4000 × 3000".equals(MediaFitPolicy.resolution(4000, 3000, 0))
+                || !"3000 × 4000".equals(MediaFitPolicy.resolution(4000, 3000, 90))
+                || !"4000 × 3000".equals(MediaFitPolicy.resolution(4000, 3000, 180))
+                || !"3000 × 4000".equals(MediaFitPolicy.resolution(4000, 3000, 270))
+                || !"3000 × 4000".equals(MediaFitPolicy.resolution(4000, 3000, -90))
+                || !"4000 × 3000".equals(MediaFitPolicy.resolution(4000, 3000, 45))
+                || MediaFitPolicy.resolution(0, 3000, 90) != null) {
+            throw new AssertionError("source resolution and orientation");
+        }
         System.out.println("MediaFitPolicyTest passed");
     }
 }
