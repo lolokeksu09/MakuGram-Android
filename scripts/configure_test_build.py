@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from apply_overlay import once
+from google_repo_first import prioritize_google
 
 PIN = "7606ec2c479e52973bb7f6bee76ce30dfa925370"
 if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("arm64-v8a", "x86_64")):
@@ -18,6 +19,16 @@ pending = {}
 def edit(path, old, new):
     p = root / path
     pending[p] = once(pending.get(p, p.read_text(encoding="utf-8")), old, new)
+
+# AndroidX artifacts are hosted by Google Maven. Avoid querying Central for them.
+# Keep the upstream repository set and dependency versions unchanged.
+for path, indent in [
+    ("build.gradle", "        "),
+    ("TMessagesProj/build.gradle", "    "),
+    ("TMessagesProj_AppStandalone/build.gradle", "    "),
+]:
+    p = root / path
+    pending[p] = prioritize_google(p.read_text(encoding="utf-8"), indent)
 
 edit("gradle.properties", "APP_PACKAGE=org.telegram.messenger", "APP_PACKAGE=dev.ventry.makugram")
 vars_path = "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"

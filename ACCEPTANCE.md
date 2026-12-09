@@ -68,3 +68,7 @@ Explicit [maku-handset] port push uses existing personal-test ARM64 configuratio
 ## Port 077 — full build independent of recipient availability
 
 Port 076 run 48365103031 failed before compilation because the GitHub owner key endpoint contained no supported public SSH keys. Source verification 48365103023/48365117524 passed. Move recipient preparation after complete APK assembly and independent verification. Missing recipients yield explicit no-handoff status; no plaintext upload or encryption fallback. Other encryption errors remain failures. Full ARM64 build requested, with [maku-handset] marker. APK delivery requires a supported public key whose matching private key is controlled by the user. Pending CI.
+
+## Port 078 — route AndroidX resolution to Google Maven
+
+Port 077 run 48379112109 failed resolving androidx.fragment:fragment:1.8.9 from Maven Central (HTTP 429 and 49 identical-cause failures); source checks passed. Pinned upstream build.gradle buildscript and both module build.gradle repositories declare Central before Google despite settings.gradle using Google first. Personal-test configuration now routes Google first and excludes AndroidX groups from Central, keeping repository URLs and dependency versions unchanged. Exact anchors are validated before writes; four focused fixtures check ordering, preservation and anchor failure. Does not guarantee Central availability for dependencies actually hosted there. Full ARM64 [maku-handset] rerun; encrypted delivery still requires user-controlled recipient key. No app implementation changed.

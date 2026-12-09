@@ -13,6 +13,7 @@ on:
     paths:
       - '.github/workflows/android-debug.yml'
       - 'scripts/configure_test_build.py'
+      - 'scripts/google_repo_first.py'
       - 'scripts/configure_build.py'
       - 'scripts/check_apk_layout.py'
       - 'scripts/verify_candidate.py'
@@ -59,6 +60,7 @@ jobs:
           python3 tests/test_apk_layout.py
           python3 tests/test_verify_candidate.py
           python3 tests/test_port_inventory.py
+          python3 tests/test_google_repo_first.py
           python3 tests/test_emulator_preflight.py
       - name: Check configuration availability
         id: config
