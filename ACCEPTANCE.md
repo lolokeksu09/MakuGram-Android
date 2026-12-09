@@ -28,3 +28,7 @@ Use a dedicated emulator or isolated test profile and test account, exact APK ha
 | Build | Verify actual APK and signer; install only in isolated environment; no production update claim for ephemeral signer. |
 
 Do not merge or publish solely because source CI is green. Production signing and update compatibility require separate authorization and evidence.
+
+## Port 068 — startup smoke gate
+
+Port 067 ARM64 full APK assembly, signature, digest, CRC and independent verification PASS: run 48293295492, revision 5f3c0884cd98cd4288f0fda192ae30df5aa90da3. No APK uploaded. An explicit [maku-emulator] push on the port branch builds a separate x86_64 test APK, validates its exact metadata and installs it on a fresh API 35 emulator in the same runner. It checks foreground activity, stable main process, UI hierarchy, PNG screenshot and crash buffer. No APK or personal data uploaded. No login, account features, production update or ARM64 runtime acceptance. A missing KVM or failed emulator is a failure, not PASS. Port 068 execution pending.

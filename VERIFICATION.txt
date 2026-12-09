@@ -1,8 +1,6 @@
-Recorded evidence: Port 066, b2555cb582fd5063cd1ab9d901ab9f57703ea595
-PASS: source verification, push run 48279548351 and PR run 48279559384
-PASS: 15 JVM test programs, including 81 SpamFilter cases; 108 overlay tests; 3 metadata, 4 layout and 5 candidate fixture tests
-PASS: Android library Java compilation, run 48279548812 (compile-only; full assembly, signature verification and upload skipped)
-PASS: exact 40 desktop setting keys compared to PORT_MATRIX.md; W4/P33/R3, not device-certified
-NOT RUN for Port 066: full APK assembly, independent artifact verification, install/update, device/emulator acceptance, production signing/release
-Port 067: explicit full test assembly/verification gate on the port branch; no configured credentials or artifact upload for this push. CI pending.
-This file records past evidence, not a guarantee for later revisions.
+Recorded evidence: Port 067, 5f3c0884cd98cd4288f0fda192ae30df5aa90da3
+PASS: source verification 48293295606 / 48293306204; 108 overlay + 14 Python fixture tests
+PASS: full ARM64 debug APK assembly and independent package/signature/digest/CRC verification, run 48293295492
+NOT RUN: ARM64 runtime, account-level functional device QA, install/update compatibility, production signing/release
+Port 068: separate x86_64 emulator startup smoke gate, execution pending.
+No downloadable APK from Port 067. Evidence applies only to recorded revision.

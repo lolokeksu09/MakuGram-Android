@@ -56,6 +56,13 @@ class MetadataTest(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 self.info(**kwargs)
 
+    def test_emulator_mode_requires_x86_64_only(self):
+        x86 = BADGING.replace("arm64-v8a", "x86_64")
+        self.assertEqual(self.info(badging=x86, mode="emulator-test")["abis"], ["x86_64"])
+        for badging in (BADGING, x86.replace("'x86_64'", "'x86_64' 'arm64-v8a'")):
+            with self.assertRaises(ValueError):
+                self.info(badging=badging, mode="emulator-test")
+
     def test_configured_debug_can_have_multiple_abis(self):
         result = self.info(badging=BADGING.replace("'arm64-v8a'", "'arm64-v8a' 'x86_64'"), mode="apk")
         self.assertEqual(result["abis"], ["arm64-v8a", "x86_64"])

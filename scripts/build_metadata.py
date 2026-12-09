@@ -20,7 +20,7 @@ def single(pattern, text, label):
 def describe(apk, badging, certs, overlay, mode, run_id, attempt):
     if not re.fullmatch(r"[a-f0-9]{40}", overlay):
         raise ValueError("Invalid overlay commit")
-    if mode not in ("apk", "personal-test"):
+    if mode not in ("apk", "personal-test", "emulator-test"):
         raise ValueError("Unknown build mode")
     if not re.fullmatch(r"[1-9][0-9]*", run_id) or not re.fullmatch(r"[1-9][0-9]*", attempt):
         raise ValueError("Invalid CI run identity")
@@ -35,7 +35,8 @@ def describe(apk, badging, certs, overlay, mode, run_id, attempt):
                     certs, "signer fingerprint").lower()
     native = single(r"^native-code: ([^\r\n]+)\r?$", badging, "native ABI list")
     abis = re.findall(r"'([a-zA-Z0-9_-]+)'", native)
-    if not abis or len(set(abis)) != len(abis) or mode == "personal-test" and abis != ["arm64-v8a"]:
+    expected_abi = {"personal-test": "arm64-v8a", "emulator-test": "x86_64"}.get(mode)
+    if not abis or len(set(abis)) != len(abis) or (expected_abi is not None and abis != [expected_abi]):
         raise ValueError("Unexpected ABI list")
     apk = pathlib.Path(apk)
     with apk.open("rb") as stream:

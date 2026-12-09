@@ -28,7 +28,7 @@ def main():
     parser.add_argument("directory", type=pathlib.Path)
     parser.add_argument("tools", type=pathlib.Path)
     parser.add_argument("overlay")
-    parser.add_argument("mode", choices=["apk", "personal-test"])
+    parser.add_argument("mode", choices=["apk", "personal-test", "emulator-test"])
     parser.add_argument("run_id")
     parser.add_argument("attempt")
     parser.add_argument("expected_signer")

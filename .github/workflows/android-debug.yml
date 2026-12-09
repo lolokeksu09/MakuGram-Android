@@ -16,6 +16,7 @@ on:
       - 'scripts/configure_build.py'
       - 'scripts/check_apk_layout.py'
       - 'scripts/verify_candidate.py'
+      - 'scripts/emulator_smoke.py'
       - 'tests/**'
       - 'test.sh'
       - 'prepare.sh'
@@ -59,6 +60,7 @@ jobs:
       - name: Check configuration availability
         id: config
         env:
+          PORT_EMULATOR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-emulator]') }}
           PORT_ACCEPTANCE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-acceptance]') }}
           MAKU_API_ID: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_ID || '' }}
           MAKU_API_HASH: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_HASH || '' }}
@@ -66,8 +68,15 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/port/026-forward-without-author ]]; then
-            echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
             echo 'upload=false' >> "$GITHUB_OUTPUT"
+            if [[ "$PORT_EMULATOR" == true ]]; then
+              echo 'mode=emulator-test' >> "$GITHUB_OUTPUT"
+              echo 'compile_only=false' >> "$GITHUB_OUTPUT"
+              echo 'abi=x86_64' >> "$GITHUB_OUTPUT"
+              echo 'Mode: isolated emulator smoke (no configured credentials or artifact upload)'
+              exit 0
+            fi
+            echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
             if [[ "$PORT_ACCEPTANCE" == true ]]; then
               echo 'compile_only=false' >> "$GITHUB_OUTPUT"
               echo 'Mode: full personal-test APK acceptance (no configured credentials or artifact upload)'
@@ -91,7 +100,7 @@ jobs:
             exit 1
           fi
       - name: Cache Gradle dependencies and wrapper (personal test only)
-        if: steps.config.outputs.mode == 'personal-test'
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
@@ -119,7 +128,7 @@ jobs:
           test -f "$ANDROID_HOME/ndk/27.2.12479018/source.properties"
           test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"
       - name: Install native compiler cache
-        if: steps.config.outputs.mode == 'personal-test'
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         run: |
           set -euo pipefail
           if [[ ! -x /usr/bin/ccache ]]; then
@@ -128,21 +137,21 @@ jobs:
           fi
           /usr/bin/ccache --version
       - name: Restore native compiler cache
-        if: steps.config.outputs.mode == 'personal-test'
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/makugram-ccache
-          key: makugram-native-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-arm64-ndk27.2.12479018-7606ec2c-${{ hashFiles('scripts/configure_test_build.py') }}
+          key: makugram-native-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-7606ec2c-${{ hashFiles('scripts/configure_test_build.py') }}
       - name: Configure native compiler cache
-        if: steps.config.outputs.mode == 'personal-test'
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         env:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
         run: |
           /usr/bin/ccache --max-size=3G
           /usr/bin/ccache --zero-stats
       - name: Configure private no-Firebase test
-        if: steps.config.outputs.mode == 'personal-test'
-        run: python3 scripts/configure_test_build.py "$RUNNER_TEMP/telegram"
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
+        run: python3 scripts/configure_test_build.py "$RUNNER_TEMP/telegram" "${{ steps.config.outputs.abi || 'arm64-v8a' }}"
       - name: Configure separate app identity and debug signing
         if: steps.config.outputs.mode == 'apk'
         env:
@@ -178,7 +187,7 @@ jobs:
           CCACHE_BASEDIR: ${{ runner.temp }}/telegram
         run: bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
       - name: Report native cache effectiveness
-        if: always() && steps.config.outputs.mode == 'personal-test'
+        if: always() && (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         env:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
         run: |
@@ -218,10 +227,27 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/verify_candidate.py candidate "$ANDROID_HOME/build-tools/36.0.0" "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EXPECTED_SIGNER"
+      - name: Install Android 35 emulator
+        if: steps.config.outputs.mode == 'emulator-test'
+        run: |
+          set -euo pipefail
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Fresh emulator startup smoke
+        if: steps.config.outputs.mode == 'emulator-test'
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd --name maku-ci-smoke --package 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" @maku-ci-smoke -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -accel on > "$RUNNER_TEMP/maku-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          python3 scripts/emulator_smoke.py candidate
       - name: Record full candidate acceptance
         if: steps.config.outputs.compile_only == 'false'
         run: |
-          printf 'APK assembly and independent verification PASS for `%s`. Device acceptance not performed.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'APK assembly and independent verification PASS for `%s`. Full functional device acceptance not performed.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: steps.config.outputs.compile_only == 'false' && steps.config.outputs.upload == 'true'
         with:
