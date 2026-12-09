@@ -76,3 +76,7 @@ Port 077 run 48379112109 failed resolving androidx.fragment:fragment:1.8.9 from 
 ## Port 078 — owner-supplied dedicated delivery recipient
 
 Previous full ARM64 run 48382163736, exact revision 444edc5e950a1f04e187f17358f7f14ebd1c1f56, passed assembly in 20m23s and independent APK verification; artifact unavailable because no supported account public key was found. Owner explicitly supplied a dedicated Ed25519 public key for encrypted APK delivery. Pin only that key (fingerprint SHA256:c7HDTiMCf+0XV4oXz7nLruZfdZvyKToKekicYWiTiQ4), verify fingerprint at preparation and sealing, and remove dynamic account-key retrieval. No private key, login credentials, plaintext APK or production signing material is published. Full ARM64 rebuild and encrypted artifact upload requested; pending CI.
+
+## Port 079 — bounded Maven Central rate-limit recovery
+
+Port 078 run 48395324391 failed on both attempts with HTTP 429 retrieving kotlinx-coroutines-core 1.8.1. No APK or encryption ran. Add a streaming Gradle wrapper with at most two retries after 90/180 seconds, only on the observed Maven Central 429 signature; other errors and exhausted retry budget preserve failing exit status. Refresh Gradle cache namespace by ABI, restoring prior pinned toolchain cache. No dependency versions or repositories changed. Six regression fixtures cover recovery, failure, bounded retries and subprocess output classification. Owner recipient SSH SHA-256 independently recomputed from decoded public key blob and matches pinned fingerprint. Full ARM64 encrypted handoff requested. CI pending.

@@ -20,6 +20,7 @@ on:
       - 'scripts/emulator_smoke.py'
       - 'scripts/run_emulator_smoke.sh'
       - 'scripts/seal_test_candidate.sh'
+      - 'scripts/gradle_network_retry.py'
       - 'tests/**'
       - 'test.sh'
       - 'prepare.sh'
@@ -60,6 +61,7 @@ jobs:
           python3 tests/test_apk_layout.py
           python3 tests/test_verify_candidate.py
           python3 tests/test_port_inventory.py
+          python3 tests/test_gradle_network_retry.py
           python3 tests/test_google_repo_first.py
           python3 tests/test_emulator_preflight.py
       - name: Check configuration availability
@@ -119,7 +121,9 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: makugram-gradle-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2
+          key: makugram-gradle-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}
+          restore-keys: |
+            makugram-gradle-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2
       - name: Prepare pinned Telegram Android checkout
         run: bash prepare.sh "$RUNNER_TEMP/telegram"
       # ubuntu-latest moved to 26.04, where sdkmanager was not on PATH.
@@ -190,7 +194,7 @@ jobs:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
           CCACHE_BASEDIR: ${{ runner.temp }}/telegram
         run: |
-          bash gradlew :TMessagesProj:compileDebugJavaWithJavac --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj:compileDebugJavaWithJavac --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
           printf 'Android library Java compilation PASS for `%s`\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Compile debug APK
         if: steps.config.outputs.compile_only == 'false'
@@ -198,7 +202,7 @@ jobs:
         env:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
           CCACHE_BASEDIR: ${{ runner.temp }}/telegram
-        run: bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+        run: python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
       - name: Report native cache effectiveness
         if: always() && (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         env:
