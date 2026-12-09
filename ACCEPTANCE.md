@@ -44,3 +44,7 @@ Separate diagnostic branch qa/port-070-emulator-preflight, based on Port 069. Th
 ## Port 071 — repair missing emulator host runtime
 
 Port 070 independent boot-only run 48341702557 failed with exit 127: QEMU could not load libpulse.so.0. KVM check passed. Install the Ubuntu libpulse0 package in both emulator preflight and full smoke setup, check linker cache and emulator version before AVD creation. No Gradle dependency changes or application changes. Fix tested on the isolated QA branch first; Port 069 active retry is not modified. Boot verification pending.
+
+## Port 072 — explicit AVD registration
+
+Port 071 run 48344534525: libpulse0, QEMU version and KVM PASS. Boot-only failed after the interactive custom hardware profile prompt and before ADB/emulator startup. The exact AVD registration failure is not established because the previous inventory command was filtered. Use a fresh shared ANDROID_USER_HOME/ANDROID_EMULATOR_HOME/ANDROID_AVD_HOME and explicit pixel_2 device profile/path; assert both registration and config files, print inventories. Do not mask failures. Retry boot-only before a full rebuild. Port 069 retry 48338035836 completed x86_64 assembly and APK verification but failed with the old missing libpulse0 condition.
