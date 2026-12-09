@@ -45,3 +45,7 @@ java -cp "$work" org.telegram.makugram.MediaSendLayoutPolicyTest
 # Port 048: subscriber refresh cadence and scope boundaries.
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/SubscriberRefreshPolicy.java tests/org/telegram/makugram/SubscriberRefreshPolicyTest.java
 java -cp "$work" org.telegram.makugram.SubscriberRefreshPolicyTest
+
+# Port 063: distinguish acknowledged, uncertain and unsent moderation results.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/ModerationResult.java tests/org/telegram/makugram/ModerationResultTest.java
+java -cp "$work" org.telegram.makugram.ModerationResultTest

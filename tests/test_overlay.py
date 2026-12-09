@@ -491,7 +491,8 @@ class MediaSendPreviewOverlayTest(unittest.TestCase):
                        'currentEditMode == EDIT_MODE_NONE', 'parentChatActivity.getCurrentAccount() == currentAccount',
                        'parentChatActivity.getChatMode() == ChatActivity.MODE_DEFAULT',
                        'photoEntry.highQuality == null', '!photoEntry.isVideo && !photoEntry.isLivePhoto()',
-                       'photoEntry.editedInfo == null', '!photoEntry.isCropped && !photoEntry.isPainted && !photoEntry.isFiltered',\n                       'UserConfig.getInstance(currentAccount).getClientUserId()'):
+                       'photoEntry.editedInfo == null', '!photoEntry.isCropped && !photoEntry.isPainted && !photoEntry.isFiltered',
+                       'UserConfig.getInstance(currentAccount).getClientUserId()'):
             self.assertIn(marker, result)
         self.assertEqual(result.count('photoEntry.highQuality = true;'), 1)
         self.assertLess(result.index('photoEntry.highQuality = true;'), result.index('highQuality = photoEntry.isHighQuality();'))
@@ -1267,5 +1268,16 @@ class MediaGeometryRegressionTest(unittest.TestCase):
         self.assertIn('entry.isVideo ? 0 : entry.orientation', local)
         from apply_overlay import MEDIA_VIEWER_REPLACEMENTS
         self.assertIn('currentMessageObject.currentAccount == currentAccount', MEDIA_VIEWER_REPLACEMENTS[1][1])
+
+class ModerationResultRegressionTest(unittest.TestCase):
+    def test_explicit_report_and_stale_callbacks(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'src/org/telegram/makugram/MakuModeration.java').read_text(encoding='utf-8')
+        self.assertIn('if (started[0] || !valid.getAsBoolean()', source)
+        self.assertIn('if (ended || next != item) return;', source)
+        self.assertIn('int attempted = 0;', source)
+        self.assertIn('ModerationResult.of(targets.size(), attempted, applied, skipped)', source)
+        self.assertIn('report.unconfirmed', source)
+        self.assertIn('report.notAttempted', source)
 
 if __name__ == '__main__': unittest.main()

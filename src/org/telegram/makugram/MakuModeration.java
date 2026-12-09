@@ -61,12 +61,14 @@ public final class MakuModeration {
         String message = tr("Бессрочная блокировка в этом чате без удаления сообщений. Администраторы и неподтверждённые участники будут пропущены; при ошибке очередь остановится.\n\n",
                 "Permanent ban in this chat without deleting messages. Administrators and unverified members are skipped; an error stops the queue.\n\n")
                 + names + (applicant ? tr("\nЗаявка на вступление отдельно не отклоняется.", "\nThe join request is not separately declined.") : "");
+        final boolean[] started = { false };
         fragment.showDialog(new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider())
                 .setTitle(title).setMessage(message)
                 .setNegativeButton(tr("Отмена", "Cancel"), null)
                 .setPositiveButton(tr("Заблокировать", "Ban"), (d, w) -> {
-                    if (!valid.getAsBoolean() || !canBan(account, owner, chatId) || fragment.isPaused()
+                    if (started[0] || !valid.getAsBoolean() || !canBan(account, owner, chatId) || fragment.isPaused()
                             || fragment.getParentActivity() == null) return;
+                    started[0] = true;
                     start.run();
                     new Session(fragment, account, owner, chatId, targets, applicant, valid, finish).begin();
                 }).create());
@@ -84,6 +86,7 @@ public final class MakuModeration {
         AlertDialog progress;
         boolean cancelled, ended;
         int next, applied, skipped;
+        int attempted = 0;
         Session(BaseFragment fragment, int account, long owner, long chatId, List<TLRPC.User> targets,
                 boolean applicant, BooleanSupplier valid, Runnable finish) {
             this.fragment = fragment; this.activity = fragment.getParentActivity();
@@ -111,6 +114,7 @@ public final class MakuModeration {
             if (!active()) { end(true); return; }
             if (next == targets.size()) { end(false); return; }
             TLRPC.User user = targets.get(next++);
+            final int item = next;
             MessagesController mc = MessagesController.getInstance(account);
             TLRPC.User current = mc.getUser(user.id);
             if (!candidate(current, owner)) { skipped++; step(); return; }
@@ -123,6 +127,7 @@ public final class MakuModeration {
             lookup.participant = peer;
             ConnectionsManager.getInstance(account).sendRequest(lookup, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (ended || next != item) return;
                     if (!active()) { end(true); return; }
                     if (response instanceof TLRPC.TL_channels_channelParticipant && error == null) {
                         TLRPC.ChannelParticipant p = ((TLRPC.TL_channels_channelParticipant) response).participant;
@@ -139,8 +144,10 @@ public final class MakuModeration {
                     request.banned_rights = new TLRPC.TL_chatBannedRights();
                     request.banned_rights.view_messages = true;
                     request.banned_rights.until_date = 0;
+                    attempted++;
                     ConnectionsManager.getInstance(account).sendRequest(request, (result, failure) ->
                         AndroidUtilities.runOnUIThread(() -> {
+                            if (ended || next != item) return;
                             if (failure != null || !(result instanceof TLRPC.Updates)
                                     || UserConfig.getInstance(account).getClientUserId() != owner) {
                                 end(true); return;
@@ -164,10 +171,11 @@ public final class MakuModeration {
             if (activity == null || activity.isFinishing() || activity.isDestroyed() || fragment.isPaused()
                     || fragment.getParentActivity() != activity
                     || UserConfig.getInstance(account).getClientUserId() != owner) return;
-            String summary = tr("Подтверждённых блокировок: ", "Confirmed bans: ") + applied
-                    + tr("\nПропущено: ", "\nSkipped: ") + skipped
-                    + tr("\nНе подтверждено / не выполнено: ", "\nUnconfirmed / not attempted: ")
-                    + (targets.size() - applied - skipped);
+            ModerationResult report = ModerationResult.of(targets.size(), attempted, applied, skipped);
+            String summary = tr("Подтверждённых блокировок: ", "Confirmed bans: ") + report.confirmed
+                    + tr("\nПропущено: ", "\nSkipped: ") + report.skipped
+                    + tr("\nОтправлено, не подтверждено: ", "\nSent, not confirmed: ") + report.unconfirmed
+                    + tr("\nНе отправлено: ", "\nNot sent: ") + report.notAttempted;
             if (interrupted) summary += tr("\nОперация остановлена. Проверьте состояние участников; автоматического повтора нет.",
                     "\nStopped. Check participant status; no automatic retry.");
             fragment.showDialog(new AlertDialog.Builder(activity, fragment.getResourceProvider())
