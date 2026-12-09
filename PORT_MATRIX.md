@@ -373,3 +373,8 @@ Desktop streamerMode (settings_makugram.cpp) и pinned ShareDialogCell/HintDialo
 ### Port 055 — компактные папки и inline-реакции, ремонт CI Port 054
 
 Port 054 run 48229581718: 93 overlay tests PASS; exact source checkout FAIL (ShareDialogCell.java отсутствовал в sparse checkout). Добавлены три отсутствующих исходника и ReactionsLayoutInBubble.java; регрессия сверяет список Java путей overlay с workflow. Desktop compactChatList/disableReactionAnimations и pinned DialogsAdapter/DialogCell/ReactionsLayoutInBubble: обычные архивные и folder1/folder2 строки включены через общий makuCompactFor (bind, измерение, scroll gap); special rows, forum/community, premium tags, picker и transitions сохраняются. Inline animation guard использует аккаунт messageObject, исключает теги, paid и effect, не меняет реакцию и layout. Новый CI/APK/device pending; W4/P33/R3, 37/40.
+
+
+### Port 056 — ручная проверка обновлений и приватность номера
+
+Desktop CheckForUpdates (settings_makugram.cpp) не переносится буквально: Android-репозиторий на момент проверки не содержит релизов, а тестовые APK имеют временную подпись. В About добавлены отдельные ссылки на Releases и Android debug workflow, предупреждение о подписи и риске удаления данных. Нет автоматического сравнения версий, загрузки или установки. В Privacy — переход в нативный PrivacyControlActivity(PRIVACY_RULES_TYPE_PHONE) с проверкой аккаунта, без автоматического изменения правил. Port 055 CI PASS (48230866941, 48230859345); новые проверки CI/APK/device pending. W4/P33/R3, 37/40; три R не переводятся в реализованные.

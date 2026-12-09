@@ -316,3 +316,8 @@ Streamer Mode masks avatar drawing in the native share picker, quick contacts, j
 ## Port 055 — compact archive/folders and inline reaction effects
 
 Extend the existing compact row policy to ordinary archive and native folder-list rows while retaining native special rows, forum/community and premium-tag geometry. Suppress ordinary transient inline reaction animation using the bound message account; retain native reaction state, tags and paid effects. Fix Port 054 verification sparse checkout (run 48229581718, 93 tests passed but missing ShareDialogCell.java); add all four new source paths and a coverage regression. New CI/APK/device QA pending.
+
+
+## Port 056 — manual Android update entry and phone privacy
+
+The About page provides manual links to the Android repository releases and Android debug workflow. No release was present when checked. No in-app download, automatic version comparison, authentication token, installer or upstream Windows update is used. Debug candidates may have different signing keys; do not uninstall to update. Privacy adds an explicit account-validated entry to Telegram's native phone visibility settings; the local phone-header preference remains separate and no privacy rule changes automatically. Port 055 verification PASS (48230866941 / 48230859345). New overlay checks and Android/device QA pending; no claim of automatic updater parity.

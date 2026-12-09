@@ -296,6 +296,15 @@ public final class MakuSettingsActivity extends BaseFragment {
                 CheckBox blocked = toggle(tr("Скрывать сообщения заблокированных в группах и каналах", "Hide blocked users' messages in groups and channels"), prefs.getBoolean("hideMessagesFromBlocked", false));
                 label(tr("Использует известный клиенту список блокировок автора и бота-посредника. Личные чаты, альбомы и специальные режимы не затрагиваются.", "Uses the client's known block list for authors and via-bots. Private chats, albums and special modes are unaffected."), false);
                 CheckBox phone = toggle(tr("Скрывать номер в шапке настроек", "Hide phone in settings header"), prefs.getBoolean("hidePhoneNumberInSettings", false));
+                label(tr("Локальная настройка не меняет видимость номера для других пользователей Telegram.", "This local setting does not change who can see your phone number in Telegram."), false);
+                button(tr("Кто видит мой номер в Telegram", "Who can see my phone number in Telegram"), () -> {
+                    if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()
+                            || isPaused() || getParentActivity() == null) return;
+                    getContactsController().loadPrivacySettings();
+                    org.telegram.ui.PrivacyControlActivity nativePrivacy = new org.telegram.ui.PrivacyControlActivity(org.telegram.messenger.ContactsController.PRIVACY_RULES_TYPE_PHONE);
+                    nativePrivacy.setCurrentAccount(getCurrentAccount());
+                    presentFragment(nativePrivacy);
+                });
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("hidePhoneNumberInSettings", phone.isChecked()).putBoolean("hideMessagesFromBlocked", blocked.isChecked()).apply();
@@ -495,6 +504,10 @@ public final class MakuSettingsActivity extends BaseFragment {
         button(tr("Поддержать автора оригинала", "Support the original author"), () -> openAboutLink("https://boosty.to/adderly"));
         label(tr("Обновления Android-порта", "Android port updates"), true);
         label(tr("Автоматическое обновление пока недоступно. Установочный файл Windows не подходит для Android.", "Automatic updates are not available yet. The Windows installer is not compatible with Android."), false);
+        button(tr("Проверить обновления Android", "Check Android updates"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
+        button(tr("Проверить тестовые сборки", "Check test builds"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml"));
+        label(tr("Откроется GitHub в браузере; может потребоваться вход с доступом к репозиторию. Если релизов нет, обновление не опубликовано. Сборка CI не является релизом.", "GitHub opens in the browser; signing in with repository access may be required. If no releases are listed, no update has been published. A CI build is not a release."), false);
+        label(tr("Устанавливайте APK только из доверенного источника с тем же именем пакета и совместимой подписью. Тестовые сборки могут иметь разные ключи. Не удаляйте установленный клиент ради обновления: это может привести к потере локальных данных.", "Install APKs only from a trusted source with the same package name and compatible signing identity. Test builds may use different keys. Do not uninstall the existing client to update: local data may be lost."), false);
         button(tr("Репозиторий Android-порта (ограниченный доступ)", "Android port repository (restricted access)"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android"));
     }
 

@@ -931,9 +931,14 @@ class AboutPageSourceTest(unittest.TestCase):
         self.assertIn('case ABOUT:\n                showAbout(context);', source)
         for url in ('https://github.com/MarkAdderly/MakuGram', 'https://t.me/adderly324',
                     'https://youtube.com/@makuadarii', 'https://boosty.to/adderly',
-                    'https://github.com/lolokeksu09/MakuGram-Android'):
+                    'https://github.com/lolokeksu09/MakuGram-Android',
+                    'https://github.com/lolokeksu09/MakuGram-Android/releases',
+                    'https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('button(tr('), 5)
+        self.assertEqual(about.count('button(tr('), 7)
+        self.assertIn('compatible signing identity', about)
+        self.assertIn('Do not uninstall the existing client', about)
+        self.assertIn('A CI build is not a release', about)
         for marker in ('getPackageInfo(context.getPackageName(), 0)', 'info.versionName',
                        'info.getLongVersionCode()', 'info.versionCode', 'page != Page.ABOUT',
                        '!accountValid()', 'isPaused()', 'Intent.ACTION_VIEW', 'Intent.CATEGORY_BROWSABLE',
@@ -942,6 +947,23 @@ class AboutPageSourceTest(unittest.TestCase):
         for forbidden in ('sendRequest(', 'putExtra(', 'DownloadManager', 'ACTION_INSTALL_PACKAGE',
                           'ACTION_SEND', 'http://'):
             self.assertNotIn(forbidden, about)
+
+class PhonePrivacyNavigationTest(unittest.TestCase):
+    def test_phone_privacy_uses_native_account_scoped_screen(self):
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        privacy = source.split('case PRIVACY:', 1)[1].split('case PROFILE:', 1)[0]
+        action = privacy.split('Who can see my phone number in Telegram', 1)[1].split('                });', 1)[0]
+        for marker in ('!accountValid()', 'UserConfig.selectedAccount != getCurrentAccount()',
+                       'isPaused()', 'getParentActivity() == null',
+                       'getContactsController().loadPrivacySettings()',
+                       'ContactsController.PRIVACY_RULES_TYPE_PHONE',
+                       'nativePrivacy.setCurrentAccount(getCurrentAccount())',
+                       'presentFragment(nativePrivacy)'):
+            self.assertIn(marker, action)
+        self.assertLess(action.index('!accountValid()'), action.index('loadPrivacySettings()'))
+        for forbidden in ('sendRequest(', 'setPrivacyRules', 'prefs.edit()'):
+            self.assertNotIn(forbidden, action)
+        self.assertIn('This local setting does not change who can see your phone number in Telegram.', privacy)
 
 class StoriesRingOverlayTest(unittest.TestCase):
     def test_account_scoped_rings_preserve_ordinary_avatar_and_live_community_paths(self):
