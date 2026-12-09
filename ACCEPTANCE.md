@@ -52,3 +52,11 @@ Port 071 run 48344534525: libpulse0, QEMU version and KVM PASS. Boot-only failed
 ## Port 073 — correct fresh-device package check
 
 Port 072 run 48351433332: AVD registration, ADB connection, API/ABI checks and Android boot observed (33473 ms). Boot-only test failed at pm path of absent target (exit 1), before any APK installation. Wait for package manager, query pm list packages with exact target matching, retain rejection of existing target, add similar-package regression. This is a test harness correction, not proof of application startup.
+
+## Port 074 — smoke harness regression fixtures
+
+Port 073 boot-only run 48352587749 passed. The full APK run 48352726721 is independent and remains in progress at preparation time. Add eleven mock startup-harness cases covering successful flow, wrong digest/ABI, install/launcher/start failure, background activity, restarted process, wrong UI, malformed screenshot and reported crash. These verify the harness's rejection behavior, not an actual Android launch. No change to production source or active APK run. QA branch tests pending.
+
+## Port 075 — verified startup and regression consolidation
+
+Port 073 exact revision 3741508ab530a273c8450d032cd9a27a892e8a43, run 48352726721, job 148477419865: x86_64 debug build SUCCESS in 16m33s, independent candidate verification PASS, fresh Android 15/API 35 install and launcher PASS, foreground UI hierarchy and screenshot checks PASS, stable main process for 15 seconds, crash check PASS. APK SHA-256: 4ed21c44af51d7655023ea469eab6bb3253b024e405cca68962d4e6770cff008. No artifact uploaded. Push/PR checks 48352726877 and 48352741820 passed. Port 074 QA revision 0b4fe2d324a51332bf40615e9de2e8b2f1b080e9, run 48353434384: 15 fixture tests and actual boot-only preflight PASS. Bring the tested fixtures into the working PR and execute in both verification and Android workflows. No app implementation changed. The new revision requires its own CI results; the successful emulator observation applies to Port 073, not a later APK. Next acceptance requires an authorized test account, a separately configured ARM64 candidate with accessible delivery and compatible signer, and real-device feature checks. Do not equate startup with full desktop parity.

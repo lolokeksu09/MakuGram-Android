@@ -380,3 +380,8 @@ Manual debug workflow dispatch accepts an optional exact `expected_sha`; a ref m
 ## Port 067 — final acceptance gate
 
 Port 066 source and Android library compile PASS. Compared all 40 desktop setting keys to the matrix (W4/P33/R3); added inventory regression and an acceptance checklist. An explicit [maku-acceptance] port-branch push runs full personal-test APK assembly and independent verification without configured credentials or artifact upload. Ordinary port pushes remain compile-only. This public repository's acceptance build is not a distributable release. Full build, device acceptance and production release remain separate pending gates. See ACCEPTANCE.md and VERIFICATION.txt.
+
+
+## Port 075 — verified emulator startup
+
+Port 073 full x86_64 debug candidate passed actual API 35 fresh installation, launch, foreground UI and 15-second process stability in run [48352726721](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48352726721). Port 074 passed 15 harness fixtures and boot-only preflight; these tests are now consolidated into the port branch. This does not certify authenticated features, physical ARM64 runtime, or a production update. No APK was published. See ACCEPTANCE.md and VERIFICATION.txt for exact revisions and digest.
