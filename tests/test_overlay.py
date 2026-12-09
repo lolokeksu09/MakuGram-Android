@@ -542,7 +542,8 @@ class FullscreenMediaSelectionOverlayTest(unittest.TestCase):
         method = chat.split("public ArrayList<MessageObject> makuViewerForwardSelection(", 1)[1].split("public boolean makuToggleViewerSelection(", 1)[0]
         for marker in ("makuViewerSelectionState(current, provider) != 1", "selectedMessagesIds[1].size() != 0",
                        "isPeerNoForwards() || hasSelectedNoforwardsMessage()", "count < 2 || count > 100",
-                       "makuSelectableViewerMedia(selected, provider)", "loaded.deleted", "loaded.getGroupId() != 0",
+                       "makuSelectableViewerMedia(selected, provider)", "loaded.deleted", "selected != loaded",
+                       "group.isDocuments", "group.messages.size() > 10", "selectedMessagesIds[0].get(member.getId()) != member",
                        "selectedMessagesIds[0].keyAt(i) != loaded.getId()", "result.add(loaded)"):
             self.assertIn(marker, method)
         self.assertNotIn("selectedMessagesIds[0].clear()", method)
@@ -607,9 +608,9 @@ class CurrencyOverlayTest(unittest.TestCase):
         from apply_overlay import CURRENCY_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in CURRENCY_REPLACEMENTS), CURRENCY_REPLACEMENTS)
         for guard in ("currentEncryptedChat != null", "message.messageOwner.noforwards", "isPeerNoForwards()",
-                      "message.isHiddenSensitive()", "message.messageOwner.entities.isEmpty()",
+                      "message.isHiddenSensitive()", "MakuSettings.isFullyHiddenIncomingMessage",
                       "MakuSettings.shouldConcealMessage", "MakuSettings.hideOrdinaryHistoryMessage",
-                      "CurrencyAmounts.find(message.messageOwner.message)", "getUserConfig().getClientUserId() == owner",
+                      "MakuSettings.visibleCurrencyAmounts(message)", "getUserConfig().getClientUserId() == owner",
                       "options.add(OPTION_MAKU_CURRENCY)"):
             self.assertIn(guard, result)
         self.assertNotIn("sendMessage(", result)
@@ -1052,5 +1053,29 @@ class RequestRefreshOverlayTest(unittest.TestCase):
         self.assertNotIn('sendRequest(req', result.split('public void makuReloadRequests()', 1)[1].split('public void setQuery', 1)[0])
         with self.assertRaises(ValueError):
             patch_mask_surface("", REQUEST_REFRESH_REPLACEMENTS)
+
+class MediaQualityAndFormattedCurrencyTest(unittest.TestCase):
+    def test_video_quality_preserves_explicit_and_native_constraints(self):
+        from apply_overlay import MEDIA_VIDEO_QUALITY_REPLACEMENTS, patch_mask_surface
+        fixture = "\n".join(old for old, _ in MEDIA_VIDEO_QUALITY_REPLACEMENTS)
+        result = patch_mask_surface(fixture, MEDIA_VIDEO_QUALITY_REPLACEMENTS)
+        for marker in ('sendPhotoType == 0 && !isDocumentsPicker', '!isLivePhoto && !isAnimation',
+                       '((MediaController.PhotoEntry) object).editedInfo == null',
+                       'parentChatActivity.getCurrentAccount() == currentAccount', 'compressQuality == -1',
+                       'makuHighVideoQuality && compressionsCount > 0 ? compressionsCount - 1 : selectCompression()',
+                       ': compressQuality;', 'final boolean makuHighVideoQuality'):
+            self.assertIn(marker, result)
+        self.assertNotIn('getGlobalMainSettings()', result)
+        with self.assertRaises(ValueError):
+            patch_mask_surface(result, MEDIA_VIDEO_QUALITY_REPLACEMENTS)
+
+    def test_formatted_currency_excludes_semantic_spans(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        method = source.split('visibleCurrencyAmounts(', 1)[1].split('public static java.util.List<String> currencyTargets', 1)[0]
+        for marker in ('HiddenUsers.validEntityRange', 'TL_messageEntityBold', 'TL_messageEntityItalic',
+                       'TL_messageEntityUnderline', 'TL_messageEntityStrike', 'excluded.add(new CurrencyAmounts.Range',
+                       'CurrencyAmounts.findVisible(text, excluded)'):
+            self.assertIn(marker, method)
 
 if __name__ == '__main__': unittest.main()

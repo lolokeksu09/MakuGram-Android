@@ -36,6 +36,15 @@ public final class CurrencyAmountsTest {
         Map<String, BigDecimal> rates = Map.of("USD", BigDecimal.ONE, "EUR", new BigDecimal("0.8"), "RUB", new BigDecimal("80"));
         check(CurrencyAmounts.convert(new BigDecimal("10"), "EUR", "RUB", rates).compareTo(new BigDecimal("1000")) == 0, "cross rate");
         check(CurrencyAmounts.convert(BigDecimal.ONE, "USD", "ZZZ", rates) == null, "missing");
-        System.out.println("CurrencyAmounts: 19 cases passed");
+        String formatted = "10 USD, 20 EUR";
+        check(CurrencyAmounts.findVisible(formatted, List.of()).size() == 2, "formatting only");
+        check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(0, 6))).size() == 1, "hidden first amount");
+        check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(0, 6))).get(0).code.equals("EUR"), "visible second amount");
+        check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(5, 6))).size() == 1, "partial overlap");
+        check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(6, 8))).size() == 2, "adjacent span");
+        check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(-1, 6))).isEmpty(), "invalid range");
+        check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(0, 99))).isEmpty(), "out of bounds");
+        check(CurrencyAmounts.findVisible(formatted, null).isEmpty(), "missing ranges");
+        System.out.println("CurrencyAmounts: 27 cases passed");
     }
 }

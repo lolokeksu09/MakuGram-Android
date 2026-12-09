@@ -99,6 +99,28 @@ public final class CurrencyAmounts {
         return result;
     }
 
+    /** Half-open UTF-16 span of content that must not be interpreted as a visible amount. */
+    public static final class Range {
+        public final int start, end;
+        public Range(int start, int end) { this.start = start; this.end = end; }
+    }
+
+    public static List<Amount> findVisible(String text, List<Range> excluded) {
+        if (text == null || excluded == null || excluded.size() > 1024) return Collections.emptyList();
+        for (Range range : excluded)
+            if (range == null || range.start < 0 || range.end <= range.start || range.end > text.length())
+                return Collections.emptyList();
+        List<Amount> visible = new ArrayList<>();
+        for (Amount amount : find(text)) {
+            boolean overlaps = false;
+            for (Range range : excluded) {
+                if (amount.start < range.end && range.start < amount.end) { overlaps = true; break; }
+            }
+            if (!overlaps) visible.add(amount);
+        }
+        return visible;
+    }
+
     public static List<String> targets(String raw) {
         if (raw == null || raw.length() > 256) throw new IllegalArgumentException("Invalid target list");
         LinkedHashSet<String> result = new LinkedHashSet<>();

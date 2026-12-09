@@ -359,6 +359,26 @@ public final class MakuSettings {
         catch (ClassCastException invalid) { return false; }
     }
 
+    /** Currency recognition stays local; formatting is allowed, hidden or semantic entity spans are excluded. */
+    public static java.util.List<CurrencyAmounts.Amount> visibleCurrencyAmounts(org.telegram.messenger.MessageObject message) {
+        if (message == null || message.messageOwner == null || message.messageOwner.message == null)
+            return java.util.Collections.emptyList();
+        String text = message.messageOwner.message;
+        java.util.ArrayList<CurrencyAmounts.Range> excluded = new java.util.ArrayList<>();
+        if (message.messageOwner.entities != null) {
+            for (org.telegram.tgnet.TLRPC.MessageEntity entity : message.messageOwner.entities) {
+                if (entity == null || !HiddenUsers.validEntityRange(text, entity.offset, entity.length))
+                    return java.util.Collections.emptyList();
+                if (entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityBold
+                        || entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityItalic
+                        || entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityUnderline
+                        || entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityStrike) continue;
+                excluded.add(new CurrencyAmounts.Range(entity.offset, entity.offset + entity.length));
+            }
+        }
+        return CurrencyAmounts.findVisible(text, excluded);
+    }
+
     public static java.util.List<String> currencyTargets(Context context, long owner) {
         try {
             if (context != null && owner > 0)

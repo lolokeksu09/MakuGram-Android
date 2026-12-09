@@ -301,3 +301,8 @@ The existing opt-in forward-without-author action covers complete loaded photo/v
 ## Port 052 — join request refresh and state consistency
 
 The full request list has an explicit refresh action and reloads after a confirmed bulk operation. First network page no longer continues a cached page; stale callbacks are ignored by epoch and owner. Duplicate individual actions for the same pending user are blocked until the response, response type and owner are checked, and cache invalidated. Native authorization and confirmation remain, no automatic mutation retries. Bottom sheet remains native. Port 051 verification PASS (48169803061); new CI/APK/device QA pending.
+
+
+## Port 053 — native video preset, selected albums and formatted currencies
+
+For new ordinary local videos in send preview, the per-account HD preference selects the highest native compression preset only if no explicit edited quality exists. Native encoding limits and other modes remain unchanged. Viewer selection forwarding accepts fully selected, eligible loaded photo/video albums; partial or mixed selections remain in chat. Currency recognition now allows plain formatting and excludes amounts overlapping other entity spans, invalid ranges, or FULL-hidden incoming messages. No inline span injection or video fit changes. JVM and source tests added. Port 052 verification PASS (48171051554); new CI/APK/device QA pending.
