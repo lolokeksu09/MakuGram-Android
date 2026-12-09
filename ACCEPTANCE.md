@@ -40,3 +40,7 @@ Port 068 (48301870625, 01a4396bc634bdf87a880f9a28e94379e08756ee): x86_64 APK ass
 ## Port 070 — isolated emulator preflight
 
 Separate diagnostic branch qa/port-070-emulator-preflight, based on Port 069. The current Port 069 APK retry is not modified or cancelled. Emulator preflight runs the same launcher and API 35 x86_64 image on the same runner type without Gradle, native builds, Telegram checkout, credentials or APK upload. It checks boot, fresh target identity, package manager readiness and diagnostic failure output. Three fixture tests verify allowed/denied target selection. Boot-only success is infrastructure evidence, not application acceptance. Results pending.
+
+## Port 071 — repair missing emulator host runtime
+
+Port 070 independent boot-only run 48341702557 failed with exit 127: QEMU could not load libpulse.so.0. KVM check passed. Install the Ubuntu libpulse0 package in both emulator preflight and full smoke setup, check linker cache and emulator version before AVD creation. No Gradle dependency changes or application changes. Fix tested on the isolated QA branch first; Port 069 active retry is not modified. Boot verification pending.
