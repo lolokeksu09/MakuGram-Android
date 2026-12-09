@@ -38,6 +38,19 @@ def foreground(dump):
                if re.search(r"\b(?:topResumedActivity|mResumedActivity)\s*[:=]", line))
 
 
+def boot_ready():
+    wait_for(lambda: shell("getprop", "sys.boot_completed") == "1", 420, "Android boot")
+    if shell("getprop", "ro.kernel.qemu") != "1" or shell("getprop", "ro.build.version.sdk") != "35":
+        raise RuntimeError("Unexpected target; refusing installation")
+    if "x86_64" not in shell("getprop", "ro.product.cpu.abilist").split(","):
+        raise RuntimeError("Emulator ABI mismatch")
+    if "package:" in shell("pm", "path", PACKAGE):
+        raise RuntimeError("Target already has MakuGram installed")
+    wait_for(lambda: shell("service", "check", "package") == "Service package: found",
+             60, "Android package manager")
+    print("Emulator preflight PASS: fresh API 35 x86_64 device, package manager ready.")
+
+
 def main(directory):
     directory = pathlib.Path(directory)
     meta = json.loads((directory / "BUILD_METADATA.json").read_text())
@@ -47,13 +60,7 @@ def main(directory):
     with apk.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != meta["apk_sha256"]:
             raise RuntimeError("APK digest mismatch")
-    wait_for(lambda: shell("getprop", "sys.boot_completed") == "1", 420, "Android boot")
-    if shell("getprop", "ro.kernel.qemu") != "1" or shell("getprop", "ro.build.version.sdk") != "35":
-        raise RuntimeError("Unexpected target; refusing installation")
-    if "x86_64" not in shell("getprop", "ro.product.cpu.abilist").split(","):
-        raise RuntimeError("Emulator ABI mismatch")
-    if "package:" in shell("pm", "path", PACKAGE):
-        raise RuntimeError("Target already has MakuGram installed")
+    boot_ready()
     shell("input", "keyevent", "82")
     result = adb("install", str(apk), timeout=180).decode()
     if "Success" not in result.splitlines():
@@ -89,5 +96,9 @@ def main(directory):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("Usage: emulator_smoke.py CANDIDATE_DIR")
-    main(sys.argv[1])
+        raise SystemExit("Usage: emulator_smoke.py CANDIDATE_DIR | --boot-only")
+    if sys.argv[1] == "--boot-only":
+        boot_ready()
+        print("Boot-only infrastructure test; no APK built, installed or launched.")
+    else:
+        main(sys.argv[1])

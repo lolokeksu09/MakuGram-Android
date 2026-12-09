@@ -1,0 +1,45 @@
+name: Emulator preflight (no APK)
+on:
+  push:
+    branches:
+      - qa/port-070-emulator-preflight
+    paths:
+      - '.github/workflows/emulator-preflight.yml'
+      - 'scripts/run_emulator_smoke.sh'
+      - 'scripts/emulator_smoke.py'
+      - 'tests/test_emulator_preflight.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: emulator-preflight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  boot-only:
+    if: github.ref == 'refs/heads/qa/port-070-emulator-preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash -n scripts/run_emulator_smoke.sh
+          python3 tests/test_emulator_preflight.py
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install Android 35 emulator
+        run: |
+          set -euo pipefail
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Boot-only diagnostic
+        timeout-minutes: 18
+        run: bash scripts/run_emulator_smoke.sh --boot-only
+      - name: Record result
+        run: |
+          printf 'Emulator boot-only PASS; no APK assembly or installation.\n' >> "$GITHUB_STEP_SUMMARY"

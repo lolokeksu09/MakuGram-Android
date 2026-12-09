@@ -36,3 +36,7 @@ Port 067 ARM64 full APK assembly, signature, digest, CRC and independent verific
 ## Port 069 — emulator startup diagnostics and retry
 
 Port 068 (48301870625, 01a4396bc634bdf87a880f9a28e94379e08756ee): x86_64 APK assembly, independent verification and emulator/KVM setup PASS. Startup FAILED before installation: ADB serial absent until boot timeout. Emulator process output had been redirected and not emitted, so the exact underlying cause is unknown. The next run starts ADB first, uses bounded software graphics and two cores, validates AVD registration, checks the emulator PID while awaiting the serial, and prints bounded diagnostics on failure. No login, APK upload or device acceptance claim. Source and rerun pending.
+
+## Port 070 — isolated emulator preflight
+
+Separate diagnostic branch qa/port-070-emulator-preflight, based on Port 069. The current Port 069 APK retry is not modified or cancelled. Emulator preflight runs the same launcher and API 35 x86_64 image on the same runner type without Gradle, native builds, Telegram checkout, credentials or APK upload. It checks boot, fresh target identity, package manager readiness and diagnostic failure output. Three fixture tests verify allowed/denied target selection. Boot-only success is infrastructure evidence, not application acceptance. Results pending.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only on a fresh isolated CI host. Preserve emulator diagnostics on failure.
 set -euo pipefail
-candidate=${1:?candidate directory required}
+candidate=${1:?candidate directory or --boot-only required}
 : "${ANDROID_HOME:?Android SDK required}" "${RUNNER_TEMP:?isolated runner required}"
 [[ "${GITHUB_ACTIONS:-}" == true ]] || { echo "CI runner required"; exit 1; }
 log="$RUNNER_TEMP/maku-emulator.log"
@@ -51,5 +51,5 @@ while [[ "$(adb -s emulator-5554 get-state 2>/dev/null || true)" != device ]]; d
   fi
   sleep 2
 done
-echo "Emulator connected; beginning boot and application checks"
+echo "Emulator connected; beginning requested checks"
 python3 scripts/emulator_smoke.py "$candidate"
