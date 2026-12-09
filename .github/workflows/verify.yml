@@ -17,6 +17,7 @@ jobs:
       - run: bash test.sh
       - run: python3 tests/test_overlay.py
       - run: python3 tests/test_build_metadata.py
+      - run: python3 tests/test_apk_layout.py
       - run: bash -n prepare.sh scripts/create-repo.sh
       - name: Check overlay against exact upstream source
         run: |

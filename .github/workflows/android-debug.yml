@@ -4,16 +4,24 @@ on:
   push:
     branches:
       - autodev/makugram-personal-01
+      - port/026-forward-without-author
     paths:
       - '.github/workflows/android-debug.yml'
       - 'scripts/configure_test_build.py'
+      - 'scripts/configure_build.py'
+      - 'scripts/check_apk_layout.py'
+      - 'tests/**'
+      - 'test.sh'
+      - 'prepare.sh'
       - 'scripts/build_metadata.py'
-      - 'tests/test_build_metadata.py'
       - 'scripts/apply_overlay.py'
       - 'src/**'
       - 'resources/**'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && 'port-gate' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' }}
 jobs:
   android:
     runs-on: ubuntu-24.04
@@ -29,14 +37,22 @@ jobs:
           bash test.sh
           python3 tests/test_overlay.py
           python3 tests/test_build_metadata.py
+          python3 tests/test_apk_layout.py
       - name: Check configuration availability
         id: config
         env:
-          MAKU_API_ID: ${{ secrets.MAKU_API_ID }}
-          MAKU_API_HASH: ${{ secrets.MAKU_API_HASH }}
-          MAKU_FIREBASE_JSON: ${{ secrets.MAKU_FIREBASE_JSON }}
+          MAKU_API_ID: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_ID || '' }}
+          MAKU_API_HASH: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_HASH || '' }}
+          MAKU_FIREBASE_JSON: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_FIREBASE_JSON || '' }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/port/026-forward-without-author ]]; then
+            echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
+            echo 'compile_only=true' >> "$GITHUB_OUTPUT"
+            echo 'Mode: port Android compile gate (no credentials or APK artifact)'
+            exit 0
+          fi
+          echo 'compile_only=false' >> "$GITHUB_OUTPUT"
           if [[ -n "$MAKU_API_ID" && -n "$MAKU_API_HASH" && -n "$MAKU_FIREBASE_JSON" ]]; then
             echo 'mode=apk' >> "$GITHUB_OUTPUT"
             echo 'Mode: configured debug APK'
@@ -115,7 +131,17 @@ jobs:
           key="$RUNNER_TEMP/telegram/TMessagesProj/config/release.keystore"
           rm -f "$key"
           keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androidkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=MakuGram Android CI Debug' -storetype JKS
+      - name: Compile Android sources (port gate)
+        if: steps.config.outputs.compile_only == 'true'
+        working-directory: ${{ runner.temp }}/telegram
+        env:
+          CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
+          CCACHE_BASEDIR: ${{ runner.temp }}/telegram
+        run: |
+          bash gradlew :TMessagesProj:compileDebugJavaWithJavac --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          printf 'Android library Java compilation PASS for `%s`\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Compile debug APK
+        if: steps.config.outputs.compile_only == 'false'
         working-directory: ${{ runner.temp }}/telegram
         env:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
@@ -130,6 +156,7 @@ jobs:
             /usr/bin/ccache --show-stats
           fi
       - name: Verify package and debug signature
+        if: steps.config.outputs.compile_only == 'false'
         env:
           BUILD_MODE: ${{ steps.config.outputs.mode }}
         run: |
@@ -152,7 +179,9 @@ jobs:
             printf '%s\n' 'Private test only; sample API ID is server-limited; Firebase push disabled; do not distribute; use a test account only.' >> candidate/BUILD_INFO.txt
           fi
           python3 scripts/build_metadata.py candidate/MakuGram-Android-debug.apk candidate/manifest.txt candidate/SIGNER.txt "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/BUILD_METADATA.json
+          python3 scripts/check_apk_layout.py candidate/MakuGram-Android-debug.apk candidate/BUILD_METADATA.json
       - uses: actions/upload-artifact@v4
+        if: steps.config.outputs.compile_only == 'false'
         with:
           name: makugram-android-${{ steps.config.outputs.mode }}-${{ github.sha }}
           path: candidate/
