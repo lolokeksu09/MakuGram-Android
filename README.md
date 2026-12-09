@@ -393,3 +393,6 @@ An explicit [maku-handset] push to the port branch builds and verifies the ARM64
 
 
 Port 077: full ARM64 assembly and verification precede recipient preparation. If no compatible public SSH key exists, the APK build is still verified, but no artifact is uploaded; the CI summary explicitly records unavailable handoff. Other encryption failures remain errors.
+
+
+Port 078 replaces account-key discovery with the single dedicated public Ed25519 recipient provided by the owner for APK delivery. Fingerprint: `SHA256:c7HDTiMCf+0XV4oXz7nLruZfdZvyKToKekicYWiTiQ4`. The private key remains on the phone. The recipient fingerprint is checked before encryption; no additional recipients or plaintext fallback. After a successful encrypted artifact upload, verify its outer checksum, decrypt locally with the matching key and verify the inner APK checksum. This is a debug personal-test build, not a compatible production update.

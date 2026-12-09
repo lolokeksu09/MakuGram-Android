@@ -7,11 +7,12 @@ umask 077
 recipients="$RUNNER_TEMP/maku-handoff-recipients.txt"
 case "${1:-}" in
   prepare)
-    # Fetch only public SSH encryption-compatible keys of the repository owner.
-    raw="$RUNNER_TEMP/maku-owner-public-keys.txt"
-    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 30 --max-filesize 1048576 'https://github.com/lolokeksu09.keys' -o "$raw"
-    awk '$1 == "ssh-ed25519" || $1 == "ssh-rsa" {print $1, $2}' "$raw" | sort -u > "$recipients"
-    test -s "$recipients" || { echo "No supported public SSH recipient keys; no APK handoff."; exit 3; }
+    # Owner explicitly supplied this dedicated public delivery key in chat.
+    # No account-key discovery, fallback recipients or private key material.
+    printf '%s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAqSI7+EO+Tlm0CNeoZU8lWhiSLClBiD2YFsJQkuH62U' > "$recipients"
+    fingerprint=$(ssh-keygen -lf "$recipients" -E sha256 | awk '{print $2}')
+    test "$fingerprint" = 'SHA256:c7HDTiMCf+0XV4oXz7nLruZfdZvyKToKekicYWiTiQ4'
+    echo "Dedicated recipient fingerprint: $fingerprint"
     age -R "$recipients" -o "$RUNNER_TEMP/maku-handoff-probe.age" /dev/null
     # Verify a full SSH-recipient round trip with disposable, unrelated test keys.
     probe=$(mktemp -d "$RUNNER_TEMP/maku-age-test.XXXXXX")
@@ -24,7 +25,9 @@ case "${1:-}" in
     echo "Encryption preflight PASS; supported recipient keys: $(wc -l < "$recipients")"
     ;;
   seal)
-    test -s "$recipients"
+    test "$(wc -l < "$recipients")" = 1
+    fingerprint=$(ssh-keygen -lf "$recipients" -E sha256 | awk '{print $2}')
+    test "$fingerprint" = 'SHA256:c7HDTiMCf+0XV4oXz7nLruZfdZvyKToKekicYWiTiQ4'
     python3 - <<'PY'
 import json, os, pathlib
 meta = json.loads(pathlib.Path("candidate/BUILD_METADATA.json").read_text())
