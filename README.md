@@ -385,3 +385,8 @@ Port 066 source and Android library compile PASS. Compared all 40 desktop settin
 ## Port 075 — verified emulator startup
 
 Port 073 full x86_64 debug candidate passed actual API 35 fresh installation, launch, foreground UI and 15-second process stability in run [48352726721](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48352726721). Port 074 passed 15 harness fixtures and boot-only preflight; these tests are now consolidated into the port branch. This does not certify authenticated features, physical ARM64 runtime, or a production update. No APK was published. See ACCEPTANCE.md and VERIFICATION.txt for exact revisions and digest.
+
+
+## Encrypted ARM64 personal-test handoff (Port 076)
+
+An explicit [maku-handset] push to the port branch builds and verifies the ARM64 personal-test APK, then uploads only an age-encrypted tar and its SHA-256 file, addressed to the repository owner's supported public SSH keys. A matching private SSH key is required locally; no private key is requested or uploaded. The test APK is ephemeral-debug signed, no configured Firebase, sample API, test accounts only. It is not a compatible update or a production release; never uninstall an existing app to force installation. Download the encrypted artifact from its verified run, check SHA256SUMS.txt, decrypt with age -d -i using the matching local private key, extract the tar, then check the inner SHA256SUMS.txt before installation in an isolated profile. No actual device acceptance yet.
