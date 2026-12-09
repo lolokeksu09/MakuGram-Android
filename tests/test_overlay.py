@@ -1105,4 +1105,40 @@ class StreamerExtraAvatarsTest(unittest.TestCase):
         self.assertIn('layout.imageView.setForUserOrChat(user, new AvatarDrawable(user))', preview)
         self.assertNotIn('sendRequest(', preview)
 
+class ExtendedCompactAndReactionTest(unittest.TestCase):
+    def test_archive_folder_scope_preserves_special_row_guards(self):
+        from apply_overlay import COMPACT_ADAPTER_REPLACEMENTS, COMPACT_CELL_REPLACEMENTS
+        adapter = "\n".join(new for _, new in COMPACT_ADAPTER_REPLACEMENTS)
+        cell = "\n".join(new for _, new in COMPACT_CELL_REPLACEMENTS)
+        for marker in ('folderId == 0 || folderId == 1', 'DIALOGS_TYPE_FOLDER1',
+                       'DIALOGS_TYPE_FOLDER2', '!isOnlySelect && !collapsedView && !isTransitionSupport',
+                       'controller.folderTags', 'item.isFolder || item.isForumCell',
+                       'CompactDialogPolicy.eligible(true, ordinaryList, special)'):
+            self.assertIn(marker, adapter)
+        for marker in ('currentDialogFolderId == 0', '!isTopic && !isForumCell()',
+                       '!collapsed && !hasTags()', '!isSavedDialogCell && !isShareToStoryCell'):
+            self.assertIn(marker, cell)
+        self.assertIn('cell.setMakuCompactRequested(makuCompactFor(itemInternals.get(i)))', adapter)
+
+    def test_inline_reaction_guard_does_not_change_reaction_state(self):
+        from apply_overlay import REACTION_INLINE_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface(REACTION_INLINE_REPLACEMENTS[0][0], REACTION_INLINE_REPLACEMENTS)
+        for marker in ('!tags && !reaction.isStar && !reaction.isEffect', 'messageObject != null',
+                       'UserConfig.getInstance(messageObject.currentAccount).getClientUserId()',
+                       'MakuSettings.disableReactionAnimations', 'animatedReactions.get(reaction) == null'):
+            self.assertIn(marker, result)
+        self.assertLess(result.index('MakuSettings.disableReactionAnimations'), result.index('animatedReactions.get(reaction)'))
+        with self.assertRaises(ValueError):
+            patch_mask_surface(result, REACTION_INLINE_REPLACEMENTS)
+
+    def test_sparse_checkout_contains_every_pinned_java_surface(self):
+        import re
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'scripts/apply_overlay.py').read_text(encoding='utf-8')
+        workflow = (root / '.github/workflows/verify.yml').read_text(encoding='utf-8')
+        required = set(re.findall(r"""['"]((?:ui|messenger)/[A-Za-z0-9_/]+\.java)['"]""", source))
+        self.assertGreaterEqual(len(required), 30)
+        missing = [path for path in sorted(required) if "'/TMessagesProj/src/main/java/org/telegram/" + path + "'" not in workflow]
+        self.assertEqual(missing, [], "Sparse checkout must include all pinned Java overlay surfaces")
+
 if __name__ == '__main__': unittest.main()

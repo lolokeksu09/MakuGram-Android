@@ -66,8 +66,8 @@
 
 | Ключ Desktop | Default | Статус | Android / критерий следующего патча |
 |---|---|---|---|
-| `compactChatList` | false | P | Port 017: обычные строки основного списка 60/66dp, аватары 44/48dp, без превью; исключены архив, папки, форумы, сообщества и специальные режимы. Мобильная адаптация, не идентичная геометрия. |
-| `disableReactionAnimations` | false | P | Port 018: guard ReactionsEffectOverlay.show, большие emoji/частицы. Нет доказательства покрытия всех эффектов конфетти, inline и альтернативных путей. |
+| `compactChatList` | false | P | Port 017/055: обычные строки основного списка, архива и двух нативных типов папок 60/66dp, аватары 44/48dp, без превью; строки папок, форумы, сообщества, premium tags и специальные режимы сохраняют штатную геометрию. Мобильная адаптация, не идентичная геометрия. |
+| `disableReactionAnimations` | false | P | Port 018/055: guard ReactionsEffectOverlay.show и обычных inline effects ReactionsLayoutInBubble.animateReaction, без изменения отправки/счётчиков; paid/tag и альтернативные пути не изменены, device QA pending. |
 
 ## Медиа
 
@@ -368,3 +368,8 @@ Desktop sendMediaHighQuality/fullscreenMediaSelection/currencyConverter и pinne
 ### Port 054 — дополнительные поверхности Streamer Mode
 
 Desktop streamerMode (settings_makugram.cpp) и pinned ShareDialogCell/HintDialogCell/MemberRequestCell/MemberRequestsDelegate. Нативные avatar draw заменяются непрозрачным StreamerAvatar только при активной настройке конкретного аккаунта. Для строк заявок аккаунт явно привязан delegate при создании/повторном bind; галерея предпросмотра использует прямоугольную маску, в bulletin одобрения аватар не назначается и скрывается. Специальный share sentinel и обычные действия/имена/тексты не изменены. Это не гарантия приватности стрима: открытые медиа, переходы, остальные уведомления и системная история не покрыты. Overlay regressions; Port 053 CI PASS (48227985230), новый CI/APK/device pending. W4/P33/R3, 37/40.
+
+
+### Port 055 — компактные папки и inline-реакции, ремонт CI Port 054
+
+Port 054 run 48229581718: 93 overlay tests PASS; exact source checkout FAIL (ShareDialogCell.java отсутствовал в sparse checkout). Добавлены три отсутствующих исходника и ReactionsLayoutInBubble.java; регрессия сверяет список Java путей overlay с workflow. Desktop compactChatList/disableReactionAnimations и pinned DialogsAdapter/DialogCell/ReactionsLayoutInBubble: обычные архивные и folder1/folder2 строки включены через общий makuCompactFor (bind, измерение, scroll gap); special rows, forum/community, premium tags, picker и transitions сохраняются. Inline animation guard использует аккаунт messageObject, исключает теги, paid и effect, не меняет реакцию и layout. Новый CI/APK/device pending; W4/P33/R3, 37/40.
