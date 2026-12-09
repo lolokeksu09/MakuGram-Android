@@ -17,6 +17,7 @@ on:
       - 'scripts/check_apk_layout.py'
       - 'scripts/verify_candidate.py'
       - 'scripts/emulator_smoke.py'
+      - 'scripts/run_emulator_smoke.sh'
       - 'tests/**'
       - 'test.sh'
       - 'prepare.sh'
@@ -240,10 +241,7 @@ jobs:
         timeout-minutes: 18
         run: |
           set -euo pipefail
-          echo no | avdmanager create avd --name maku-ci-smoke --package 'system-images;android-35;google_apis;x86_64'
-          "$ANDROID_HOME/emulator/emulator" @maku-ci-smoke -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -accel on > "$RUNNER_TEMP/maku-emulator.log" 2>&1 &
-          trap 'adb -s emulator-5554 emu kill || true' EXIT
-          python3 scripts/emulator_smoke.py candidate
+          bash scripts/run_emulator_smoke.sh candidate
       - name: Record full candidate acceptance
         if: steps.config.outputs.compile_only == 'false'
         run: |

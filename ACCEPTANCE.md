@@ -32,3 +32,7 @@ Do not merge or publish solely because source CI is green. Production signing an
 ## Port 068 — startup smoke gate
 
 Port 067 ARM64 full APK assembly, signature, digest, CRC and independent verification PASS: run 48293295492, revision 5f3c0884cd98cd4288f0fda192ae30df5aa90da3. No APK uploaded. An explicit [maku-emulator] push on the port branch builds a separate x86_64 test APK, validates its exact metadata and installs it on a fresh API 35 emulator in the same runner. It checks foreground activity, stable main process, UI hierarchy, PNG screenshot and crash buffer. No APK or personal data uploaded. No login, account features, production update or ARM64 runtime acceptance. A missing KVM or failed emulator is a failure, not PASS. Port 068 execution pending.
+
+## Port 069 — emulator startup diagnostics and retry
+
+Port 068 (48301870625, 01a4396bc634bdf87a880f9a28e94379e08756ee): x86_64 APK assembly, independent verification and emulator/KVM setup PASS. Startup FAILED before installation: ADB serial absent until boot timeout. Emulator process output had been redirected and not emitted, so the exact underlying cause is unknown. The next run starts ADB first, uses bounded software graphics and two cores, validates AVD registration, checks the emulator PID while awaiting the serial, and prints bounded diagnostics on failure. No login, APK upload or device acceptance claim. Source and rerun pending.

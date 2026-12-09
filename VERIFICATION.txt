@@ -1,6 +1,7 @@
-Recorded evidence: Port 067, 5f3c0884cd98cd4288f0fda192ae30df5aa90da3
-PASS: source verification 48293295606 / 48293306204; 108 overlay + 14 Python fixture tests
-PASS: full ARM64 debug APK assembly and independent package/signature/digest/CRC verification, run 48293295492
-NOT RUN: ARM64 runtime, account-level functional device QA, install/update compatibility, production signing/release
-Port 068: separate x86_64 emulator startup smoke gate, execution pending.
-No downloadable APK from Port 067. Evidence applies only to recorded revision.
+Recorded evidence: Port 068, 01a4396bc634bdf87a880f9a28e94379e08756ee
+PASS: source verification 48301870681 / 48301882027
+PASS: x86_64 APK assembly and independent verification; emulator installation/KVM check, run 48301870625
+FAIL: emulator startup; adb emulator-5554 absent, Android boot timeout before APK installation
+NOT RUN: device install/startup, account functions, ARM64 runtime, production release
+Prior ARM64 candidate assembly/verification PASS at Port 067 (48293295492).
+Port 069: startup diagnostics and retry pending; underlying emulator failure not yet confirmed.
