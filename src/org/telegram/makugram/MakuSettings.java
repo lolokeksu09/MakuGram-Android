@@ -398,6 +398,14 @@ public final class MakuSettings {
         return CurrencyAmounts.targets(CurrencyAmounts.DEFAULT_TARGETS);
     }
 
+    public static boolean saveCurrencyTargets(Context context, int account, long owner, java.util.List<String> targets) {
+        if (context == null || owner <= 0 || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner)
+            return false;
+        java.util.List<String> validated = CurrencyAmounts.targets(String.join(",", targets));
+        prefs(context, owner).edit().putString("currencyConverterTargets", String.join(",", validated)).apply();
+        return true;
+    }
+
     public static boolean increaseMessageSelectLimit(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("increaseMessageSelectLimit", true); }

@@ -619,6 +619,32 @@ class CurrencyOverlayTest(unittest.TestCase):
             self.assertIn(guard, result)
         self.assertNotIn("sendMessage(", result)
 
+class CurrencyPresentationOverlayTest(unittest.TestCase):
+    def test_native_cell_and_message_layout_contract(self):
+        from apply_overlay import CURRENCY_CELL_REPLACEMENTS, CURRENCY_MESSAGE_REPLACEMENTS, patch_mask_surface
+        for replacements, guards in (
+                (CURRENCY_CELL_REPLACEMENTS, ("delegate != null", "groupedMessages == null",
+                    "setMakuCurrencyLinksEnabled", "currencyLayoutChanged")),
+                (CURRENCY_MESSAGE_REPLACEMENTS, ("layoutCreated = false", "CurrencyInlineSpan.strip",
+                    "!noforwards", "!textLinksHidden", "!translated", "CurrencyInlineSpan.decorate"))):
+            fixture = "\n".join(old for old, _ in replacements)
+            result = patch_mask_surface(fixture, replacements)
+            for guard in guards:
+                self.assertIn(guard, result)
+            with self.assertRaises(ValueError):
+                patch_mask_surface(fixture.replace(replacements[0][0], ""), replacements)
+
+    def test_inline_click_revalidates_current_message(self):
+        from apply_overlay import CURRENCY_REPLACEMENTS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in CURRENCY_REPLACEMENTS), CURRENCY_REPLACEMENTS)
+        for guard in ("CurrencyInlineSpan", "containsAmount(makuCurrencyAmounts(message), amount)",
+                      "java.util.Objects.equals(original, message.messageOwner.message)",
+                      "cell.getMessageObject() == messageObject", "message.translated",
+                      "message.messageOwner.noforwards", "MakuSettings.saveCurrencyTargets"):
+            self.assertIn(guard, result)
+        self.assertNotIn("sendMessage(", result)
+
+
 class AuthorSearchOverlayTest(unittest.TestCase):
     def test_native_author_search_uses_actual_sender(self):
         from apply_overlay import AUTHOR_SEARCH_REPLACEMENTS, patch_mask_surface

@@ -45,6 +45,22 @@ public final class CurrencyAmountsTest {
         check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(-1, 6))).isEmpty(), "invalid range");
         check(CurrencyAmounts.findVisible(formatted, List.of(new CurrencyAmounts.Range(0, 99))).isEmpty(), "out of bounds");
         check(CurrencyAmounts.findVisible(formatted, null).isEmpty(), "missing ranges");
-        System.out.println("CurrencyAmounts: 27 cases passed");
+        amount("20 баксов", "20", "USD");
+        amount("Rp. 15000", "15000", "IDR");
+        amount("3 тысячи рублей", "3000", "RUB");
+        amount("2 миллиона тенге", "2000000", "KZT");
+        amount("5 бел. руб.", "5", "BYN");
+        amount("30 турецких лир", "30", "TRY");
+        amount("12 юаней", "12", "CNY");
+        amount("5 фунтов", "5", "GBP");
+        amount("30 драмов", "30", "AMD");
+        amount("10 дирхамов", "10", "AED");
+        check(CurrencyAmounts.mergeTargets(List.of("RUB", "USD"), List.of("USD", "EUR", "RUB"), "GBP,USD")
+                .equals(List.of("RUB", "USD", "EUR", "GBP")), "picker preserves saved order");
+        check(CurrencyAmounts.mergeTargets(List.of("RUB"), List.of(), "").equals(List.of("USD")), "empty picker defaults to USD");
+        check(CurrencyAmounts.containsAmount(CurrencyAmounts.find("10 USD"), CurrencyAmounts.find("10 USD").get(0)), "exact selected range");
+        check(!CurrencyAmounts.containsAmount(CurrencyAmounts.find("20 USD"), CurrencyAmounts.find("10 USD").get(0)), "edited amount");
+        check(!CurrencyAmounts.containsAmount(CurrencyAmounts.find("x 10 USD"), CurrencyAmounts.find("10 USD").get(0)), "moved amount");
+        System.out.println("CurrencyAmounts: existing and 15 new parity cases passed");
     }
 }

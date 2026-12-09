@@ -3,6 +3,9 @@ package org.telegram.makugram;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.Context;
+import java.util.ArrayList;
+import java.util.function.Predicate;
 import android.net.Uri;
 import org.telegram.messenger.AndroidUtilities;
 import org.json.JSONObject;
@@ -39,8 +42,14 @@ public final class CurrencyRates {
         }
     }
 
-    private static Snapshot fetch() throws Exception {
+    private static Snapshot fetch(Context context) throws Exception {
         long now = System.currentTimeMillis() / 1000;
+        if (cache == null) {
+            try {
+                String saved = context.getSharedPreferences("maku_currency_rates_v1", Context.MODE_PRIVATE).getString("snapshot", "");
+                if (!saved.isEmpty() && saved.length() <= 131072) cache = parseSnapshot(saved, now);
+            } catch (Exception ignored) { /* Invalid/expired disk cache is never a quote. */ }
+        }
         if (cache != null && now >= cache.updated && now < cache.next && now - cache.updated <= MAX_AGE) return cache;
         if (now < retryAfter) throw new IllegalStateException("Retry later");
         retryAfter = now + 1200;
@@ -59,7 +68,18 @@ public final class CurrencyRates {
                     body.write(buffer, 0, n);
                 }
             }
-            JSONObject json = new JSONObject(new String(body.toByteArray(), StandardCharsets.UTF_8));
+            String raw = new String(body.toByteArray(), StandardCharsets.UTF_8);
+            cache = parseSnapshot(raw, now);
+            context.getSharedPreferences("maku_currency_rates_v1", Context.MODE_PRIVATE).edit().putString("snapshot", raw).apply();
+            retryAfter = 0;
+            return cache;
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static Snapshot parseSnapshot(String raw, long now) throws Exception {
+            JSONObject json = new JSONObject(raw);
             long updated = json.getLong("time_last_update_unix"), next = json.getLong("time_next_update_unix");
             if (!"success".equals(json.optString("result")) || !"USD".equals(json.optString("base_code"))
                     || updated <= 0 || updated > now || now - updated > MAX_AGE || next <= updated || next - updated > MAX_AGE)
@@ -78,63 +98,73 @@ public final class CurrencyRates {
             }
             if (values.get("USD") == null || values.get("USD").compareTo(BigDecimal.ONE) != 0 || values.size() < 2)
                 throw new IllegalStateException("Invalid base rates");
-            cache = new Snapshot(updated, next, values);
-            retryAfter = 0;
-            return cache;
-        } finally {
-            connection.disconnect();
-        }
+            return new Snapshot(updated, next, values);
     }
 
     public static void show(Activity activity, List<CurrencyAmounts.Amount> amounts, List<String> targets,
-                            boolean ru, java.util.function.BooleanSupplier valid) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || !valid.getAsBoolean() || amounts.isEmpty()) return;
+                            boolean ru, Predicate<CurrencyAmounts.Amount> valid, Runnable configure) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || amounts.isEmpty()) return;
         String[] choices = new String[amounts.size()];
         for (int i = 0; i < choices.length; i++) choices[i] = amounts.get(i).label();
+        if (amounts.size() == 1) {
+            showAmount(activity, amounts.get(0), targets, ru, valid, configure);
+            return;
+        }
         new android.app.AlertDialog.Builder(activity)
                 .setTitle(ru ? "Выберите сумму" : "Choose amount")
-                .setItems(choices, (dialog, index) -> request(activity, amounts.get(index), targets, ru, valid))
+                .setItems(choices, (dialog, index) -> showAmount(activity, amounts.get(index), targets, ru, valid, configure))
                 .setNegativeButton(android.R.string.cancel, null).show();
     }
 
-    private static void request(Activity activity, CurrencyAmounts.Amount amount, List<String> targets,
-                                boolean ru, java.util.function.BooleanSupplier valid) {
-        if (activity.isFinishing() || activity.isDestroyed() || !valid.getAsBoolean()) return;
+    public static void showAmount(Activity activity, CurrencyAmounts.Amount amount, List<String> targets,
+                            boolean ru, Predicate<CurrencyAmounts.Amount> valid, Runnable configure) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
         android.app.ProgressDialog progress = new android.app.ProgressDialog(activity);
         progress.setMessage(ru ? "Получение курсов…" : "Loading exchange rates…");
         progress.setCancelable(true);
         final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
         progress.setOnCancelListener(d -> cancelled.set(true));
         progress.show();
+        Context app = activity.getApplicationContext();
         WORKER.execute(() -> {
-            String message;
+            List<String> rows = new ArrayList<>();
+            List<String> copy = new ArrayList<>();
+            rows.add((ru ? "Копировать: " : "Copy: ") + amount.label());
+            copy.add(amount.label());
+            String detail;
             try {
-                Snapshot data = fetch();
+                Snapshot data = fetch(app);
                 NumberFormat format = NumberFormat.getNumberInstance(ru ? new Locale("ru") : Locale.ENGLISH);
                 format.setMaximumFractionDigits(6);
-                StringBuilder rows = new StringBuilder(amount.label()).append("\n\n");
                 for (String target : targets) {
                     if (target.equals(amount.code)) continue;
                     BigDecimal value = CurrencyAmounts.convert(amount.value, amount.code, target, data.rates);
-                    rows.append(target).append(": ").append(value == null ? (ru ? "нет курса" : "unavailable") : format.format(value)).append('\n');
+                    String row = value == null ? target + (ru ? ": нет курса" : ": unavailable") : format.format(value) + " " + target;
+                    rows.add(row);
+                    copy.add(value == null ? null : row);
                 }
-                rows.append('\n').append(ru ? "Справочные курсы, не цена сделки. Обновлено: " : "Indicative rates, not transaction prices. Updated: ")
-                        .append(java.text.DateFormat.getDateTimeInstance().format(new Date(data.updated * 1000)));
-                message = rows.toString();
+                detail = (ru ? "Справочные курсы. Обновлено: " : "Indicative rates. Updated: ")
+                        + java.text.DateFormat.getDateTimeInstance().format(new Date(data.updated * 1000));
             } catch (Exception e) {
-                message = ru ? "Актуальные курсы недоступны. Повторите позже." : "Current rates unavailable. Try again later.";
+                detail = ru ? "Актуальные курсы недоступны. Повторите позже." : "Current rates unavailable. Try again later.";
             }
-            final String result = message;
+            final String result = detail;
             AndroidUtilities.runOnUIThread(() -> {
                 if (progress.isShowing() && !activity.isFinishing() && !activity.isDestroyed()) progress.dismiss();
-                if (cancelled.get() || activity.isFinishing() || activity.isDestroyed() || !valid.getAsBoolean()) return;
+                if (cancelled.get() || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
                 new android.app.AlertDialog.Builder(activity)
-                        .setTitle(ru ? "Конвертация валют" : "Currency conversion")
-                        .setMessage(result)
-                        .setNeutralButton("Rates By Exchange Rate API", (d, w) -> {
-                            if (!valid.getAsBoolean()) return;
+                        .setTitle(amount.label() + "\n" + result)
+                        .setItems(rows.toArray(new String[0]), (d, index) -> {
+                            if (!valid.test(amount) || copy.get(index) == null) return;
+                            AndroidUtilities.addToClipboard(copy.get(index));
+                        })
+                        .setNeutralButton("ExchangeRate-API", (d, w) -> {
+                            if (!valid.test(amount)) return;
                             try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(PROVIDER))); }
                             catch (android.content.ActivityNotFoundException ignored) {}
+                        })
+                        .setNegativeButton(ru ? "Валюты" : "Currencies", (d, w) -> {
+                            if (valid.test(amount)) configure.run();
                         })
                         .setPositiveButton(android.R.string.ok, null).show();
             });

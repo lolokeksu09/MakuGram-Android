@@ -235,8 +235,20 @@ public final class MakuSettingsActivity extends BaseFragment {
                 CheckBox enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
                 label(tr("Локальный фильтр текста сообщений. Не удаляет историю и не меняет серверные данные. Применяется при новом поиске.", "Local message text filter. Does not delete history or change server data. Applies to a new search."), false);
                 CheckBox currencies = toggle(tr("Конвертер валют", "Currency converter"), prefs.getBoolean("currencyConverter", false));
-                label(tr("Пункт конвертации распознаёт суммы в обычных и форматированных текстах, исключая скрытые и семантические фрагменты. По выбору суммы загружаются общие курсы ExchangeRate-API; текст и сумма не отправляются.", "Conversion recognizes amounts in ordinary and formatted text, excluding hidden or semantic spans. Selecting an amount fetches general ExchangeRate-API rates; text and amount are not sent."), false);
+                label(tr("Нажмите на подчёркнутую сумму или откройте пункт конвертации в меню сообщения. Распознаются суммы в обычных и форматированных текстах, исключая скрытые и семантические фрагменты. По выбору суммы загружаются общие курсы ExchangeRate-API; текст и сумма не отправляются.", "Tap an underlined amount or use the message context menu. Recognizes amounts in ordinary and formatted text, excluding hidden or semantic spans. Selecting an amount fetches general ExchangeRate-API rates; text and amount are not sent."), false);
                 EditText currencyTargets = field(tr("Целевые валюты (USD,RUB,KZT)", "Target currencies (USD,RUB,KZT)"), String.join(",", MakuSettings.currencyTargets(getContext(), userId)), 256);
+                button(tr("Выбрать валюты", "Choose currencies"), () -> {
+                    java.util.List<String> draft;
+                    try { draft = CurrencyAmounts.targets(currencyTargets.getText().toString()); }
+                    catch (IllegalArgumentException invalid) {
+                        currencyTargets.setError(tr("Исправьте список валют", "Correct the currency list"));
+                        return;
+                    }
+                    CurrencyTargetsDialog.show(getParentActivity(), draft,
+                            LocaleController.getInstance().getCurrentLocale().getLanguage().equals("ru"),
+                            () -> accountValid() && !isPaused() && currencyTargets.isAttachedToWindow(),
+                            targets -> currencyTargets.setText(String.join(",", targets)));
+                });
                 String savedRules = prefs.getString("spamKeywords", "");
                 EditText rules = field(tr("Правила: спам*, *реклама*", "Rules: spam*, *advert*"), savedRules, 65536);
                 String savedSummary;
