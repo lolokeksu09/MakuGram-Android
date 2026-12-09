@@ -64,3 +64,7 @@ Port 073 exact revision 3741508ab530a273c8450d032cd9a27a892e8a43, run 4835272672
 ## Port 076 — encrypted ARM64 handset candidate
 
 Explicit [maku-handset] port push uses existing personal-test ARM64 configuration without configured Telegram/Firebase credentials, ephemeral debug signer, and full independent verification. The public repository uploads only an age-encrypted tar and ciphertext checksum, encrypted to the repository owner's supported public SSH keys obtained from GitHub before assembly. Fail closed if no compatible key or encryption probe fails. No private key, plaintext APK, production signing material, release or account login is uploaded. Decryption requires a matching private SSH key locally. No claim of update compatibility or physical device acceptance. GitHub artifacts expire after 7 days. Port 075 CI source and Java compile passed; full candidate is pending.
+
+## Port 077 — full build independent of recipient availability
+
+Port 076 run 48365103031 failed before compilation because the GitHub owner key endpoint contained no supported public SSH keys. Source verification 48365103023/48365117524 passed. Move recipient preparation after complete APK assembly and independent verification. Missing recipients yield explicit no-handoff status; no plaintext upload or encryption fallback. Other encryption errors remain failures. Full ARM64 build requested, with [maku-handset] marker. APK delivery requires a supported public key whose matching private key is controlled by the user. Pending CI.

@@ -110,13 +110,6 @@ jobs:
             echo '::error::Incomplete MAKU configuration. Supply all three repository secrets.'
             exit 1
           fi
-      - name: Prepare encrypted handoff recipients
-        if: steps.config.outputs.sealed_upload == 'true'
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends age
-          bash scripts/seal_test_candidate.sh prepare
       - name: Cache Gradle dependencies and wrapper (personal test only)
         if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -268,11 +261,28 @@ jobs:
         if: steps.config.outputs.compile_only == 'false'
         run: |
           printf 'APK assembly and independent verification PASS for `%s`. Full functional device acceptance not performed.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-      - name: Seal verified handset candidate
+      - name: Prepare encrypted handoff recipients after successful build
+        id: recipients
         if: steps.config.outputs.sealed_upload == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age
+          if bash scripts/seal_test_candidate.sh prepare; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            if [[ "$rc" != 3 ]]; then exit "$rc"; fi
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::Verified APK built; encrypted handoff unavailable (no supported public recipient). No APK uploaded.'
+            printf 'Encrypted handoff: NOT AVAILABLE (no supported public recipient). APK assembly and independent verification completed; no downloadable APK.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Seal verified handset candidate
+        id: seal
+        if: steps.config.outputs.sealed_upload == 'true' && steps.recipients.outputs.ready == 'true'
         run: bash scripts/seal_test_candidate.sh seal
       - uses: actions/upload-artifact@v4
-        if: steps.config.outputs.sealed_upload == 'true'
+        if: steps.config.outputs.sealed_upload == 'true' && steps.recipients.outputs.ready == 'true' && steps.seal.outcome == 'success'
         with:
           name: makugram-handset-encrypted-${{ github.sha }}
           path: |

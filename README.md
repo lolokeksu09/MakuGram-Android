@@ -390,3 +390,6 @@ Port 073 full x86_64 debug candidate passed actual API 35 fresh installation, la
 ## Encrypted ARM64 personal-test handoff (Port 076)
 
 An explicit [maku-handset] push to the port branch builds and verifies the ARM64 personal-test APK, then uploads only an age-encrypted tar and its SHA-256 file, addressed to the repository owner's supported public SSH keys. A matching private SSH key is required locally; no private key is requested or uploaded. The test APK is ephemeral-debug signed, no configured Firebase, sample API, test accounts only. It is not a compatible update or a production release; never uninstall an existing app to force installation. Download the encrypted artifact from its verified run, check SHA256SUMS.txt, decrypt with age -d -i using the matching local private key, extract the tar, then check the inner SHA256SUMS.txt before installation in an isolated profile. No actual device acceptance yet.
+
+
+Port 077: full ARM64 assembly and verification precede recipient preparation. If no compatible public SSH key exists, the APK build is still verified, but no artifact is uploaded; the CI summary explicitly records unavailable handoff. Other encryption failures remain errors.

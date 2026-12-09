@@ -28,6 +28,14 @@ class InventoryTest(unittest.TestCase):
         self.assertIn("if: steps.config.outputs.compile_only == 'false' && steps.config.outputs.upload == 'true'", workflow)
         self.assertIn("echo 'upload=false'", workflow)
 
+    def test_encrypted_handoff_follows_independent_apk_verification(self):
+        workflow = (ROOT / ".github/workflows/android-debug.yml").read_text(encoding="utf-8")
+        self.assertLess(workflow.index("name: Independently verify candidate before upload"),
+                        workflow.index("name: Prepare encrypted handoff recipients after successful build"))
+        self.assertIn("steps.recipients.outputs.ready == 'true' && steps.seal.outcome == 'success'", workflow)
+        self.assertIn("if [[ \"$rc\" != 3 ]]; then exit \"$rc\"; fi", workflow)
+        self.assertIn("echo 'ready=false'", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
