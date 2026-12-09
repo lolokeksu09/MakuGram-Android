@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "active": "CURRENCY",
+  "features": {
+    "CURRENCY": {
+      "status": "active",
+      "criteria": {
+        "RECOGNITION": {
+          "expected": "Recognize supported aliases, grouping and multipliers; preserve bounded parsing and intentional ambiguous-symbol exclusions.",
+          "kind": "source",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "INLINE": {
+          "expected": "Tap the correct ordinary visible original amount; multi-amount menu fallback; no synthetic URL or TL mutation.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "BOUNDARIES": {
+          "expected": "No conversion of protected, hidden, translated, code or semantic spans; no stale account/message action.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "TARGETS": {
+          "expected": "Common/custom target selection with save/cancel and account-scoped order.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "RATES": {
+          "expected": "Validated timestamped rates and persistent cache, missing-rate handling and individual copy without sending amounts.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "ACCESSIBILITY": {
+          "expected": "Reopen, recycling, editing, RTL, font scaling, light/dark and accessible context-menu path.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REVIEW": {
+          "expected": "Review actual diff, lifecycle, privacy boundaries and all scoped acceptance results.",
+          "kind": "review",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "BUILD": {
+          "expected": "Source tests, pinned overlay, complete APK assembly and independent package/signature verification.",
+          "kind": "source",
+          "result": "NOT RUN",
+          "observed": ""
+        }
+      },
+      "acceptance": null
+    },
+    "RELEASE": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "HIDDEN": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "STREAMER": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "MESSAGES": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "SPAM": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "MEDIA": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "MODERATION": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "PROFILE": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "APPEARANCE": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "PRIVACY": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "QA": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    }
+  },
+  "defects": {}
+}
