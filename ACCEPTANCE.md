@@ -1,0 +1,30 @@
+# Port 067 — acceptance contract
+
+Baseline: Port 066, b2555cb582fd5063cd1ab9d901ab9f57703ea595.
+Desktop reference: MarkAdderly/MakuGram d66b02157f6402bb1da3c80b4f3efbfac9e0ed11.
+Telegram Android reference: 7606ec2c479e52973bb7f6bee76ce30dfa925370.
+
+## Recorded baseline
+- PASS: push verification 48279548351 and PR verification 48279559384.
+- PASS: Android library Java compilation 48279548812.
+- PASS: exact inventory of 40 desktop settings, 4 W, 33 P, 3 R; W does not mean device-certified.
+- NOT RUN: complete APK assembly, independent APK verification, device acceptance.
+
+## Full candidate gate
+A push to port/026-forward-without-author containing the explicit [maku-acceptance] marker in the head commit message runs full personal-test assembly instead of compile-only. The ordinary port pushes keep compile-only. This gate uses the existing sample/no-Firebase test configuration and ephemeral signer. It does not expose configured credentials or upload the APK. Successful source checks alone do not satisfy this gate. A separately authorized configured test artifact can use the existing manual workflow, subject to repository access and credential availability.
+
+## Device checklist (NOT RUN)
+Use a dedicated emulator or isolated test profile and test account, exact APK hash, package, version, signer, API level and device identity. Do not uninstall or overwrite a real installation. Capture screenshots and app-scoped logs without private data.
+
+| Area | Acceptance |
+|---|---|
+| Startup and settings | Open settings, search categories, navigate back, check Russian/English, large text, light/dark, rotation. |
+| Messages | Verify incoming spam, outgoing exclusion, cached translation search, forwarding allowed media and native restrictions. |
+| Hidden users | Separate MASK and FULL with synthetic users; toggle, restore, account switch; verify original messages preserved. |
+| Media | Portrait/landscape, photo dimensions, explicit quality, caption/IME, selection, protected-content exclusions. |
+| Moderation | Controlled test group only, explicit confirmation, denied permissions, interruption, skipped/unconfirmed results; no real user moderation. |
+| Privacy | Verify local phone/ID/avatar masking and generic notifications, malformed preference recovery, account isolation; no claim of complete streaming protection. |
+| Lifecycle | Pause/resume, process restart, account change, malformed settings; preserve stored data. |
+| Build | Verify actual APK and signer; install only in isolated environment; no production update claim for ephemeral signer. |
+
+Do not merge or publish solely because source CI is green. Production signing and update compatibility require separate authorization and evidence.

@@ -428,3 +428,8 @@ Port 062: JVM PASS, overlay SyntaxError (48258083669), Android compile не за
 ### Port 066 — релизная инфраструктура
 
 Опциональный expected_sha при ручном запуске, контроль фактического checkout; независимая повторная проверка APK перед upload (aapt/apksigner, метаданные commit/run/attempt, SHA256SUMS, ожидаемый отпечаток временного сертификата, архив). 5 fixture-тестов. VERIFICATION.txt актуализирован по точному Port 065. Production ключи, версии и публикация не менялись. Новый CI, полная APK-сборка и device QA pending. W4/P33/R3, 37/40.
+
+
+### Port 067 — комплексная приёмка
+
+40 ключей Desktop сверены с матрицей: W4/P33/R3. Port 066 source CI/Java compile PASS, 108 overlay и 12 Python fixture-тестов. Добавлены контроль матрицы и ACCEPTANCE.md. Явный маркер [maku-acceptance] в push рабочей ветки запускает полную тестовую сборку и проверку без настроенных credentials и выгрузки APK; обычные push остаются compile-only. Новые CI/full APK/device QA pending. Не считать 37/40 полной реализацией или релизной приёмкой.
