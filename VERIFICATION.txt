@@ -1,7 +1,11 @@
-Recorded evidence: Port 068, 01a4396bc634bdf87a880f9a28e94379e08756ee
-PASS: source verification 48301870681 / 48301882027
-PASS: x86_64 APK assembly and independent verification; emulator installation/KVM check, run 48301870625
-FAIL: emulator startup; adb emulator-5554 absent, Android boot timeout before APK installation
-NOT RUN: device install/startup, account functions, ARM64 runtime, production release
+Recorded evidence: Port 069, 4bc87156cdc6f38604e68896987cba0825b05f36
+PASS: source verification 48338035755 / 48338051830
+PASS: x86_64 APK assembly and independent verification on retry, run 48338035836
+FAIL: QEMU missing libpulse.so.0; no install or app launch.
+Port 072 diagnostic QA branch 38a41698f52c12185fb4c46ccd5f9c21a5125ac9, run 48351433332:
+PASS: libpulse0, KVM, explicit AVD registration, ADB connection, Android boot (33473 ms)
+FAIL: fresh-package check used pm path for absent package; exit 1.
+Port 073: exact package listing after package manager readiness, fixture tests, integrated QA startup changes into the port branch.
+Pending new full build / emulator smoke and independent QA boot-only check.
 Prior ARM64 candidate assembly/verification PASS at Port 067 (48293295492).
-Port 069: startup diagnostics and retry pending; underlying emulator failure not yet confirmed.
+NOT RUN: authenticated features, ARM64 runtime, production release/update.

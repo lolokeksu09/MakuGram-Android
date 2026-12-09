@@ -232,7 +232,12 @@ jobs:
         if: steps.config.outputs.mode == 'emulator-test'
         run: |
           set -euo pipefail
+          # QEMU on the Ubuntu 24.04 runner requires libpulse even with -no-audio.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
           sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          ldconfig -p | grep 'libpulse.so.0'
+          "$ANDROID_HOME/emulator/emulator" -version
           test -c /dev/kvm
           sudo chown "$USER" /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check

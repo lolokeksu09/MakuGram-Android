@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run only on a fresh isolated CI host. Preserve emulator diagnostics on failure.
 set -euo pipefail
-candidate=${1:?candidate directory required}
+candidate=${1:?candidate directory or --boot-only required}
 : "${ANDROID_HOME:?Android SDK required}" "${RUNNER_TEMP:?isolated runner required}"
 [[ "${GITHUB_ACTIONS:-}" == true ]] || { echo "CI runner required"; exit 1; }
 log="$RUNNER_TEMP/maku-emulator.log"
@@ -33,8 +33,25 @@ fi
 "$emulator" -version
 df -h "$RUNNER_TEMP"
 free -m
-printf 'no\n' | avdmanager create avd --name "$avd" --package 'system-images;android-35;google_apis;x86_64'
-"$emulator" -list-avds | grep -Fx "$avd"
+# Use a single, fresh configuration root for both SDK tools and QEMU.
+export ANDROID_USER_HOME="$RUNNER_TEMP/maku-android-user"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+# A named hardware profile avoids the interactive custom-profile prompt.
+avdmanager list device -c > "$RUNNER_TEMP/maku-device-profiles.txt"
+grep -Fx 'pixel_2' "$RUNNER_TEMP/maku-device-profiles.txt"
+avdmanager create avd --name "$avd" --package 'system-images;android-35;google_apis;x86_64' --device pixel_2 --path "$ANDROID_AVD_HOME/$avd.avd" </dev/null
+echo "AVD manager inventory:"
+avdmanager list avd
+echo "AVD directory contents:"
+find "$ANDROID_AVD_HOME" -maxdepth 2 -type f -printf '%P\n'
+test -f "$ANDROID_AVD_HOME/$avd.ini"
+test -f "$ANDROID_AVD_HOME/$avd.avd/config.ini"
+echo "Emulator inventory:"
+"$emulator" -list-avds > "$RUNNER_TEMP/maku-avd-list.txt"
+cat "$RUNNER_TEMP/maku-avd-list.txt"
+grep -Fx "$avd" "$RUNNER_TEMP/maku-avd-list.txt"
 "$emulator" @"$avd" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu software -accel on -memory 2048 -cores 2 -verbose > "$log" 2>&1 &
 pid=$!
 # Detect process death immediately instead of waiting seven minutes for a missing ADB serial.
@@ -51,5 +68,5 @@ while [[ "$(adb -s emulator-5554 get-state 2>/dev/null || true)" != device ]]; d
   fi
   sleep 2
 done
-echo "Emulator connected; beginning boot and application checks"
+echo "Emulator connected; beginning requested checks"
 python3 scripts/emulator_smoke.py "$candidate"
