@@ -1280,4 +1280,28 @@ class ModerationResultRegressionTest(unittest.TestCase):
         self.assertIn('report.unconfirmed', source)
         self.assertIn('report.notAttempted', source)
 
+class StreamerPreferenceRecoveryTest(unittest.TestCase):
+    def test_invalid_streamer_preference_uses_conservative_rendering(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        method = settings.split('public static boolean streamerMode(', 1)[1].split('public static ', 1)[0]
+        self.assertIn('getBoolean("streamerMode", false)', method)
+        self.assertIn('catch (ClassCastException invalid) { return true; }', method)
+        self.assertNotIn('.edit()', method)
+        for name in ('hidePhoneInSettings', 'showProfileDetails'):
+            body = settings.split('public static boolean '+name+'(', 1)[1].split('public static ', 1)[0]
+            self.assertIn('streamerMode(context, userId)', body)
+
+    def test_explicit_repair_and_safe_preview(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        page = source.split('case STREAMER:', 1)[1].split('case ABOUT:', 1)[0]
+        self.assertIn('MakuSettings.streamerMode(context, userId)', page)
+        self.assertIn('repairStreamer ||', page)
+        self.assertEqual(page.count('.putBoolean("streamerMode"'), 1)
+        self.assertIn('if (!accountValid()) return;', page)
+        preview = source.split('private String streamerPreviewText(', 1)[1].split('private String title()', 1)[0]
+        self.assertIn('catch (ClassCastException invalid) { configuredPhoneHidden = true; }', preview)
+        self.assertIn('catch (ClassCastException invalid) { configuredProfileVisible = false; }', preview)
+
 if __name__ == '__main__': unittest.main()

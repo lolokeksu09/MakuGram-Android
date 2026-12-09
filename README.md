@@ -360,3 +360,8 @@ Local photo resolution now follows the quarter-turn PhotoEntry orientation used 
 ## Port 063 — moderation outcome reporting
 
 Port 062 JVM tests passed but Python overlay tests failed due to a literal `\\n` outside a string at line 494; corrected the test source. A moderation confirmation can now start only once per dialog; stale item callbacks are ignored. Results separate confirmed, skipped, sent-but-unconfirmed and unsent targets. A network failure does not establish that the server rejected the mutation, and there is no automatic retry. Existing authorization checks, bounded explicit selection and native restrictions are unchanged. Added JVM result classification and source regression tests. Cancellation still waits for the current callback; full server/device QA and Port 063 CI pending.
+
+
+## Port 064 — consistent local streamer preference recovery
+
+Malformed streamerMode types now select conservative masking on already supported surfaces rather than disabling streamer rendering. Missing preferences retain their normal defaults. The settings page shows the recovery state and permits explicit saving of the single streamer preference; it does not rewrite other preferences or change Telegram server privacy. The preview also uses conservative defaults for malformed phone/profile preferences. Two source regressions cover the read-only fallback and explicit repair. Existing notification history, unsupported surfaces and runtime transitions remain outside the protection guarantee. Port 063 source and Android compile PASS (48266092633 / 48266102092 / 48266092813); new CI and device QA pending.

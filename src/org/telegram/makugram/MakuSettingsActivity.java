@@ -463,7 +463,16 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case STREAMER:
-                CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), prefs.getBoolean("streamerMode", false));
+                boolean storedStreamerInvalid;
+                try {
+                    prefs.getBoolean("streamerMode", false);
+                    storedStreamerInvalid = false;
+                } catch (ClassCastException invalid) {
+                    storedStreamerInvalid = true;
+                }
+                final boolean repairStreamer = storedStreamerInvalid;
+                CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), MakuSettings.streamerMode(context, userId));
+                if (repairStreamer) label(tr("Повреждена настройка режима стримера. До явного сохранения поддерживаемые данные скрыты. Сохранение заменит только настройку режима стримера.", "Streamer preference is invalid. Supported data stays hidden until you explicitly save. Saving replaces only the streamer preference."), false);
                 label(tr("Скрывает телефон в шапке настроек и обычных строках профиля, ID профиля и аватары в списках чатов, поиске, обычной истории, шапках, поддерживаемых списках контактов и участников, основном профиле, окне пересылки, быстрых контактах и заявках на вступление (включая предпросмотр). Используются непрозрачные заглушки. Системные уведомления о сообщениях и историях заменяются общим уведомлением без текста и имени. Имена в интерфейсе, сообщения, открытые фото, старые записи системной истории уведомлений, другие виды уведомлений и переходы могут раскрывать данные. Перезапустите клиент после изменения. Не является полной защитой при трансляции.", "Hides the phone in the settings header and ordinary profile rows, profile IDs, and avatars in chat lists, search rows, ordinary history, chat headers, supported contacts/member lists, main profile views, share picker, quick contacts and member requests (including preview). Uses opaque placeholders. System message and story notifications are replaced with a generic alert without message text or sender. UI names, messages, opened photos, existing OS notification history, other notification types and transitions may expose data. Restart the client after changing. Not complete protection while streaming."), false);
                 TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
                 streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -473,7 +482,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
-                    boolean changed = prefs.getBoolean("streamerMode", false) != streamer.isChecked();
+                    boolean changed = repairStreamer || MakuSettings.streamerMode(context, userId) != streamer.isChecked();
                     prefs.edit().putBoolean("streamerMode", streamer.isChecked()).apply();
                     if (changed) getNotificationsController().showNotifications();
                     if (onSaved != null) onSaved.run();
@@ -908,9 +917,14 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
     }
     private String streamerPreviewText(SharedPreferences prefs, boolean streamer) {
+        boolean configuredPhoneHidden;
+        boolean configuredProfileVisible;
+        try { configuredPhoneHidden = prefs.getBoolean("hidePhoneNumberInSettings", false); }
+        catch (ClassCastException invalid) { configuredPhoneHidden = true; }
+        try { configuredProfileVisible = prefs.getBoolean("showProfileDetails", true); }
+        catch (ClassCastException invalid) { configuredProfileVisible = false; }
         int visibility = PrivacyPolicy.effectiveLocalVisibility(
-                prefs.getBoolean("hidePhoneNumberInSettings", false),
-                prefs.getBoolean("showProfileDetails", true), streamer);
+                configuredPhoneHidden, configuredProfileVisible, streamer);
         boolean phoneHidden = (visibility & PrivacyPolicy.PHONE_HEADER_HIDDEN) != 0;
         boolean profileIdVisible = (visibility & PrivacyPolicy.PROFILE_ID_VISIBLE) != 0;
         return tr("Предпросмотр: видимость после сохранения", "Preview: visibility after saving") + "\n"

@@ -240,19 +240,20 @@ public final class MakuSettings {
     public static boolean streamerMode(Context context, long owner) {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("streamerMode", false); }
-        catch (ClassCastException invalid) { return false; }
+        catch (ClassCastException invalid) { return true; }
     }
 
     public static boolean hidePhoneInSettings(Context context, long userId) {
         if (userId <= 0) return false;
+        if (context == null) return true;
         SharedPreferences p = prefs(context, userId);
-        try { return PrivacyPolicy.hidePhone(p.getBoolean("hidePhoneNumberInSettings", false), p.getBoolean("streamerMode", false)); }
+        try { return PrivacyPolicy.hidePhone(p.getBoolean("hidePhoneNumberInSettings", false), streamerMode(context, userId)); }
         catch (ClassCastException invalid) { return true; }
     }
     public static boolean showProfileDetails(Context context, long userId) {
-        if (userId <= 0) return false;
+        if (context == null || userId <= 0) return false;
         SharedPreferences p = prefs(context, userId);
-        try { return PrivacyPolicy.showProfileDetails(p.getBoolean("showProfileDetails", true), p.getBoolean("streamerMode", false)); }
+        try { return PrivacyPolicy.showProfileDetails(p.getBoolean("showProfileDetails", true), streamerMode(context, userId)); }
         catch (ClassCastException invalid) { return false; }
     }
     public static java.util.Set<Long> hiddenDialogs(Context context, long userId) {
