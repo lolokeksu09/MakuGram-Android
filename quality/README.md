@@ -16,3 +16,5 @@ A closure check uses the GitHub API and may need read-only Actions authenticatio
 
 ## Correction loop
 Inspect the first failing assertion/log or actual UI defect. Reproduce, fix its cause in the same functional PR, add a regression, rerun affected checks and review. Preserve previous failed CI. Record recurring process failures in AGENTS.md only after evidence; no autonomous source rewriting or external agent execution. Keep the existing ARM64 build and AutoDev ownership isolated. Limit repeated unsuccessful root-cause attempts to three before reporting a blocker.
+
+When application or build inputs change, reset active acceptance PASS results to NOT RUN (or retain a real FAIL) until new evidence exists. Gate regression fixtures are independent of the live ledger, so subsequent feature transitions do not break the test suite.

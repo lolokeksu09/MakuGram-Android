@@ -13,7 +13,17 @@ spec.loader.exec_module(gate)
 
 class GateTest(unittest.TestCase):
     def setUp(self):
-        self.state = json.loads((ROOT / gate.STATE).read_text())
+        self.state = {"schema": 1, "active": "CURRENCY", "defects": {}, "features": {
+            name: {"status": "active" if name == "CURRENCY" else "planned",
+                   "acceptance": None, "criteria": {}} for name in gate.FEATURES
+        }}
+        self.state["features"]["CURRENCY"]["criteria"] = {
+            key: {"expected": expected, "kind": kind, "result": "NOT RUN", "observed": ""}
+            for key, expected, kind in (
+                ("RECOGNITION", "recognize amount", "source"),
+                ("INLINE", "tap visible amount", "runtime"),
+                ("REVIEW", "review changed behavior", "review"))
+        }
         self.verify = Mock()
 
     def check(self, new, changed=(), old=None):
@@ -109,6 +119,13 @@ class GateTest(unittest.TestCase):
         old = self.closing()
         with self.assertRaises(ValueError):
             self.check(old, ["src/example.java"], old=old)
+
+    def test_application_changes_invalidate_pass(self):
+        old = copy.deepcopy(self.state)
+        old["features"]["CURRENCY"]["criteria"]["INLINE"].update(result="PASS", observed="old evidence")
+        with self.assertRaises(ValueError):
+            self.check(old, ["src/example.java"], old=old)
+        self.check(self.state, ["src/example.java"], old=old)
 
     def test_reject_duplicate_json(self):
         with self.assertRaises(ValueError):

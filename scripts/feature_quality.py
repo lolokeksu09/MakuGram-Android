@@ -139,6 +139,9 @@ def transition(old, new, changed, verify_close):
         require(old["active"] == new["active"], "Parallel feature transition")
     if new["active"] is None:
         require(set(changed) <= GOVERNANCE, "Application change without an active feature")
+    elif set(changed) - GOVERNANCE:
+        require(all(c["result"] != "PASS" for c in new["features"][new["active"]]["criteria"].values()),
+                "Application/build inputs changed; invalidate previous acceptance PASS results")
 
 
 def api(path):
