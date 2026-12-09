@@ -52,3 +52,7 @@ Port 071 run 48344534525: libpulse0, QEMU version and KVM PASS. Boot-only failed
 ## Port 073 — correct fresh-device package check
 
 Port 072 run 48351433332: AVD registration, ADB connection, API/ABI checks and Android boot observed (33473 ms). Boot-only test failed at pm path of absent target (exit 1), before any APK installation. Wait for package manager, query pm list packages with exact target matching, retain rejection of existing target, add similar-package regression. This is a test harness correction, not proof of application startup.
+
+## Port 074 — smoke harness regression fixtures
+
+Port 073 boot-only run 48352587749 passed. The full APK run 48352726721 is independent and remains in progress at preparation time. Add eleven mock startup-harness cases covering successful flow, wrong digest/ABI, install/launcher/start failure, background activity, restarted process, wrong UI, malformed screenshot and reported crash. These verify the harness's rejection behavior, not an actual Android launch. No change to production source or active APK run. QA branch tests pending.
