@@ -1078,4 +1078,31 @@ class MediaQualityAndFormattedCurrencyTest(unittest.TestCase):
                        'CurrencyAmounts.findVisible(text, excluded)'):
             self.assertIn(marker, method)
 
+class StreamerExtraAvatarsTest(unittest.TestCase):
+    def test_share_hint_request_and_preview_mask_original_draw(self):
+        from apply_overlay import (STREAMER_SHARE_CELL_REPLACEMENTS, STREAMER_HINT_CELL_REPLACEMENTS,
+                                   STREAMER_REQUEST_CELL_REPLACEMENTS, STREAMER_REQUEST_PREVIEW_REPLACEMENTS,
+                                   patch_mask_surface)
+        def apply(edits):
+            fixture = "\n".join(old for old, _ in edits)
+            result = patch_mask_surface(fixture, edits)
+            with self.assertRaises(ValueError):
+                patch_mask_surface("", edits)
+            return result
+        share, hint, request, preview = map(apply, (STREAMER_SHARE_CELL_REPLACEMENTS,
+                STREAMER_HINT_CELL_REPLACEMENTS, STREAMER_REQUEST_CELL_REPLACEMENTS, STREAMER_REQUEST_PREVIEW_REPLACEMENTS))
+        for result in (share, hint, request):
+            self.assertIn('public void draw(Canvas canvas)', result)
+            self.assertIn('StreamerAvatar.drawView', result)
+            self.assertIn('super.draw(canvas);', result)
+        self.assertIn('currentDialog != Long.MAX_VALUE', share)
+        self.assertIn('dialogId != Long.MAX_VALUE', hint)
+        self.assertIn('makuStreamerAccount = -1', request)
+        self.assertNotIn('UserConfig.selectedAccount', request)
+        self.assertEqual(preview.count('cell.makuBindStreamerAccount(currentAccount)'), 2)
+        self.assertIn('StreamerAvatar.drawGallery(canvas, currentAccount', preview)
+        self.assertIn('layout.imageView.setVisibility(INVISIBLE)', preview)
+        self.assertIn('layout.imageView.setForUserOrChat(user, new AvatarDrawable(user))', preview)
+        self.assertNotIn('sendRequest(', preview)
+
 if __name__ == '__main__': unittest.main()

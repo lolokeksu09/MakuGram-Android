@@ -306,3 +306,8 @@ The full request list has an explicit refresh action and reloads after a confirm
 ## Port 053 — native video preset, selected albums and formatted currencies
 
 For new ordinary local videos in send preview, the per-account HD preference selects the highest native compression preset only if no explicit edited quality exists. Native encoding limits and other modes remain unchanged. Viewer selection forwarding accepts fully selected, eligible loaded photo/video albums; partial or mixed selections remain in chat. Currency recognition now allows plain formatting and excludes amounts overlapping other entity spans, invalid ranges, or FULL-hidden incoming messages. No inline span injection or video fit changes. JVM and source tests added. Port 052 verification PASS (48171051554); new CI/APK/device QA pending.
+
+
+## Port 054 — additional streamer avatar surfaces
+
+Streamer Mode masks avatar drawing in the native share picker, quick contacts, join request rows, and applicant gallery preview; the approval bulletin omits the applicant avatar. Request rows bind the delegate's actual account at creation and rebind. Normal text/names/actions and special share sentinel remain native. No global avatar cache mutation, server changes or claim of complete streaming privacy. Port 053 verification PASS (48227985230); new CI/APK/device QA pending.

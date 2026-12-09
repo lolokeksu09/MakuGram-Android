@@ -94,7 +94,7 @@
 
 | Ключ Desktop | Default | Статус | Android / критерий следующего патча |
 |---|---|---|---|
-| `streamerMode` | false | P | Port 036: дополнительно скрыты телефонные строки обычного профиля и аватары (непрозрачные заглушки) в DialogCell, ProfileSearchCell и основных draw-путях истории. Port 037: шапка чата, UserCell/ManageChatUserCell/GroupCreateUserCell, шапка SettingsActivity и основной avatar/gallery draw профиля. Port 038: отдельное обезличенное системное уведомление для очереди сообщений/историй вместо нативных детальных summary/child. Старые системные записи, другие уведомления, отдельные переходы, blur-пути, открытые фото, другие списки и device QA остаются открытыми. Не считать безопасным для трансляций. |
+| `streamerMode` | false | P | Port 036: дополнительно скрыты телефонные строки обычного профиля и аватары (непрозрачные заглушки) в DialogCell, ProfileSearchCell и основных draw-путях истории. Port 037: шапка чата, UserCell/ManageChatUserCell/GroupCreateUserCell, шапка SettingsActivity и основной avatar/gallery draw профиля. Port 038: отдельное обезличенное системное уведомление для очереди сообщений/историй вместо нативных детальных summary/child. Port 054: маски аватаров в ShareDialogCell, HintDialogCell, MemberRequestCell и галерее предпросмотра заявителя; скрывается аватар в bulletin подтверждения заявки. Старые системные записи, другие уведомления, отдельные переходы, blur-пути, открытые фото, другие списки и device QA остаются открытыми. Не считать безопасным для трансляций. |
 
 ## Port 019 — уточнение состояния после аудита
 
@@ -363,3 +363,8 @@ Desktop forwardWithoutAuthor (settings_makugram.cpp) и pinned ChatActivity.open
 ### Port 053 — качество видео, альбомы и форматированные валюты
 
 Desktop sendMediaHighQuality/fullscreenMediaSelection/currencyConverter и pinned PhotoViewer/ChatActivity. При открытии нового обычного видео UI захватывает account-scoped HD default и передаёт флаг в существующий processOpenVideo; при поддерживаемом кодеке и отсутствии явного compressQuality выбирается верхний штатный пресет. Редакторы, документы, live/GIF/poll, существующий editedInfo, глобальные prefs и native encode limits не меняются. Пересылка viewer batch 2–100 теперь допускает целые загруженные photo/video groups 2–10, все members должны быть теми же допустимыми выбранными объектами. Currency menu работает с безопасным форматированием и исключает пересечения с остальными entities, malformed bounds и FULL скрытие; сообщения/суммы не передаются rate provider. Inline подсветка, video fit и device QA открыты. JVM/overlay tests; Port 052 CI PASS (48171051554), новый CI/APK/device pending. W4/P33/R3, 37/40.
+
+
+### Port 054 — дополнительные поверхности Streamer Mode
+
+Desktop streamerMode (settings_makugram.cpp) и pinned ShareDialogCell/HintDialogCell/MemberRequestCell/MemberRequestsDelegate. Нативные avatar draw заменяются непрозрачным StreamerAvatar только при активной настройке конкретного аккаунта. Для строк заявок аккаунт явно привязан delegate при создании/повторном bind; галерея предпросмотра использует прямоугольную маску, в bulletin одобрения аватар не назначается и скрывается. Специальный share sentinel и обычные действия/имена/тексты не изменены. Это не гарантия приватности стрима: открытые медиа, переходы, остальные уведомления и системная история не покрыты. Overlay regressions; Port 053 CI PASS (48227985230), новый CI/APK/device pending. W4/P33/R3, 37/40.
