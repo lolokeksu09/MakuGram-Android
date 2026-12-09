@@ -1,6 +1,11 @@
 name: Android debug candidate
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Optional exact overlay commit SHA; abort if the selected ref moved'
+        required: false
+        type: string
   push:
     branches:
       - autodev/makugram-personal-01
@@ -10,6 +15,7 @@ on:
       - 'scripts/configure_test_build.py'
       - 'scripts/configure_build.py'
       - 'scripts/check_apk_layout.py'
+      - 'scripts/verify_candidate.py'
       - 'tests/**'
       - 'test.sh'
       - 'prepare.sh'
@@ -32,12 +38,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify selected source revision
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo '::error::Selected source revision differs from expected_sha.'
+            exit 1
+          fi
       - name: Run local port tests
         run: |
           bash test.sh
           python3 tests/test_overlay.py
           python3 tests/test_build_metadata.py
           python3 tests/test_apk_layout.py
+          python3 tests/test_verify_candidate.py
       - name: Check configuration availability
         id: config
         env:
@@ -126,11 +143,15 @@ jobs:
         run: |
           python3 scripts/configure_build.py "$RUNNER_TEMP/telegram"
       - name: Generate isolated temporary debug signer
+        id: signer
         run: |
           set -euo pipefail
           key="$RUNNER_TEMP/telegram/TMessagesProj/config/release.keystore"
           rm -f "$key"
           keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androidkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=MakuGram Android CI Debug' -storetype JKS
+          fingerprint=$(keytool -exportcert -keystore "$key" -storepass android -alias androidkey | sha256sum | cut -d ' ' -f1)
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+          echo "sha256=$fingerprint" >> "$GITHUB_OUTPUT"
       - name: Compile Android sources (port gate)
         if: steps.config.outputs.compile_only == 'true'
         working-directory: ${{ runner.temp }}/telegram
@@ -180,6 +201,14 @@ jobs:
           fi
           python3 scripts/build_metadata.py candidate/MakuGram-Android-debug.apk candidate/manifest.txt candidate/SIGNER.txt "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/BUILD_METADATA.json
           python3 scripts/check_apk_layout.py candidate/MakuGram-Android-debug.apk candidate/BUILD_METADATA.json
+      - name: Independently verify candidate before upload
+        if: steps.config.outputs.compile_only == 'false'
+        env:
+          BUILD_MODE: ${{ steps.config.outputs.mode }}
+          EXPECTED_SIGNER: ${{ steps.signer.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_candidate.py candidate "$ANDROID_HOME/build-tools/36.0.0" "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EXPECTED_SIGNER"
       - uses: actions/upload-artifact@v4
         if: steps.config.outputs.compile_only == 'false'
         with:

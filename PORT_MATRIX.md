@@ -423,3 +423,8 @@ Port 062: JVM PASS, overlay SyntaxError (48258083669), Android compile не за
 ### Port 065 — UI/UX настроек
 
 10 исходных категорий в прежнем порядке, локализованные подписи, строки минимум 64dp, относительные отступы, поиск по названиям/описаниям без записи запроса, счётчик и пустое состояние с accessibility live region. Сохранены нативные цвета Telegram и навигация, ключи настроек не изменены. 9 JVM assertions + overlay regression. Port 064 source CI PASS, новая компиляция и визуальная/device QA pending. W4/P33/R3, 37/40.
+
+
+### Port 066 — релизная инфраструктура
+
+Опциональный expected_sha при ручном запуске, контроль фактического checkout; независимая повторная проверка APK перед upload (aapt/apksigner, метаданные commit/run/attempt, SHA256SUMS, ожидаемый отпечаток временного сертификата, архив). 5 fixture-тестов. VERIFICATION.txt актуализирован по точному Port 065. Production ключи, версии и публикация не менялись. Новый CI, полная APK-сборка и device QA pending. W4/P33/R3, 37/40.

@@ -1,6 +1,6 @@
-PASS: SpamFilter JVM — 23 cases
-PASS: overlay anchor tests — 5 cases
-PASS: four exact source anchors unique; row ID 19001 unused in inspected upstream SettingsActivity.java (GitHub API)
-PASS: shell syntax and Python byte compilation
-PASS: YAML parsed (2 workflows)
-NOT RUN: repository creation; GitHub Actions; checkout/apply to real local source; Android compilation; signing; emulator/device tests
+Recorded evidence: Port 065, 4138e2f067ceadf7f85a4f26263078e56c788890
+PASS: source verification, push run 48272477748 and PR run 48272493837
+PASS: Android library Java compilation, run 48272477689 (compile-only; no APK uploaded)
+NOT RUN for Port 065: full APK assembly, independent artifact verification, install/update, device/emulator acceptance, production signing/release
+Port 066: new candidate verification gates; CI and full APK acceptance pending.
+This file records past evidence, not a guarantee for later revisions.
