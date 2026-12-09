@@ -49,3 +49,7 @@ java -cp "$work" org.telegram.makugram.SubscriberRefreshPolicyTest
 # Port 063: distinguish acknowledged, uncertain and unsent moderation results.
 javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/ModerationResult.java tests/org/telegram/makugram/ModerationResultTest.java
 java -cp "$work" org.telegram.makugram.ModerationResultTest
+
+# Port 065: local category search.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/SettingsCategorySearch.java tests/org/telegram/makugram/SettingsCategorySearchTest.java
+java -cp "$work" org.telegram.makugram.SettingsCategorySearchTest

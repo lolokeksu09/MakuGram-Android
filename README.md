@@ -365,3 +365,8 @@ Port 062 JVM tests passed but Python overlay tests failed due to a literal `\\n`
 ## Port 064 — consistent local streamer preference recovery
 
 Malformed streamerMode types now select conservative masking on already supported surfaces rather than disabling streamer rendering. Missing preferences retain their normal defaults. The settings page shows the recovery state and permits explicit saving of the single streamer preference; it does not rewrite other preferences or change Telegram server privacy. The preview also uses conservative defaults for malformed phone/profile preferences. Two source regressions cover the read-only fallback and explicit repair. Existing notification history, unsupported surfaces and runtime transitions remain outside the protection guarantee. Port 063 source and Android compile PASS (48266092633 / 48266102092 / 48266092813); new CI and device QA pending.
+
+
+## Port 065 — settings navigation and local category search
+
+The home screen keeps the ten desktop categories in their existing order, adds localized explanatory subtitles, larger minimum row heights, relative padding, and a transient search over titles/subtitles. Search is case-insensitive, token-based and does not read or write personal preferences. Empty results and category counts are announced through a polite accessibility live region. Existing navigation, theme colors, settings keys and account checks are preserved. Added nine JVM assertions and one overlay regression. Port 064 source verification PASS (48271247131 / 48271258524); Android compile was in progress before this change. Rendered screenshots, accessibility/device testing and the new CI are pending.

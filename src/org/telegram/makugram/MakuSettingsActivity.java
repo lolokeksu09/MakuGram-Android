@@ -38,6 +38,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     private final Page page;
     private final boolean ru;
     private LinearLayout content;
+    private final java.util.ArrayList<View> categoryRows = new java.util.ArrayList<>();
     private Runnable hiddenManagerRefresh;
     private SharedPreferences observedHiddenPrefs;
     private NotificationCenter observedHiddenCenter;
@@ -143,6 +144,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     @Override public void clearViews() {
         stopHiddenObservation();
         hiddenManagerRefresh = null;
+        categoryRows.clear();
         content = null;
         super.clearViews();
     }
@@ -150,12 +152,14 @@ public final class MakuSettingsActivity extends BaseFragment {
     @Override public void onFragmentDestroy() {
         stopHiddenObservation();
         hiddenManagerRefresh = null;
+        categoryRows.clear();
         super.onFragmentDestroy();
     }
 
     @Override public View createView(Context context) {
         stopHiddenObservation();
         hiddenManagerRefresh = null;
+        categoryRows.clear();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitle(title());
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
@@ -179,6 +183,18 @@ public final class MakuSettingsActivity extends BaseFragment {
         switch (page) {
             case HOME:
                 label(tr("Категории настроек", "Setting Categories"), true);
+                EditText categorySearch = new EditText(context);
+                categorySearch.setSingleLine(true);
+                categorySearch.setTextSize(16);
+                categorySearch.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                categorySearch.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+                categorySearch.setHint(tr("Поиск по разделам", "Search categories"));
+                categorySearch.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
+                categorySearch.setSaveEnabled(false);
+                categorySearch.setMinHeight(AndroidUtilities.dp(48));
+                content.setFocusableInTouchMode(true);
+                content.requestFocus();
+                content.addView(categorySearch, new LinearLayout.LayoutParams(-1, -2));
                 // Original desktop category order and menu icon masks (MakuGram v1.1.0).
                 category(tr("Сообщения", "Messages"), R.drawable.maku_menu_chats, Page.MESSAGES);
                 category(tr("Приватность и безопасность", "Privacy & Security"), R.drawable.maku_menu_lock, Page.PRIVACY);
@@ -190,7 +206,17 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Режим невидимки", "Ghost Mode"), R.drawable.maku_menu_stealth, Page.GHOST);
                 category(tr("Режим стримера", "Streamer Mode"), R.drawable.maku_menu_permissions, Page.STREAMER);
                 category(tr("О клиенте", "About MakuGram"), R.drawable.maku_menu_info, Page.ABOUT);
-                label(tr("Нажмите на категорию для настройки параметров MakuGram.", "Tap a category to configure MakuGram settings."), false);
+                TextView categoryStatus = label("", false);
+                categoryStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                final java.util.ArrayList<View> rows = new java.util.ArrayList<>(categoryRows);
+                updateCategorySearch(rows, categoryStatus, "");
+                categorySearch.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        updateCategorySearch(rows, categoryStatus, s);
+                    }
+                    @Override public void afterTextChanged(Editable s) {}
+                });
                 break;
             case MESSAGES:
                 CheckBox unread = toggle(tr("Кнопка непрочитанных чатов", "Unread chats button"), prefs.getBoolean("showUnreadFilterButton", true));
@@ -964,13 +990,42 @@ public final class MakuSettingsActivity extends BaseFragment {
         content.addView(v, new LinearLayout.LayoutParams(-1, -2));
         return v;
     }
+    private void updateCategorySearch(java.util.List<View> rows, TextView status, CharSequence query) {
+        int visible = 0;
+        for (View row : rows) {
+            boolean matches = SettingsCategorySearch.matches(String.valueOf(row.getTag()), query);
+            row.setVisibility(matches ? View.VISIBLE : View.GONE);
+            if (matches) visible++;
+        }
+        status.setText(visible == 0 ? tr("Разделы не найдены. Измените запрос.", "No categories found. Try another query.")
+                : tr("Разделов: ", "Categories: ") + visible + " / " + rows.size());
+    }
+
+    private String categoryDetail(Page next) {
+        if (next == null) return tr("В разработке", "Not ported");
+        switch (next) {
+            case MESSAGES: return tr("Время, пересылка, спам, валюты", "Time, forwarding, spam, currencies");
+            case PRIVACY: return tr("Номер телефона и блокировки", "Phone number and blocked users");
+            case MODERATION: return tr("Участники, заявки, новые пользователи", "Members, requests, new users");
+            case PROFILE: return tr("ID, истории, подписчики", "IDs, stories, subscribers");
+            case HIDDEN_DIALOGS: return tr("MASK, FULL, фильтр диалогов", "MASK, FULL, dialog filter");
+            case APPEARANCE: return tr("Список чатов и анимации", "Chat list and animations");
+            case MEDIA: return tr("Качество, разрешение, предпросмотр", "Quality, resolution, preview");
+            case GHOST: return tr("Штатные параметры приватности", "Native privacy options");
+            case STREAMER: return tr("Локальная маскировка данных", "Local data masking");
+            case ABOUT: return tr("Версия, исходники, сборки", "Version, source, builds");
+            default: return "";
+        }
+    }
+
     private void category(String text, int iconRes, Page next) {
         Context context = content.getContext();
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(AndroidUtilities.dp(54));
-        row.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
+        row.setMinimumHeight(AndroidUtilities.dp(64));
+        row.setPaddingRelative(AndroidUtilities.dp(8), AndroidUtilities.dp(10),
+                AndroidUtilities.dp(8), AndroidUtilities.dp(10));
         ImageView icon = new ImageView(context);
         icon.setImageBitmap(desktopIcon(iconRes));
         icon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon));
@@ -986,12 +1041,14 @@ public final class MakuSettingsActivity extends BaseFragment {
         title.setTextSize(16);
         title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         words.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        String description = categoryDetail(next);
+        TextView detail = new TextView(context);
+        detail.setText(description);
+        detail.setTextSize(13);
+        detail.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+        words.addView(detail, new LinearLayout.LayoutParams(-1, -2));
+        row.setTag(text + " " + description);
         if (next == null) {
-            TextView detail = new TextView(context);
-            detail.setText(tr("В разработке", "Not ported"));
-            detail.setTextSize(12);
-            detail.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
-            words.addView(detail, new LinearLayout.LayoutParams(-1, -2));
             row.setAlpha(0.65f);
         } else {
             row.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)));
@@ -1000,6 +1057,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        categoryRows.add(row);
     }
 
     /** Qt's white-on-black icon masks become alpha masks before theme tinting. */

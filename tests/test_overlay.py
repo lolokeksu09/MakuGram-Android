@@ -1304,4 +1304,21 @@ class StreamerPreferenceRecoveryTest(unittest.TestCase):
         self.assertIn('catch (ClassCastException invalid) { configuredPhoneHidden = true; }', preview)
         self.assertIn('catch (ClassCastException invalid) { configuredProfileVisible = false; }', preview)
 
+class SettingsHomeSearchTest(unittest.TestCase):
+    def test_search_only_filters_category_rows(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
+        self.assertEqual(home.count('category(tr('), 10)
+        self.assertIn('categorySearch.setSaveEnabled(false)', home)
+        self.assertIn('categorySearch.addTextChangedListener', home)
+        self.assertIn('ACCESSIBILITY_LIVE_REGION_POLITE', home)
+        self.assertNotIn('.edit()', home)
+        method = source.split('private void updateCategorySearch(', 1)[1].split('private String categoryDetail(', 1)[0]
+        self.assertIn('SettingsCategorySearch.matches', method)
+        self.assertIn('View.VISIBLE : View.GONE', method)
+        self.assertNotIn('.edit()', method)
+        self.assertIn('row.setMinimumHeight(AndroidUtilities.dp(64))', source)
+        self.assertIn('categoryRows.clear()', source)
+
 if __name__ == '__main__': unittest.main()
