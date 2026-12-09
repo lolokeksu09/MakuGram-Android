@@ -28,8 +28,10 @@ public final class MakuSettings {
         }
     }
     public static HiddenUsers activeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
-        if (!hiddenUsersEnabled(context, userId, mode)) return HiddenUsers.empty();
-        try { return hiddenUsers(context, userId, mode); }
+        try {
+            if (!hiddenUsersEnabled(context, userId, mode)) return HiddenUsers.empty();
+            return hiddenUsers(context, userId, mode);
+        }
         catch (IllegalArgumentException | ClassCastException invalid) {
             // Display paths must not crash on corrupted preferences. Do not write or erase them.
             // The manager explicitly reports the error and refuses edits.
@@ -221,14 +223,18 @@ public final class MakuSettings {
         writeHiddenUsers(context, owner, mode, changed);
     }
     public static boolean disableReactionAnimations(Context context, long userId) {
-        return userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false);
+        try { return userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false); }
+        catch (ClassCastException invalid) { return false; }
     }
     public static boolean compactChatList(Context context, long userId) {
-        return userId > 0 && prefs(context, userId).getBoolean("compactChatList", false);
+        try { return userId > 0 && prefs(context, userId).getBoolean("compactChatList", false); }
+        catch (ClassCastException invalid) { return false; }
     }
     public static String messageTime(Context context, long userId, int seconds, String upstreamTime) {
-        if (userId <= 0 || !prefs(context, userId).getBoolean("showExactTime", false)) return upstreamTime;
-        return MessageClock.format(seconds, java.time.ZoneId.systemDefault());
+        try {
+            if (userId <= 0 || !prefs(context, userId).getBoolean("showExactTime", false)) return upstreamTime;
+            return MessageClock.format(seconds, java.time.ZoneId.systemDefault());
+        } catch (ClassCastException invalid) { return upstreamTime; }
     }
     public static boolean streamerMode(Context context, long owner) {
         if (context == null || owner <= 0) return false;
@@ -239,19 +245,22 @@ public final class MakuSettings {
     public static boolean hidePhoneInSettings(Context context, long userId) {
         if (userId <= 0) return false;
         SharedPreferences p = prefs(context, userId);
-        return PrivacyPolicy.hidePhone(p.getBoolean("hidePhoneNumberInSettings", false), p.getBoolean("streamerMode", false));
+        try { return PrivacyPolicy.hidePhone(p.getBoolean("hidePhoneNumberInSettings", false), p.getBoolean("streamerMode", false)); }
+        catch (ClassCastException invalid) { return true; }
     }
     public static boolean showProfileDetails(Context context, long userId) {
         if (userId <= 0) return false;
         SharedPreferences p = prefs(context, userId);
-        return PrivacyPolicy.showProfileDetails(p.getBoolean("showProfileDetails", true), p.getBoolean("streamerMode", false));
+        try { return PrivacyPolicy.showProfileDetails(p.getBoolean("showProfileDetails", true), p.getBoolean("streamerMode", false)); }
+        catch (ClassCastException invalid) { return false; }
     }
     public static java.util.Set<Long> hiddenDialogs(Context context, long userId) {
         if (userId <= 0) return java.util.Collections.emptySet();
         SharedPreferences p = prefs(context, userId);
-        if (!p.getBoolean("hideDialogsInSearch", false)) return java.util.Collections.emptySet();
-        try { return PrivacyPolicy.hiddenDialogs(p.getString("hiddenDialogIds", "")); }
-        catch (IllegalArgumentException e) { return java.util.Collections.emptySet(); }
+        try {
+            if (!p.getBoolean("hideDialogsInSearch", false)) return java.util.Collections.emptySet();
+            return PrivacyPolicy.hiddenDialogs(p.getString("hiddenDialogIds", ""));
+        } catch (IllegalArgumentException | ClassCastException invalid) { return java.util.Collections.emptySet(); }
     }
     public static java.util.List<Object> historyFilterState(Context context, long owner) {
         if (owner <= 0) return java.util.Arrays.asList(owner, false, false, "");

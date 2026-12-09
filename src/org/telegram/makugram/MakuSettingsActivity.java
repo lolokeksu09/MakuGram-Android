@@ -175,6 +175,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             return fragmentView;
         }
         SharedPreferences prefs = MakuSettings.prefs(context, userId);
+        try {
         switch (page) {
             case HOME:
                 label(tr("Категории настроек", "Setting Categories"), true);
@@ -482,6 +483,11 @@ public final class MakuSettingsActivity extends BaseFragment {
             case ABOUT:
                 showAbout(context);
                 break;
+        }
+        } catch (ClassCastException invalid) {
+            // Do not display default values as if they were saved settings, or overwrite bad data.
+            content.removeAllViews();
+            label(tr("Ошибка типа сохранённых настроек. Данные не изменены.", "Stored settings have an invalid type. Data has not been changed."), true);
         }
         return fragmentView;
     }

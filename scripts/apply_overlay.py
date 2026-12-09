@@ -767,6 +767,56 @@ def patch_streamer_notifications(text):
         raise ValueError('Streamer notification overlay already applied')
     return patch_mask_surface(text, STREAMER_NOTIFICATION_REPLACEMENTS)
 
+def apply_write_plan(updates, additions):
+    """Preflight collisions and restore touched files on ordinary write failure.
+
+    The caller owns a dedicated checkout. This is not a crash-safe filesystem transaction.
+    """
+    originals = {}
+    seen = set()
+    for target, data in updates + additions:
+        if target in seen or target.is_symlink():
+            raise ValueError('Duplicate or linked target: ' + str(target))
+        seen.add(target)
+    for target, data in updates:
+        originals[target] = target.read_bytes()
+    for target, data in additions:
+        if target.exists():
+            raise ValueError('Overlay target already exists: ' + str(target))
+    touched = []
+    created_dirs = []
+    try:
+        for target, data in updates + additions:
+            missing = []
+            parent = target.parent
+            while not parent.exists():
+                missing.append(parent)
+                parent = parent.parent
+            for directory in reversed(missing):
+                directory.mkdir()
+                created_dirs.append(directory)
+            touched.append(target)
+            target.write_bytes(data)
+    except OSError as failure:
+        rollback_errors = []
+        for target in reversed(touched):
+            try:
+                if target in originals:
+                    target.write_bytes(originals[target])
+                else:
+                    target.unlink(missing_ok=True)
+            except OSError as error:
+                rollback_errors.append(str(error))
+        for directory in reversed(created_dirs):
+            try:
+                directory.rmdir()
+            except OSError as error:
+                rollback_errors.append(str(error))
+        if rollback_errors:
+            raise RuntimeError('Overlay rollback incomplete; discard the dedicated checkout: ' + '; '.join(rollback_errors)) from failure
+        raise
+
+
 def main():
     if len(sys.argv) != 2: raise SystemExit('Usage: apply_overlay.py CHECKOUT')
     checkout = pathlib.Path(sys.argv[1]).resolve()
@@ -851,10 +901,6 @@ def main():
     media_send_alert, media_send_alert_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlert.java', MEDIA_SEND_ALERT_BLOB, MEDIA_SEND_ALERT_REPLACEMENTS)
     media_send_preview, media_send_preview_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayoutPreview.java', MEDIA_SEND_PREVIEW_BLOB, MEDIA_SEND_PREVIEW_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
-    shutil.copytree(ROOT / 'src/org/telegram/makugram', dest)
-    for target, raw in icon_files:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(raw)
     streamer_view_0, streamer_view_source_0 = checked_mask_surface(checkout, 'ui/Components/ChatAvatarContainer.java', 'f1e5a20ee8992ae36255d98ac805c419b3759f15', [])
     streamer_view_source_0 = patch_streamer_views(streamer_view_source_0, STREAMER_HEADER_V2)
     streamer_view_source_0 = patch_mask_surface(streamer_view_source_0, STORIES_HEADER_RING_REPLACEMENTS)
@@ -867,37 +913,46 @@ def main():
     streamer_extra_1, streamer_extra_source_1 = checked_mask_surface(checkout, 'ui/Cells/HintDialogCell.java', '83f7ad8ded9d5b010c220c3ee06d32caf6e15309', STREAMER_HINT_CELL_REPLACEMENTS)
     streamer_extra_2, streamer_extra_source_2 = checked_mask_surface(checkout, 'ui/Cells/MemberRequestCell.java', '3b5f83c50765ad3f92367c1cf7e71a5e64614275', STREAMER_REQUEST_CELL_REPLACEMENTS)
     streamer_view_source_3 = patch_streamer_views(streamer_view_source_3, STREAMER_GROUP_V2)
-    streamer_view_0.write_text(streamer_view_source_0, encoding='utf-8')
-    streamer_view_1.write_text(streamer_view_source_1, encoding='utf-8')
-    streamer_view_2.write_text(streamer_view_source_2, encoding='utf-8')
-    streamer_view_3.write_text(streamer_view_source_3, encoding='utf-8')
-    streamer_extra_0.write_text(streamer_extra_source_0, encoding='utf-8')
-    streamer_extra_1.write_text(streamer_extra_source_1, encoding='utf-8')
-    streamer_extra_2.write_text(streamer_extra_source_2, encoding='utf-8')
-    mask_search.write_text(mask_search_source, encoding='utf-8')
-    mask_avatar.write_text(mask_avatar_source, encoding='utf-8')
     gallery_viewer_source = patch_media_fit(gallery_viewer_source)
-    gallery_viewer.write_text(gallery_viewer_source, encoding='utf-8')
-    media_attach.write_text(media_attach_source, encoding='utf-8')
-    media_send_alert.write_text(media_send_alert_source, encoding='utf-8')
-    media_send_preview.write_text(media_send_preview_source, encoding='utf-8')
-    gallery_cell.write_text(gallery_source, encoding='utf-8')
-    shared_media.write_text(shared_media_source, encoding='utf-8')
-    unread_dialogs.write_text(unread_dialogs_source, encoding='utf-8')
-    typing.write_text(typing_source, encoding='utf-8')
-    history.write_text(history_source, encoding='utf-8')
-    request_activity.write_text(request_activity_source, encoding='utf-8')
-    request_delegate.write_text(request_delegate_source, encoding='utf-8')
-    request_controller.write_text(request_controller_source, encoding='utf-8')
-    notifications.write_text(notification_patched, encoding='utf-8')
-    reaction.write_text(reaction_patched, encoding='utf-8')
-    reaction_inline.write_text(reaction_inline_source, encoding='utf-8')
-    compact_cell.write_text(compact_cell_source, encoding='utf-8')
-    compact_adapter.write_text(compact_adapter_source, encoding='utf-8')
-    clock.write_text(clock_patched, encoding='utf-8')
-    search.write_text(search_patched, encoding='utf-8')
-    profile.write_text(profile_patched, encoding='utf-8')
-    path.write_text(patched, encoding='utf-8')
+    # All source, anchor and resource checks above must succeed before any write.
+    updates = [
+        (streamer_view_0, streamer_view_source_0.encode('utf-8')),
+        (streamer_view_1, streamer_view_source_1.encode('utf-8')),
+        (streamer_view_2, streamer_view_source_2.encode('utf-8')),
+        (streamer_view_3, streamer_view_source_3.encode('utf-8')),
+        (streamer_extra_0, streamer_extra_source_0.encode('utf-8')),
+        (streamer_extra_1, streamer_extra_source_1.encode('utf-8')),
+        (streamer_extra_2, streamer_extra_source_2.encode('utf-8')),
+        (mask_search, mask_search_source.encode('utf-8')),
+        (mask_avatar, mask_avatar_source.encode('utf-8')),
+        (gallery_viewer, gallery_viewer_source.encode('utf-8')),
+        (media_attach, media_attach_source.encode('utf-8')),
+        (media_send_alert, media_send_alert_source.encode('utf-8')),
+        (media_send_preview, media_send_preview_source.encode('utf-8')),
+        (gallery_cell, gallery_source.encode('utf-8')),
+        (shared_media, shared_media_source.encode('utf-8')),
+        (unread_dialogs, unread_dialogs_source.encode('utf-8')),
+        (typing, typing_source.encode('utf-8')),
+        (history, history_source.encode('utf-8')),
+        (request_activity, request_activity_source.encode('utf-8')),
+        (request_delegate, request_delegate_source.encode('utf-8')),
+        (request_controller, request_controller_source.encode('utf-8')),
+        (notifications, notification_patched.encode('utf-8')),
+        (reaction, reaction_patched.encode('utf-8')),
+        (reaction_inline, reaction_inline_source.encode('utf-8')),
+        (compact_cell, compact_cell_source.encode('utf-8')),
+        (compact_adapter, compact_adapter_source.encode('utf-8')),
+        (clock, clock_patched.encode('utf-8')),
+        (search, search_patched.encode('utf-8')),
+        (profile, profile_patched.encode('utf-8')),
+        (path, patched.encode('utf-8')),
+    ]
+    additions = list(icon_files)
+    source_dir = ROOT / 'src/org/telegram/makugram'
+    for source_file in sorted(source_dir.rglob('*')):
+        if source_file.is_file():
+            additions.append((dest / source_file.relative_to(source_dir), source_file.read_bytes()))
+    apply_write_plan(updates, additions)
     print('Applied MakuGram settings row, account-scoped settings and settings header phone hiding, and copy peer ID in profile menu')
 
 if __name__ == '__main__': main()

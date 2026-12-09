@@ -1163,4 +1163,70 @@ class ExtendedCompactAndReactionTest(unittest.TestCase):
         missing = [path for path in sorted(required) if "'/TMessagesProj/src/main/java/org/telegram/" + path + "'" not in workflow]
         self.assertEqual(missing, [], "Sparse checkout must include all pinned Java overlay surfaces")
 
+class OverlayWritePlanTest(unittest.TestCase):
+    def test_write_plan_rolls_back_after_partial_write(self):
+        import tempfile
+        from unittest.mock import patch
+        from apply_overlay import apply_write_plan
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            a, b = root / 'a.java', root / 'b.java'
+            a.write_bytes(b'old a')
+            b.write_bytes(b'old b')
+            added = root / 'new' / 'icon.png'
+            failed = root / 'new' / 'fail.png'
+            original_write = pathlib.Path.write_bytes
+            def fail_once(target, data):
+                if target == failed:
+                    original_write(target, b'partial')
+                    raise OSError('injected write failure')
+                return original_write(target, data)
+            with patch.object(pathlib.Path, 'write_bytes', fail_once):
+                with self.assertRaises(OSError):
+                    apply_write_plan([(a, b'new a'), (b, b'new b')], [(added, b'icon'), (failed, b'new')])
+            self.assertEqual(a.read_bytes(), b'old a')
+            self.assertEqual(b.read_bytes(), b'old b')
+            self.assertFalse((root / 'new').exists())
+
+    def test_collision_prevents_all_writes_and_success_applies(self):
+        import tempfile
+        from apply_overlay import apply_write_plan
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root)
+            a, b = root / 'a.java', root / 'b.java'
+            a.write_bytes(b'old')
+            b.write_bytes(b'existing')
+            with self.assertRaises(ValueError):
+                apply_write_plan([(a, b'new')], [(b, b'new')])
+            self.assertEqual(a.read_bytes(), b'old')
+            self.assertEqual(b.read_bytes(), b'existing')
+            added = root / 'new' / 'icon.png'
+            apply_write_plan([(a, b'new')], [(added, b'icon')])
+            self.assertEqual(a.read_bytes(), b'new')
+            self.assertEqual(added.read_bytes(), b'icon')
+
+    def test_all_patches_precede_write_plan(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        source = (root / 'scripts/apply_overlay.py').read_text(encoding='utf-8')
+        main = source.split('def main():', 1)[1]
+        self.assertNotIn('.write_text(', main)
+        self.assertNotIn('.write_bytes(', main)
+        self.assertNotIn('shutil.copytree(', main)
+        self.assertLess(main.index('patch_media_fit(gallery_viewer_source)'), main.index('apply_write_plan(updates, additions)'))
+        self.assertLess(main.index('streamer_view_source_3 = patch_streamer_views'), main.index('apply_write_plan(updates, additions)'))
+
+class StoredSettingsGuardTest(unittest.TestCase):
+    def test_render_and_local_policy_guards(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        activity = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        for method, fallback in (('disableReactionAnimations', 'false'), ('compactChatList', 'false'),
+                                 ('messageTime', 'upstreamTime'), ('hidePhoneInSettings', 'true'),
+                                 ('showProfileDetails', 'false')):
+            body = settings.split(' '+method+'(', 1)[1].split('    public static ', 1)[0]
+            self.assertIn('catch (ClassCastException invalid) { return '+fallback+'; }', body)
+        self.assertIn('try {\n            if (!hiddenUsersEnabled', settings)
+        self.assertIn('Stored settings have an invalid type. Data has not been changed.', activity)
+        self.assertIn('content.removeAllViews();', activity)
+
 if __name__ == '__main__': unittest.main()
