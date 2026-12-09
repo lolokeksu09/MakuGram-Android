@@ -579,6 +579,11 @@ public final class MakuSettings {
         long dialog = message.getDialogId(), author = message.getFromChatId();
         if (dialog == 777000L || dialog == 489000L || dialog == 489001L
                 || author == 777000L || author == 489000L || author == 489001L) return false;
-        return filter.matches(message.messageOwner.message);
+        // Use already available original/caption/translation text only.
+        // Never request a translation or use synthesized service/media labels.
+        String translation = message.messageOwner.translatedText != null
+                ? message.messageOwner.translatedText.text : null;
+        return filter.shouldHideInSearch(true, message.messageOwner.message,
+                message.caption, translation);
     }
 }

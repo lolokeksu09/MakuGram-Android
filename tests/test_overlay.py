@@ -1039,8 +1039,14 @@ class UnifiedSearchSpamTest(unittest.TestCase):
         for marker in ('message.currentAccount != account', 'message.messageOwner == null',
                        'message.isSecretMedia()', 'message.isSponsored()', 'message.isStory()',
                        'message.isOauthPush', 'TL_messageActionEmpty', 'dialog == 777000L',
-                       'filter.matches(message.messageOwner.message)'):
+                       'message.messageOwner.translatedText != null',
+                       'message.messageOwner.translatedText.text',
+                       'filter.shouldHideInSearch(true, message.messageOwner.message,',
+                       'message.caption, translation)'):
             self.assertIn(marker, method)
+        self.assertNotIn('updateTranslation(', method)
+        self.assertNotIn('sendRequest(', method)
+        self.assertNotIn('message.messageText', method)
         self.assertIn('HISTORY_SPAM_CACHE.read(userId, p.getString("spamKeywords", ""))', source)
         self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuSearchFilter, currentAccount, value)', script)
         self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuMediaSpam, account, message)', script)

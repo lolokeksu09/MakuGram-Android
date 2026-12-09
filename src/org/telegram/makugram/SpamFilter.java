@@ -152,8 +152,14 @@ public final class SpamFilter {
         return enabled && !outgoing && matches(text);
     }
 
-    public boolean shouldHideInSearch(boolean enabled, String original, String notification, String translation) {
-        return enabled && (matches(original) || matches(notification) || matches(translation));
+    public boolean shouldHideInSearch(boolean enabled, String original, CharSequence secondary, String translation) {
+        if (!enabled) return false;
+        if (matches(original)) return true;
+        if (secondary != null && secondary.length() <= MAX_INPUT_LENGTH) {
+            String text = secondary.toString();
+            if (!text.equals(original) && matches(text)) return true;
+        }
+        return translation != null && !translation.equals(original) && matches(translation);
     }
 
     public boolean matches(String text) {
