@@ -378,3 +378,8 @@ Port 054 run 48229581718: 93 overlay tests PASS; exact source checkout FAIL (Sha
 ### Port 056 — ручная проверка обновлений и приватность номера
 
 Desktop CheckForUpdates (settings_makugram.cpp) не переносится буквально: Android-репозиторий на момент проверки не содержит релизов, а тестовые APK имеют временную подпись. В About добавлены отдельные ссылки на Releases и Android debug workflow, предупреждение о подписи и риске удаления данных. Нет автоматического сравнения версий, загрузки или установки. В Privacy — переход в нативный PrivacyControlActivity(PRIVACY_RULES_TYPE_PHONE) с проверкой аккаунта, без автоматического изменения правил. Port 055 CI PASS (48230866941, 48230859345); новые проверки CI/APK/device pending. W4/P33/R3, 37/40; три R не переводятся в реализованные.
+
+
+### Port 057 — идентификация APK и подготовка подписи
+
+Добавлен паспорт фактически проверенного debug APK: package/versionCode/versionName, SHA-256 файла и сертификата, ABI, размер, overlay/upstream SHA, run/attempt и build mode. Проверки отклоняют неоднозначную подпись, чужой package, неверный debug/ABI. Тестовые кандидаты явно не считаются пригодными для автообновления. Зафиксированы условия постоянной подписи и монотонного итогового versionCode; текущие версии, ключи и workflow публикации не изменены. Port 056 CI PASS (48243491394, 48243500853); новый CI/APK/device pending. W4/P33/R3, 37/40.

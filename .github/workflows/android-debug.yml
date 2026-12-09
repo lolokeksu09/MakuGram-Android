@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/android-debug.yml'
       - 'scripts/configure_test_build.py'
+      - 'scripts/build_metadata.py'
+      - 'tests/test_build_metadata.py'
       - 'scripts/apply_overlay.py'
       - 'src/**'
       - 'resources/**'
@@ -26,6 +28,7 @@ jobs:
         run: |
           bash test.sh
           python3 tests/test_overlay.py
+          python3 tests/test_build_metadata.py
       - name: Check configuration availability
         id: config
         env:
@@ -136,7 +139,7 @@ jobs:
           mkdir -p candidate
           cp "${apks[0]}" candidate/MakuGram-Android-debug.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify --verbose --print-certs candidate/MakuGram-Android-debug.apk
+          "$tools/apksigner" verify --verbose --print-certs candidate/MakuGram-Android-debug.apk | tee candidate/SIGNER.txt
           "$tools/aapt" dump badging candidate/MakuGram-Android-debug.apk > candidate/manifest.txt
           grep -q "^package: name='dev.ventry.makugram.web'" candidate/manifest.txt
           (cd candidate && sha256sum MakuGram-Android-debug.apk > SHA256SUMS.txt)
@@ -148,6 +151,7 @@ jobs:
           if [[ "$BUILD_MODE" == personal-test ]]; then
             printf '%s\n' 'Private test only; sample API ID is server-limited; Firebase push disabled; do not distribute; use a test account only.' >> candidate/BUILD_INFO.txt
           fi
+          python3 scripts/build_metadata.py candidate/MakuGram-Android-debug.apk candidate/manifest.txt candidate/SIGNER.txt "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/BUILD_METADATA.json
       - uses: actions/upload-artifact@v4
         with:
           name: makugram-android-${{ steps.config.outputs.mode }}-${{ github.sha }}

@@ -16,6 +16,7 @@ jobs:
           java-version: '17'
       - run: bash test.sh
       - run: python3 tests/test_overlay.py
+      - run: python3 tests/test_build_metadata.py
       - run: bash -n prepare.sh scripts/create-repo.sh
       - name: Check overlay against exact upstream source
         run: |
