@@ -21,6 +21,7 @@ on:
       - 'scripts/run_emulator_smoke.sh'
       - 'scripts/seal_test_candidate.sh'
       - 'scripts/gradle_network_retry.py'
+      - 'scripts/maven_central_mirror.init.gradle'
       - 'tests/**'
       - 'test.sh'
       - 'prepare.sh'
@@ -121,8 +122,10 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: makugram-gradle-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}
+          key: makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only == 'true' && 'compile' || 'full' }}
           restore-keys: |
+            makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-
+            makugram-gradle-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}
             makugram-gradle-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2
       - name: Prepare pinned Telegram Android checkout
         run: bash prepare.sh "$RUNNER_TEMP/telegram"
@@ -200,6 +203,7 @@ jobs:
         if: steps.config.outputs.compile_only == 'false'
         working-directory: ${{ runner.temp }}/telegram
         env:
+          MAKU_CENTRAL_MIRROR_INIT: ${{ (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test') && format('{0}/scripts/maven_central_mirror.init.gradle', github.workspace) || '' }}
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
           CCACHE_BASEDIR: ${{ runner.temp }}/telegram
         run: python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
