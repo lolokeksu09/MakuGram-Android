@@ -8,3 +8,5 @@ PASS: Port 074 QA branch 0b4fe2d324a51332bf40615e9de2e8b2f1b080e9; 15 fixture te
 PASS: prior ARM64 candidate assembly/verification Port 067, run 48293295492 (different revision; not a runtime test).
 Port 075 consolidates tested fixtures and evidence; new CI pending.
 NOT RUN: authenticated feature checks, ARM64 physical runtime, production signing/release/update.
+
+Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: source checks PASS (48430159934); 15 added currency cases and 110 overlay tests PASS; full ARM64 APK, independent verification and encrypted artifact 16347956668 PASS (48430159962). Quality Gate integrated at 2f440130d4d5ef6b18f16445cfc311ceaeb416b4; actual port-branch gate PASS (48500055223). No change to APK inputs in governance integration. Authenticated device currency checks NOT RUN. Active feature CURRENCY; no transition or closure authorized by evidence yet.

@@ -8,50 +8,50 @@
         "RECOGNITION": {
           "expected": "Recognize supported aliases, grouping and multipliers; preserve bounded parsing and intentional ambiguous-symbol exclusions.",
           "kind": "source",
-          "result": "NOT RUN",
-          "observed": ""
+          "result": "PASS",
+          "observed": "Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: CurrencyAmountsTest existing and 15 new parity cases passed, including grouping, aliases, multipliers, invalid and excluded input; source CI 48430159934, job 148754307651. Scope: bounded parser tests, not rendered UI."
         },
         "INLINE": {
           "expected": "Tap the correct ordinary visible original amount; multi-amount menu fallback; no synthetic URL or TL mutation.",
           "kind": "runtime",
           "result": "NOT RUN",
-          "observed": ""
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
         },
         "BOUNDARIES": {
           "expected": "No conversion of protected, hidden, translated, code or semantic spans; no stale account/message action.",
           "kind": "runtime",
           "result": "NOT RUN",
-          "observed": ""
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
         },
         "TARGETS": {
           "expected": "Common/custom target selection with save/cancel and account-scoped order.",
           "kind": "runtime",
           "result": "NOT RUN",
-          "observed": ""
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
         },
         "RATES": {
           "expected": "Validated timestamped rates and persistent cache, missing-rate handling and individual copy without sending amounts.",
           "kind": "runtime",
           "result": "NOT RUN",
-          "observed": ""
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
         },
         "ACCESSIBILITY": {
           "expected": "Reopen, recycling, editing, RTL, font scaling, light/dark and accessible context-menu path.",
           "kind": "runtime",
           "result": "NOT RUN",
-          "observed": ""
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
         },
         "REVIEW": {
           "expected": "Review actual diff, lifecycle, privacy boundaries and all scoped acceptance results.",
           "kind": "review",
           "result": "NOT RUN",
-          "observed": ""
+          "observed": "Source/fixture/build evidence checked; final review cannot close until authenticated functional acceptance."
         },
         "BUILD": {
           "expected": "Source tests, pinned overlay, complete APK assembly and independent package/signature verification.",
           "kind": "source",
-          "result": "NOT RUN",
-          "observed": ""
+          "result": "PASS",
+          "observed": "Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: source CI 48430159934 PASS (pinned upstream overlay included); Android CI 48430159962, job 148754308583 full ARM64 assemble, signature, independent candidate check and encrypted handoff PASS. Artifact 16347956668. Governance-only changes 2f440130 do not alter app or build inputs; exact APK revision remains Port 081."
         }
       },
       "acceptance": null

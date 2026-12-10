@@ -4,15 +4,15 @@ Desktop exact reference: [2f4898f](https://github.com/MarkAdderly/MakuGram/tree/
 
 ## Active functional slice: CURRENCY (Port 081)
 Desktop source: Telegram/SourceFiles/makugram/currency_converter.cpp (recognition, clickable amounts, copy rows, common + custom targets, cached provider rates); Android: CurrencyAmounts, CurrencyInlineSpan, CurrencyTargetsDialog, CurrencyRates, MakuSettingsActivity, native MessageObject/ChatMessageCell/ChatActivity overlay.
-- [ ] Recognize supported suffix/prefix aliases, grouped numbers, multipliers; preserve current bounded parser and intentional exclusion of ambiguous ¥ and unsupported stablecoin pricing.
+- [x] Recognize supported suffix/prefix aliases, grouped numbers, multipliers; preserve current bounded parser and intentional exclusion of ambiguous ¥ and unsupported stablecoin pricing.
 - [ ] Ordinary visible original text: native clickable presentation span; correct amount on tap; multi-amount context-menu fallback; no synthetic URL or TL mutation.
 - [ ] Exclude semantic links, spoilers, code, translated/hidden/protected/special messages; stale tap or account change must not expose content.
 - [ ] Common checkbox targets + validated custom ISO codes, explicit save/cancel, preserve per-account preferences and existing order.
 - [ ] Current provider rates, persistent validated public-rate cache, timestamp, missing-rate error; no hardcoded market price or assumed USDT/USD parity. Copy original normalized amount and each available conversion; provider attribution and direct configuration.
 - [ ] Reopen chat after setting change; test scrolling/recycling, edited text, RTL, large text, light/dark, keyboard and screen-reader access via message menu. Test with a dedicated account only.
-- [ ] Source tests, exact upstream overlay, Android compile and full APK verification on this revision; authenticated device acceptance remains required.
+- [x] Source tests, exact upstream overlay, Android compile and full APK verification on Port 081; authenticated device acceptance remains required.
 
-Status: implementation prepared, CI and runtime acceptance pending. This is a mobile-adapted slice, not a claim that every Desktop rendering context is identical. Deliberate limitations: original visible ordinary text only, no automatic price refresh without action, no fabricated fallback rates. Persistent signer/update compatibility is a separate release gate.
+Status: source and full ARM64 build PASS for Port 081; runtime acceptance and final review pending. Quality Gate integrated; active state stays CURRENCY. This is a mobile-adapted slice, not a claim that every Desktop rendering context is identical. Deliberate limitations: original visible ordinary text only, no automatic price refresh without action, no fabricated fallback rates. Persistent signer/update compatibility is a separate release gate.
 
 ## Backlog — one functional slice per batch
 - RELEASE: persistent owner-controlled signing and verified Android update path; cannot silently replace installed debug identity.
@@ -28,3 +28,18 @@ Status: implementation prepared, CI and runtime acceptance pending. This is a mo
 - QA: authenticated dedicated account, physical ARM64 checks, exact APK identity, visual and accessibility acceptance.
 
 No feature is marked complete based only on a source grep, mock test or successful build.
+
+## Port 081 — authenticated device acceptance protocol
+
+Exact APK revision: `f9e32d0618fce50266a58b9692ea099155cdef75`, [source CI](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48430159934), [full ARM64 CI](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48430159962), [encrypted artifact](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48430159962/artifacts/16347956668). Verify decrypted inner SHA256SUMS.txt and record actual APK digest, device/API and package before testing. Do not uninstall or overwrite existing incompatible signer. Use a dedicated test account/profile and synthetic messages only.
+
+| Case | Action | Expected |
+|---|---|---|
+| INLINE | Enable converter; reopen ordinary chat; send synthetic `100 USD, 20 EUR`, `3 тысячи рублей`, `Rp. 15000`; tap each amount and use context menu | Correct amount selected; no external URL opened; native menu still works |
+| BOUNDARIES | Use synthetic spoiler, code, URL, translated message, hidden or protected message; change message or leave chat while rates load | No unsupported conversion or stale account/message action; native interactions preserved |
+| TARGETS | Choose common and custom codes, cancel then save; reopen settings; switch dedicated test accounts if available | Cancel keeps original; save persists validated ordered list per account |
+| RATES | Convert online; copy one available row; reopen and repeat; test offline with cached/expired or missing data | Correct cross-rate and update timestamp, copied result, no fabricated rate, clear unavailable state |
+| ACCESSIBILITY | Scroll/recycle, edit message, reopen with converter disabled, exercise RTL, font scale, light/dark and accessible context-menu path | No stale highlight; valid tap and accessible fallback; no layout or native interaction regression |
+| REVIEW | Inspect actual screenshots/observations and exact revision results | All acceptance cases observed; defects recorded and resolved before close |
+
+Runtime cases remain NOT RUN until actual observations exist. Record actual outcome, evidence and any failure in quality/feature-state.json; do not mark PASS from this written protocol. No user credentials or real chat contents in evidence.
