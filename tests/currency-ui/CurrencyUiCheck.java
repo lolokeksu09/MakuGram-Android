@@ -94,13 +94,16 @@ public final class CurrencyUiCheck extends Activity {
                 false, amount -> valid, () -> { throw new AssertionError("unexpected configure"); }, flow);
     }
 
-    private boolean advance() {
+    private boolean advance() throws Exception {
         EditText edit = visible(EditText.class, 0);
         Button save = visible(Button.class, android.R.id.button1);
         ListView list = visible(ListView.class, 0);
         switch (step) {
             case 0:
                 if (!hasWindowFocus()) return false;
+                CurrencyAmountsTest.main(new String[0]);
+                CurrencySnapshotTest.main(new String[0]);
+                Log.i(TAG, "PASS CurrencyAmountsTest CurrencySnapshotTest");
                 spans();
                 picker();
                 break;

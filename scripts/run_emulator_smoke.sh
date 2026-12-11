@@ -71,7 +71,6 @@ done
 echo "Emulator connected; beginning requested checks"
 if [[ "$candidate" == --currency-ui ]]; then
   python3 scripts/emulator_smoke.py --boot-only
-  bash scripts/check_currency_android.sh
   bash scripts/check_currency_ui.sh
   exit 0
 fi

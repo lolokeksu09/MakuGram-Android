@@ -9,6 +9,7 @@ sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir "$work/classes" "$work/dex"
 javac --release 17 -encoding UTF-8 -cp "$sdk" -d "$work/classes" \
   src/org/telegram/makugram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan}.java \
+  tests/org/telegram/makugram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java \
   tests/currency-ui/*.java
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$tools/d8" --min-api 34 --lib "$sdk" --output "$work/dex" "$work/classes.jar"
@@ -28,7 +29,11 @@ device=(adb -s emulator-5554)
 "${device[@]}" shell am start -W -n dev.ventry.currencycheck/org.telegram.makugram.CurrencyUiCheck
 for i in {1..50}; do
   "${device[@]}" logcat -d -s MakuCurrencyCheck:I AndroidRuntime:E > "$work/log"
-  if grep -Fq 'PASS spans picker cache copy cancellation' "$work/log"; then cat "$work/log"; exit 0; fi
+  if grep -Fq 'PASS spans picker cache copy cancellation' "$work/log"; then
+    grep -Fq 'PASS CurrencyAmountsTest CurrencySnapshotTest' "$work/log"
+    cat "$work/log"
+    exit 0
+  fi
   if grep -Eq 'FAIL step|FATAL EXCEPTION' "$work/log"; then break; fi
   sleep 1
 done
