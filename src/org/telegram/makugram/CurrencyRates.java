@@ -72,29 +72,29 @@ public final class CurrencyRates {
     }
 
     public static void show(Activity activity, List<CurrencyAmounts.Amount> amounts, List<String> targets,
-                            boolean ru, Predicate<CurrencyAmounts.Amount> valid, Runnable configure) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || amounts.isEmpty()) return;
+                            boolean ru, Predicate<CurrencyAmounts.Amount> valid, Runnable configure, CurrencyDialogs dialogs) {
+        if (!dialogs.isOpen() || activity == null || activity.isFinishing() || activity.isDestroyed() || amounts.isEmpty()) return;
         String[] choices = new String[amounts.size()];
         for (int i = 0; i < choices.length; i++) choices[i] = amounts.get(i).label();
         if (amounts.size() == 1) {
-            showAmount(activity, amounts.get(0), targets, ru, valid, configure);
+            showAmount(activity, amounts.get(0), targets, ru, valid, configure, dialogs);
             return;
         }
-        new android.app.AlertDialog.Builder(activity)
+        dialogs.present(new android.app.AlertDialog.Builder(activity)
                 .setTitle(ru ? "Выберите сумму" : "Choose amount")
-                .setItems(choices, (dialog, index) -> showAmount(activity, amounts.get(index), targets, ru, valid, configure))
-                .setNegativeButton(android.R.string.cancel, null).show();
+                .setItems(choices, (dialog, index) -> showAmount(activity, amounts.get(index), targets, ru, valid, configure, dialogs))
+                .setNegativeButton(android.R.string.cancel, null).create());
     }
 
     public static void showAmount(Activity activity, CurrencyAmounts.Amount amount, List<String> targets,
-                            boolean ru, Predicate<CurrencyAmounts.Amount> valid, Runnable configure) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
+                            boolean ru, Predicate<CurrencyAmounts.Amount> valid, Runnable configure, CurrencyDialogs dialogs) {
+        if (!dialogs.isOpen() || activity == null || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
         android.app.ProgressDialog progress = new android.app.ProgressDialog(activity);
         progress.setMessage(ru ? "Получение курсов…" : "Loading exchange rates…");
         progress.setCancelable(true);
         final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
         progress.setOnCancelListener(d -> cancelled.set(true));
-        progress.show();
+        dialogs.present(progress);
         Context app = activity.getApplicationContext();
         WORKER.execute(() -> {
             if (cancelled.get()) return;
@@ -126,16 +126,16 @@ public final class CurrencyRates {
             final String result = detail;
             AndroidUtilities.runOnUIThread(() -> {
                 if (progress.isShowing() && !activity.isFinishing() && !activity.isDestroyed()) progress.dismiss();
-                if (cancelled.get() || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
+                if (!dialogs.isOpen() || cancelled.get() || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
                 boolean fresh = quote != null && quote.current(nowSeconds());
                 if (!fresh) {
                     rows.subList(1, rows.size()).clear();
                     copy.subList(1, copy.size()).clear();
                 }
-                new android.app.AlertDialog.Builder(activity)
+                dialogs.present(new android.app.AlertDialog.Builder(activity)
                         .setTitle(amount.label() + "\n" + (fresh ? result : unavailable))
                         .setItems(rows.toArray(new String[0]), (d, index) -> {
-                            if (!valid.test(amount) || copy.get(index) == null) return;
+                            if (!dialogs.isOpen() || !valid.test(amount) || copy.get(index) == null) return;
                             if (index != 0 && (quote == null || !quote.current(nowSeconds()))) {
                                 android.widget.Toast.makeText(activity, unavailable, android.widget.Toast.LENGTH_SHORT).show();
                                 return;
@@ -143,14 +143,14 @@ public final class CurrencyRates {
                             AndroidUtilities.addToClipboard(copy.get(index));
                         })
                         .setNeutralButton("ExchangeRate-API", (d, w) -> {
-                            if (!valid.test(amount)) return;
+                            if (!dialogs.isOpen() || !valid.test(amount)) return;
                             try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(PROVIDER))); }
                             catch (android.content.ActivityNotFoundException ignored) {}
                         })
                         .setNegativeButton(ru ? "Валюты" : "Currencies", (d, w) -> {
-                            if (valid.test(amount)) configure.run();
+                            if (dialogs.isOpen() && valid.test(amount)) configure.run();
                         })
-                        .setPositiveButton(android.R.string.ok, null).show();
+                        .setPositiveButton(android.R.string.ok, null).create());
             });
         });
     }

@@ -61,6 +61,13 @@ public final class CurrencyAmountsTest {
         check(CurrencyAmounts.containsAmount(CurrencyAmounts.find("10 USD"), CurrencyAmounts.find("10 USD").get(0)), "exact selected range");
         check(!CurrencyAmounts.containsAmount(CurrencyAmounts.find("20 USD"), CurrencyAmounts.find("10 USD").get(0)), "edited amount");
         check(!CurrencyAmounts.containsAmount(CurrencyAmounts.find("x 10 USD"), CurrencyAmounts.find("10 USD").get(0)), "moved amount");
-        System.out.println("CurrencyAmounts: existing and 15 new parity cases passed");
+        try {
+            CurrencyAmounts.mergeTargets(List.of("USD"), List.of("USD"), "ZZZ");
+            throw new AssertionError("unknown ISO code saved");
+        } catch (IllegalArgumentException expected) {}
+        check(CurrencyAmounts.targets("ZZZ,USD").equals(List.of("ZZZ", "USD")), "legacy reads preserve codes");
+        check(CurrencyAmounts.mergeTargets(List.of("GBP"), List.of("USD"), "gbp,PLN")
+                .equals(List.of("GBP", "USD", "PLN")), "custom order");
+        System.out.println("CurrencyAmounts: recognition, boundaries and currency selection passed");
     }
 }

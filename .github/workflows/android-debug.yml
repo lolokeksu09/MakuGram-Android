@@ -307,3 +307,31 @@ jobs:
           path: candidate/
           if-no-files-found: error
           retention-days: 7
+
+  currency-ui:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Prepare disposable API 35 emulator
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Verify currency dialogs in an isolated offline fixture
+        run: bash scripts/run_emulator_smoke.sh --currency-ui

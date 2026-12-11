@@ -634,6 +634,17 @@ class CurrencyPresentationOverlayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 patch_mask_surface(fixture.replace(replacements[0][0], ""), replacements)
 
+    def test_currency_dialog_follows_loaded_message_and_fragment(self):
+        from apply_overlay import CURRENCY_REPLACEMENTS, CHANNEL_HEADER_REFRESH_REPLACEMENTS
+        chat = "\n".join(new for _, new in CURRENCY_REPLACEMENTS)
+        for guard in ("messagesDict[0].get(sourceId) == message", "message.getId() == sourceId",
+                      "dialog_id == sourceDialog", "currentAccount == sourceAccount",
+                      "!message.deleted", "span.matches(messageObject", "dialogs.isOpen()"):
+            self.assertIn(guard, chat)
+        for method in ("onPause", "onFragmentDestroy"):
+            body, = [new for _, new in CHANNEL_HEADER_REFRESH_REPLACEMENTS if "void " + method + "()" in new]
+            self.assertIn("makuDismissCurrency();", body)
+
     def test_inline_click_revalidates_current_message(self):
         from apply_overlay import CURRENCY_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in CURRENCY_REPLACEMENTS), CURRENCY_REPLACEMENTS)

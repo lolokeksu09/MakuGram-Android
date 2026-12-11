@@ -69,6 +69,12 @@ while [[ "$(adb -s emulator-5554 get-state 2>/dev/null || true)" != device ]]; d
   sleep 2
 done
 echo "Emulator connected; beginning requested checks"
+if [[ "$candidate" == --currency-ui ]]; then
+  python3 scripts/emulator_smoke.py --boot-only
+  bash scripts/check_currency_android.sh
+  bash scripts/check_currency_ui.sh
+  exit 0
+fi
 python3 scripts/emulator_smoke.py "$candidate"
 if [[ "$candidate" != --boot-only ]]; then
   bash scripts/check_currency_android.sh

@@ -152,7 +152,18 @@ public final class CurrencyAmounts {
         for (String code : previous) if (requested.contains(code)) ordered.add(code);
         ordered.addAll(requested);
         if (ordered.isEmpty()) ordered.add("USD");
-        return targets(String.join(",", ordered));
+        return validatedTargets(String.join(",", ordered));
+    }
+
+    /** Validate new selections using the platform ISO list. Legacy reads retain their exact order. */
+    public static List<String> validatedTargets(String raw) {
+        List<String> codes = targets(raw);
+        for (String code : codes) {
+            java.util.Currency currency = java.util.Currency.getInstance(code);
+            if (currency.getDefaultFractionDigits() < 0)
+                throw new IllegalArgumentException("Not a payment currency");
+        }
+        return codes;
     }
 
     public static List<String> targets(String raw) {

@@ -49,3 +49,11 @@ Runtime cases remain NOT RUN until actual observations exist. Record actual outc
 The validity interval is [last update, next update), capped at 48 hours. A missing or expired rate never substitutes a fixed price. Original amounts remain copyable. Retry throttling uses elapsed time. The previous ARM64 artifact is historical and does not include these changes.
 
 The emulator candidate runs CurrencyAmountsTest and CurrencySnapshotTest using Android's runtime and JSON parser after the existing startup checks. These isolated tests compile the same sources separately and exercise no installed account. They do not prove in-chat rendering, actual network or disk behavior. For device acceptance repeat the Port 081 protocol on a matching new ARM64 build. Also keep a conversion open past expiry and verify that copying it fails while copying the original still works.
+
+## Port 083 — chat lifetime, currency selection and offline UI checks
+
+Inline taps must belong to the same live span, message object, id and text. Delayed actions must still match the loaded record, chat, user and account. Pausing or destroying the chat cancels its conversion flow. New currency selections use Android's ISO list. Reading legacy settings preserves existing codes.
+
+The handset workflow builds the full ARM64 candidate and separately runs an offline fixture APK on a disposable Android 15 emulator. The fixture uses the production currency classes, synthetic message and Telegram service adapters, Android dialogs, a local synthetic rate table and the emulator clipboard. It cannot certify the Telegram entity mapper, authenticated chat integration, real exchange service, physical device, or update compatibility.
+
+For the owner test, use only an isolated test profile and test account. Check the encrypted archive, inner digest, package and revision before installation. Use the Port 081 table above with this revision. Additionally, while a conversion is loading, edit the message without moving the amount, replace or delete it, or leave and return. A stale selection or late result must not act on the changed message. Verify clearing a new draft by cancelling, rejecting ZZZ, and saving GBP, PLN followed by reopening settings. Never include a phone number, login code or real messages in evidence.

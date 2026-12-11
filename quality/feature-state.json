@@ -121,6 +121,24 @@
       "fix": "Validate [updated,next) on receipt and reuse, before display and before copying a conversion.",
       "regression": "tests/android/CurrencySnapshotTest.java checks equality, expiry, future and malformed timestamps and cross rates.",
       "verification": "Locally reproduced acceptance at next+1 in the old parser. New JVM fixture passed with JSON-java 20210307. Android UI acceptance remains separate."
+    },
+    "CURRENCY_SOURCE": {
+      "feature": "CURRENCY",
+      "status": "open",
+      "symptom": "A previous span or callback could target an identical amount after message replacement or chat resume.",
+      "cause": "Range/value matching did not establish the live loaded message or distinguish earlier chat lifetimes.",
+      "fix": "Require span membership, source identity, loaded record and current chat flow. Cancel the tracked dialogs on pause or destruction.",
+      "regression": "CurrencyPresentationOverlayTest and isolated CurrencyUiCheck recycled message, changed ID, edited text, stripped span and late dialog cases.",
+      "verification": "Local source tests passed. Keep open until the authenticated chat lifecycle is observed."
+    },
+    "CURRENCY_CODES": {
+      "feature": "CURRENCY",
+      "status": "resolved",
+      "symptom": "The picker saved ZZZ as a currency.",
+      "cause": "Only three uppercase letters were required.",
+      "fix": "Check new selections against platform currency data and retain legacy read behavior.",
+      "regression": "CurrencyAmountsTest unknown ISO, custom order and legacy read cases.",
+      "verification": "Reproduced on the original JVM code. The revised test passes under Java 17."
     }
   }
 }

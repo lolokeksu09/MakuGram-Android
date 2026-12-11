@@ -24,7 +24,12 @@ public final class CurrencyTargetsDialog {
 
     public static void show(Activity activity, List<String> current, boolean ru,
                             BooleanSupplier valid, Consumer<List<String>> save) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || !valid.getAsBoolean()) return;
+        show(activity, current, ru, valid, save, new CurrencyDialogs());
+    }
+
+    public static void show(Activity activity, List<String> current, boolean ru,
+                            BooleanSupplier valid, Consumer<List<String>> save, CurrencyDialogs dialogs) {
+        if (!dialogs.isOpen() || activity == null || activity.isFinishing() || activity.isDestroyed() || !valid.getAsBoolean()) return;
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -44,6 +49,9 @@ public final class CurrencyTargetsDialog {
         caption.setText(ru ? "Другие валюты через запятую (GBP, PLN, THB, AED)" : "Other currencies, comma-separated (GBP, PLN, THB, AED)");
         body.addView(caption);
         EditText extra = new EditText(activity);
+        extra.setId(android.view.View.generateViewId());
+        caption.setLabelFor(extra.getId());
+        extra.setHint("GBP, PLN, THB");
         extra.setSingleLine(true);
         extra.setFilters(new InputFilter[]{new InputFilter.LengthFilter(256)});
         List<String> custom = new ArrayList<>();
@@ -55,7 +63,7 @@ public final class CurrencyTargetsDialog {
                 .setPositiveButton(ru ? "Сохранить" : "Save", null)
                 .setNegativeButton(android.R.string.cancel, null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (!valid.getAsBoolean() || activity.isFinishing() || activity.isDestroyed()) { dialog.dismiss(); return; }
+            if (!dialogs.isOpen() || !valid.getAsBoolean() || activity.isFinishing() || activity.isDestroyed()) { dialog.dismiss(); return; }
             ArrayList<String> selected = new ArrayList<>();
             for (int i = 0; i < COMMON.length; i++) if (checks[i].isChecked()) selected.add(COMMON[i]);
             try {
@@ -63,9 +71,9 @@ public final class CurrencyTargetsDialog {
                 save.accept(result);
                 dialog.dismiss();
             } catch (IllegalArgumentException invalid) {
-                extra.setError(ru ? "Не более 12 трёхбуквенных кодов" : "At most 12 three-letter currency codes");
+                extra.setError(ru ? "Укажите до 12 действующих кодов валют, например GBP, PLN" : "Enter up to 12 valid currency codes, e.g. GBP, PLN");
             }
         }));
-        dialog.show();
+        dialogs.present(dialog);
     }
 }

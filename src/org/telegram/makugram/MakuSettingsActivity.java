@@ -298,9 +298,9 @@ public final class MakuSettingsActivity extends BaseFragment {
                         return;
                     }
                     java.util.List<String> targets;
-                    try { targets = CurrencyAmounts.targets(currencyTargets.getText().toString()); }
+                    try { targets = CurrencyAmounts.validatedTargets(currencyTargets.getText().toString()); }
                     catch (IllegalArgumentException invalid) {
-                        currencyTargets.setError(tr("Укажите 1–12 трёхбуквенных кодов через запятую", "Enter 1–12 three-letter codes separated by commas"));
+                        currencyTargets.setError(tr("Укажите 1–12 кодов валют ISO через запятую", "Enter 1–12 ISO currency codes separated by commas"));
                         return;
                     }
                     prefs.edit().putBoolean("quickMassDeleteMyMessages", periodDelete.isChecked()).putBoolean("currencyConverter", currencies.isChecked()).putString("currencyConverterTargets", String.join(",", targets)).putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).putBoolean("forwardWithoutAuthor", withoutAuthor.isChecked()).putBoolean("increaseMessageSelectLimit", expandedSelection.isChecked()).apply();
