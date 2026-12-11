@@ -43,3 +43,9 @@ Exact APK revision: `f9e32d0618fce50266a58b9692ea099155cdef75`, [source CI](http
 | REVIEW | Inspect actual screenshots/observations and exact revision results | All acceptance cases observed; defects recorded and resolved before close |
 
 Runtime cases remain NOT RUN until actual observations exist. Record actual outcome, evidence and any failure in quality/feature-state.json; do not mark PASS from this written protocol. No user credentials or real chat contents in evidence.
+
+## Port 082 — currency rates on Android
+
+The validity interval is [last update, next update), capped at 48 hours. A missing or expired rate never substitutes a fixed price. Original amounts remain copyable. Retry throttling uses elapsed time. The previous ARM64 artifact is historical and does not include these changes.
+
+The emulator candidate runs CurrencyAmountsTest and CurrencySnapshotTest using Android's runtime and JSON parser after the existing startup checks. These isolated tests compile the same sources separately and exercise no installed account. They do not prove in-chat rendering, actual network or disk behavior. For device acceptance repeat the Port 081 protocol on a matching new ARM64 build. Also keep a conversion open past expiry and verify that copying it fails while copying the original still works.

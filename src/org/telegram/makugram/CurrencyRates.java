@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.function.Predicate;
 import android.net.Uri;
 import org.telegram.messenger.AndroidUtilities;
-import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -16,10 +15,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.net.ssl.HttpsURLConnection;
@@ -29,30 +26,26 @@ public final class CurrencyRates {
     private static final String ENDPOINT = "https://open.er-api.com/v6/latest/USD";
     private static final String PROVIDER = "https://www.exchangerate-api.com/";
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
-    private static final long MAX_AGE = 48 * 60 * 60;
-    private static Snapshot cache;
+    private static CurrencySnapshot cache;
     private static long retryAfter;
     private CurrencyRates() {}
 
-    private static final class Snapshot {
-        final long updated, next;
-        final Map<String, BigDecimal> rates;
-        Snapshot(long updated, long next, Map<String, BigDecimal> rates) {
-            this.updated = updated; this.next = next; this.rates = rates;
-        }
+    private static long nowSeconds() {
+        return System.currentTimeMillis() / 1000;
     }
 
-    private static Snapshot fetch(Context context) throws Exception {
-        long now = System.currentTimeMillis() / 1000;
+    private static CurrencySnapshot fetch(Context context) throws Exception {
+        long now = nowSeconds();
         if (cache == null) {
             try {
                 String saved = context.getSharedPreferences("maku_currency_rates_v1", Context.MODE_PRIVATE).getString("snapshot", "");
-                if (!saved.isEmpty() && saved.length() <= 131072) cache = parseSnapshot(saved, now);
+                if (!saved.isEmpty() && saved.length() <= 131072) cache = CurrencySnapshot.parse(saved, now);
             } catch (Exception ignored) { /* Invalid/expired disk cache is never a quote. */ }
         }
-        if (cache != null && now >= cache.updated && now < cache.next && now - cache.updated <= MAX_AGE) return cache;
-        if (now < retryAfter) throw new IllegalStateException("Retry later");
-        retryAfter = now + 1200;
+        if (cache != null && cache.current(nowSeconds())) return cache;
+        long elapsed = android.os.SystemClock.elapsedRealtime();
+        if (elapsed < retryAfter) throw new IllegalStateException("Retry later");
+        retryAfter = elapsed + 20 * 60_000L;
         HttpsURLConnection connection = (HttpsURLConnection) new URL(ENDPOINT).openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
@@ -69,36 +62,13 @@ public final class CurrencyRates {
                 }
             }
             String raw = new String(body.toByteArray(), StandardCharsets.UTF_8);
-            cache = parseSnapshot(raw, now);
+            cache = CurrencySnapshot.parse(raw, nowSeconds());
             context.getSharedPreferences("maku_currency_rates_v1", Context.MODE_PRIVATE).edit().putString("snapshot", raw).apply();
             retryAfter = 0;
             return cache;
         } finally {
             connection.disconnect();
         }
-    }
-
-    private static Snapshot parseSnapshot(String raw, long now) throws Exception {
-            JSONObject json = new JSONObject(raw);
-            long updated = json.getLong("time_last_update_unix"), next = json.getLong("time_next_update_unix");
-            if (!"success".equals(json.optString("result")) || !"USD".equals(json.optString("base_code"))
-                    || updated <= 0 || updated > now || now - updated > MAX_AGE || next <= updated || next - updated > MAX_AGE)
-                throw new IllegalStateException("Invalid rate snapshot");
-            JSONObject obj = json.getJSONObject("rates");
-            Map<String, BigDecimal> values = new HashMap<>();
-            java.util.Iterator<String> keys = obj.keys();
-            while (keys.hasNext()) {
-                String code = keys.next();
-                if (!code.matches("[A-Z]{3}")) continue;
-                try {
-                    BigDecimal value = new BigDecimal(obj.getString(code));
-                    if (value.signum() > 0 && value.scale() <= 20 && value.precision() <= 24
-                            && value.compareTo(new BigDecimal("1000000000000")) <= 0) values.put(code, value);
-                } catch (NumberFormatException ignored) {}
-            }
-            if (values.get("USD") == null || values.get("USD").compareTo(BigDecimal.ONE) != 0 || values.size() < 2)
-                throw new IllegalStateException("Invalid base rates");
-            return new Snapshot(updated, next, values);
     }
 
     public static void show(Activity activity, List<CurrencyAmounts.Amount> amounts, List<String> targets,
@@ -127,13 +97,16 @@ public final class CurrencyRates {
         progress.show();
         Context app = activity.getApplicationContext();
         WORKER.execute(() -> {
+            if (cancelled.get()) return;
             List<String> rows = new ArrayList<>();
             List<String> copy = new ArrayList<>();
             rows.add((ru ? "Копировать: " : "Copy: ") + amount.label());
             copy.add(amount.label());
             String detail;
+            CurrencySnapshot loaded = null;
+            String unavailable = ru ? "Актуальные курсы недоступны. Повторите позже." : "Current rates unavailable. Try again later.";
             try {
-                Snapshot data = fetch(app);
+                CurrencySnapshot data = fetch(app);
                 NumberFormat format = NumberFormat.getNumberInstance(ru ? new Locale("ru") : Locale.ENGLISH);
                 format.setMaximumFractionDigits(6);
                 for (String target : targets) {
@@ -145,17 +118,28 @@ public final class CurrencyRates {
                 }
                 detail = (ru ? "Справочные курсы. Обновлено: " : "Indicative rates. Updated: ")
                         + java.text.DateFormat.getDateTimeInstance().format(new Date(data.updated * 1000));
+                loaded = data;
             } catch (Exception e) {
-                detail = ru ? "Актуальные курсы недоступны. Повторите позже." : "Current rates unavailable. Try again later.";
+                detail = unavailable;
             }
+            final CurrencySnapshot quote = loaded;
             final String result = detail;
             AndroidUtilities.runOnUIThread(() -> {
                 if (progress.isShowing() && !activity.isFinishing() && !activity.isDestroyed()) progress.dismiss();
                 if (cancelled.get() || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
+                boolean fresh = quote != null && quote.current(nowSeconds());
+                if (!fresh) {
+                    rows.subList(1, rows.size()).clear();
+                    copy.subList(1, copy.size()).clear();
+                }
                 new android.app.AlertDialog.Builder(activity)
-                        .setTitle(amount.label() + "\n" + result)
+                        .setTitle(amount.label() + "\n" + (fresh ? result : unavailable))
                         .setItems(rows.toArray(new String[0]), (d, index) -> {
                             if (!valid.test(amount) || copy.get(index) == null) return;
+                            if (index != 0 && (quote == null || !quote.current(nowSeconds()))) {
+                                android.widget.Toast.makeText(activity, unavailable, android.widget.Toast.LENGTH_SHORT).show();
+                                return;
+                            }
                             AndroidUtilities.addToClipboard(copy.get(index));
                         })
                         .setNeutralButton("ExchangeRate-API", (d, w) -> {

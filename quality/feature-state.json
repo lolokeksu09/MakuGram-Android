@@ -8,8 +8,8 @@
         "RECOGNITION": {
           "expected": "Recognize supported aliases, grouping and multipliers; preserve bounded parsing and intentional ambiguous-symbol exclusions.",
           "kind": "source",
-          "result": "PASS",
-          "observed": "Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: CurrencyAmountsTest existing and 15 new parity cases passed, including grouping, aliases, multipliers, invalid and excluded input; source CI 48430159934, job 148754307651. Scope: bounded parser tests, not rendered UI."
+          "result": "NOT RUN",
+          "observed": "Port 082 invalidates prior acceptance. Historical evidence only: Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: CurrencyAmountsTest existing and 15 new parity cases passed, including grouping, aliases, multipliers, invalid and excluded input; source CI 48430159934, job 148754307651. Scope: bounded parser tests, not rendered UI."
         },
         "INLINE": {
           "expected": "Tap the correct ordinary visible original amount; multi-amount menu fallback; no synthetic URL or TL mutation.",
@@ -50,8 +50,8 @@
         "BUILD": {
           "expected": "Source tests, pinned overlay, complete APK assembly and independent package/signature verification.",
           "kind": "source",
-          "result": "PASS",
-          "observed": "Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: source CI 48430159934 PASS (pinned upstream overlay included); Android CI 48430159962, job 148754308583 full ARM64 assemble, signature, independent candidate check and encrypted handoff PASS. Artifact 16347956668. Governance-only changes 2f440130 do not alter app or build inputs; exact APK revision remains Port 081."
+          "result": "NOT RUN",
+          "observed": "Port 082 invalidates prior acceptance. Historical evidence only: Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: source CI 48430159934 PASS (pinned upstream overlay included); Android CI 48430159962, job 148754308583 full ARM64 assemble, signature, independent candidate check and encrypted handoff PASS. Artifact 16347956668. Governance-only changes 2f440130 do not alter app or build inputs; exact APK revision remains Port 081."
         }
       },
       "acceptance": null
@@ -112,5 +112,15 @@
       "acceptance": null
     }
   },
-  "defects": {}
+  "defects": {
+    "CURRENCY_EXPIRY": {
+      "feature": "CURRENCY",
+      "status": "resolved",
+      "symptom": "A provider response could be used after time_next_update_unix.",
+      "cause": "Only memory reuse checked the next update. New responses used request-start time and allowed expired intervals.",
+      "fix": "Validate [updated,next) on receipt and reuse, before display and before copying a conversion.",
+      "regression": "tests/android/CurrencySnapshotTest.java checks equality, expiry, future and malformed timestamps and cross rates.",
+      "verification": "Locally reproduced acceptance at next+1 in the old parser. New JVM fixture passed with JSON-java 20210307. Android UI acceptance remains separate."
+    }
+  }
 }
