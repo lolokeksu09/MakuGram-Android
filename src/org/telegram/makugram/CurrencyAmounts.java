@@ -158,11 +158,15 @@ public final class CurrencyAmounts {
     /** Validate new selections using the platform ISO list. Legacy reads retain their exact order. */
     public static List<String> validatedTargets(String raw) {
         List<String> codes = targets(raw);
-        for (String code : codes) {
-            java.util.Currency currency = java.util.Currency.getInstance(code);
-            if (currency.getDefaultFractionDigits() < 0)
-                throw new IllegalArgumentException("Not a payment currency");
+        // Android ICU may construct an object even for an unassigned code.
+        // Match against the enumerated currency data, never a successful lookup alone.
+        java.util.Set<String> available = new java.util.HashSet<>();
+        for (java.util.Currency currency : java.util.Currency.getAvailableCurrencies()) {
+            if (currency.getDefaultFractionDigits() >= 0 && !"XXX".equals(currency.getCurrencyCode()))
+                available.add(currency.getCurrencyCode());
         }
+        if (!available.containsAll(codes))
+            throw new IllegalArgumentException("Not a payment currency");
         return codes;
     }
 
