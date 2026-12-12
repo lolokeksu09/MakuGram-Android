@@ -899,6 +899,43 @@ class StreamerSurfaceOverlayTest(unittest.TestCase):
         self.assertIn('StreamerPreferences.enabled(prefs(context, owner))', settings)
         self.assertIn('StreamerPreferences.storiesHidden(prefs(context, owner))', settings)
 
+class StreamerPhonebookTest(unittest.TestCase):
+    def test_checked_sources_and_ambiguous_anchors(self):
+        from apply_overlay import STREAMER_CONTACT_FILES, patch_streamer_surface
+        workflow = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/verify.yml").read_text()
+        for path, digest, rules in STREAMER_CONTACT_FILES:
+            self.assertIn("/org/telegram/" + path, workflow)
+            self.assertRegex(digest, r"^[a-f0-9]{40}$")
+            for old, new, count in rules:
+                source = "\n".join([old] * count)
+                result = patch_streamer_surface(source, [(old, new, count)])
+                self.assertEqual(result, "\n".join([new] * count))
+                with self.assertRaises(ValueError):
+                    patch_streamer_surface(source + "\n" + old, [(old, new, count)])
+
+    def test_projection_and_late_results(self):
+        from apply_overlay import STREAMER_PHONEBOOK, STREAMER_CONTACT_SEARCH
+        phonebook = "\n".join(new for _, new, _ in STREAMER_PHONEBOOK)
+        self.assertIn("MakuSettings.visiblePhonebook", phonebook)
+        self.assertIn("View.VISIBLE : View.INVISIBLE", phonebook)
+        search = "\n".join(new for _, new, _ in STREAMER_CONTACT_SEARCH)
+        for token in ("makuPhoneResults()", "makuLocalContacts()", "streamerGlobalRow", "allowPhoneNumbers && !",
+                      "allUnregistredContacts = null", "? new ArrayList<>() : unregistredContacts"):
+            self.assertIn(token, search)
+        self.assertNotIn("phoneBookContacts.clear()", phonebook + search)
+
+    def test_sms_invite_and_permission_callbacks(self):
+        from apply_overlay import (STREAMER_CONTACT_ACTIONS, STREAMER_SMS_DIALOG,
+                                   STREAMER_INVITE_ACTIONS, STREAMER_CONTACT_ATTACHMENT)
+        for group in (STREAMER_CONTACT_ACTIONS, STREAMER_SMS_DIALOG):
+            sms = next(new for _, new, _ in group if "Uri.fromParts" in new)
+            self.assertLess(sms.index("blockPhonebookAction"), sms.index("Uri.fromParts"))
+        for _, body, _ in STREAMER_INVITE_ACTIONS:
+            self.assertIn("blockPhonebookAction", body)
+        self.assertEqual(2, len(STREAMER_CONTACT_ATTACHMENT))
+        for _, body in STREAMER_CONTACT_ATTACHMENT:
+            self.assertIn("blockPhonebookAction", body)
+
 class StreamerReceiptTest(unittest.TestCase):
     def test_receipt_surface_anchors_and_sparse_checkout(self):
         from apply_overlay import STREAMER_RECEIPT_FILES, STREAMER_READER_ACTIONS, patch_mask_surface

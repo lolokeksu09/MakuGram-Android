@@ -71,6 +71,26 @@ public final class UpgradeCheck extends Activity {
         a.edit().putString("streamerMode", "invalid").putBoolean("disableStories", false).apply();
         check(StreamerPreferences.maskAccount(b, a) && StreamerPreferences.storiesHidden(a), "invalid preference");
         check("invalid".equals(a.getString("streamerMode", "")), "read only");
+        java.util.ArrayList<String> contacts = new java.util.ArrayList<>(List.of("Alice", "Bob"));
+        check(StreamerPreferences.phonebook(StreamerPreferences.enabled(a), contacts).isEmpty(), "invalid mode hides phonebook");
+        check(StreamerPreferences.phonebook(StreamerPreferences.enabled(b), contacts) == contacts, "separate contacts");
+        a.edit().putBoolean("streamerMode", true).apply();
+        check(StreamerPreferences.phonebook(StreamerPreferences.enabled(a), contacts).isEmpty(), "hidden phonebook");
+        contacts.add("Charlie");
+        check(StreamerPreferences.phonebook(StreamerPreferences.enabled(a), contacts).isEmpty(), "late result");
+        a.edit().putBoolean("streamerMode", false).apply();
+        check(StreamerPreferences.phonebook(StreamerPreferences.enabled(a), contacts).equals(List.of("Alice", "Bob", "Charlie")),
+                "restore phonebook without data loss");
+        for (int local : new int[]{0, 3}) {
+            for (int global : new int[]{0, 1, 4}) {
+                int first = local + 1;
+                check(!StreamerPreferences.globalRow(local, local, global), "header");
+                check(StreamerPreferences.globalRow(first, local, global) == (global > 0), "first");
+                if (global > 0) check(StreamerPreferences.globalRow(local + global, local, global), "last");
+                check(!StreamerPreferences.globalRow(first + global, local, global), "past end");
+            }
+        }
+        Log.i("MakuUpgrade", "Streamer phonebook OK");
         Log.i("MakuUpgrade", "Streamer preferences OK");
         android.view.View row = new android.view.View(this);
         android.view.View avatar = new android.view.View(this);

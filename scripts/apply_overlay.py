@@ -683,6 +683,116 @@ def patch_ghost_typing(text):
     return once(text, GHOST_TYPING_ANCHOR, GHOST_TYPING_REPLACEMENT)
 
 # Port 036: render-only streamer placeholders and profile phone rows.
+# Port 091. Use the same projection for counts, headers, positions and binding.
+STREAMER_PHONEBOOK = [
+    ("ContactsController.getInstance(currentAccount).phoneBookContacts", "makuPhonebook()", 10),
+    ("    private final Context mContext;", """    private final Context mContext;
+
+    private java.util.List<ContactsController.Contact> makuPhonebook() {
+        return org.telegram.makugram.MakuSettings.visiblePhonebook(mContext, currentAccount,
+                ContactsController.getInstance(currentAccount).phoneBookContacts);
+    }""", 1),
+    ("                    ContactsController.Contact contact = makuPhonebook().get(position);",
+     """                    if (position < 0 || position >= makuPhonebook().size()) {
+                        textCell.setText("", false);
+                        break;
+                    }
+                    ContactsController.Contact contact = makuPhonebook().get(position);""", 1),
+    ("                final int index = position - 2;\n                if (index >= 0 && index < makuPhonebook().size()) {",
+     """                final int index = position - 2;
+                boolean available = index >= 0 && index < makuPhonebook().size();
+                inviteUserCell.setVisibility(available ? View.VISIBLE : View.INVISIBLE);
+                if (available) {""", 1),
+]
+STREAMER_CONTACT_SEARCH = [
+    ("    public boolean isGlobalSearch(int i) {", """    public boolean isGlobalSearch(int i) {
+        if (org.telegram.makugram.MakuSettings.streamerForAccount(mContext, makuAccount)) {
+            return org.telegram.makugram.MakuSettings.streamerGlobalRow(i, searchResult.size(), searchAdapterHelper.getGlobalSearch().size());
+        }""", 1),
+    ("unregistredContacts.size()", "makuLocalContacts().size()", 3),
+    ("!unregistredContacts.isEmpty()", "!makuLocalContacts().isEmpty()", 1),
+    ("return unregistredContacts.get(i - 1);", "return makuLocalContacts().get(i - 1);", 1),
+    ("searchAdapterHelper.getPhoneSearch()", "makuPhoneResults()", 4),
+    ("    private boolean allowPhoneNumbers;", """    private boolean allowPhoneNumbers;
+    private final int makuAccount = UserConfig.selectedAccount;
+
+    private java.util.List<ContactsController.Contact> makuLocalContacts() {
+        return org.telegram.makugram.MakuSettings.visiblePhonebook(mContext, makuAccount, unregistredContacts);
+    }
+
+    private java.util.List<Object> makuPhoneResults() {
+        return org.telegram.makugram.MakuSettings.visiblePhonebook(mContext, makuAccount, searchAdapterHelper.getPhoneSearch());
+    }""", 1),
+    ("channelId, allowPhoneNumbers, -1, 1);",
+     "channelId, allowPhoneNumbers && !org.telegram.makugram.MakuSettings.streamerForAccount(mContext, makuAccount), -1, 1);", 1),
+    ("            final int currentAccount = UserConfig.selectedAccount;", "            final int currentAccount = makuAccount;", 1),
+    ("                if (allUnregistredContacts == null) {",
+     """                if (org.telegram.makugram.MakuSettings.streamerForAccount(mContext, makuAccount)) {
+                    allUnregistredContacts = null;
+                    updateSearchResults(searchReqIdFinal, resultArray, resultArrayNames, unregistredContacts);
+                    return;
+                }
+                if (allUnregistredContacts == null) {""", 1),
+    ("                this.unregistredContacts = unregistredContacts;",
+     """                this.unregistredContacts = org.telegram.makugram.MakuSettings.streamerForAccount(mContext, makuAccount)
+                        ? new ArrayList<>() : unregistredContacts;""", 1),
+]
+STREAMER_CONTACT_ACTIONS = [
+    ('                    if (!str.equals("section")) {', '''                    if (!str.equals("section")) {
+                        if (org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return;''', 1),
+    ("                        String usePhone = null;", """                        if (org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return;
+                        String usePhone = null;""", 1),
+    ('                                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.fromParts("sms", arg1, null));',
+     '''                                if (org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return;
+                                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.fromParts("sms", arg1, null));''', 1),
+    ("    public void onResume() {\n        super.onResume();", """    public void onResume() {
+        super.onResume();
+        if (searchListViewAdapter != null && searching) {
+            searchListViewAdapter.notifyDataSetChanged();
+        }""", 1),
+]
+STREAMER_INVITE_ACTIONS = [
+    ("    public boolean onFragmentCreate() {", """    public boolean onFragmentCreate() {
+        if (org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return false;""", 1),
+    ("    @Override\n    public void onFragmentDestroy() {", """    @Override
+    public void onResume() {
+        super.onResume();
+        if (org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) {
+            if (fragmentView != null) fragmentView.setVisibility(View.INVISIBLE);
+            finishFragment();
+        }
+    }
+
+    @Override
+    public void onFragmentDestroy() {""", 1),
+    ("        listView.setOnItemClickListener((view, position) -> {", """        listView.setOnItemClickListener((view, position) -> {
+            if (org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return;""", 1),
+    ("        floatingButton.setOnClickListener(v -> {", """        floatingButton.setOnClickListener(v -> {
+            if (org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return;""", 1),
+]
+STREAMER_SMS_DIALOG = [
+    ("    public static void createContactInviteDialog(BaseFragment parentFragment, String fisrtName, String lastName, String phone) {",
+     """    public static void createContactInviteDialog(BaseFragment parentFragment, String fisrtName, String lastName, String phone) {
+        if (org.telegram.makugram.MakuSettings.blockPhonebookAction(parentFragment.getParentActivity(), parentFragment.getCurrentAccount())) return;""", 1),
+    ('                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.fromParts("sms", phone, null));',
+     '''                if (org.telegram.makugram.MakuSettings.blockPhonebookAction(parentFragment.getParentActivity(), parentFragment.getCurrentAccount())) return;
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.fromParts("sms", phone, null));''', 1),
+]
+STREAMER_CONTACT_ATTACHMENT = [
+    ("                    if (Build.VERSION.SDK_INT >= 23 && plainTextEnabled) {",
+     """                    if (plainTextEnabled && org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return;
+                    if (Build.VERSION.SDK_INT >= 23 && plainTextEnabled) {"""),
+    ("    private void openContactsLayout() {", """    private void openContactsLayout() {
+        if (plainTextEnabled && org.telegram.makugram.MakuSettings.blockPhonebookAction(getContext(), currentAccount)) return;"""),
+]
+STREAMER_CONTACT_FILES = [
+    ('ui/Adapters/ContactsAdapter.java', 'cf6fa03fb6c5d868d72e9a4136476bacceaf0f18', STREAMER_PHONEBOOK),
+    ('ui/Adapters/SearchAdapter.java', '5687eb3d1e0da03713eab43ce0fa034ed3b49069', STREAMER_CONTACT_SEARCH),
+    ('ui/ContactsActivity.java', 'c973e2966f43f02d41697efe486a9f5c8c930ec5', STREAMER_CONTACT_ACTIONS),
+    ('ui/InviteContactsActivity.java', 'f60966ac44a3adfef93ba5cfa39fc914c33050ad', STREAMER_INVITE_ACTIONS),
+    ('ui/Components/AlertsCreator.java', '832453ae69167eb3adc06ad91beecd3366061948', STREAMER_SMS_DIALOG),
+]
+
 # Port 090: anonymize read and reaction identities without modifying the Telegram models.
 STREAMER_READERS = [
     ("        setEnabled(users.size() > 0);", """        final boolean makuPrivate = org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount);
@@ -1183,7 +1293,11 @@ def main():
     gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
     unread_dialogs, unread_dialogs_source = checked_mask_surface(checkout, 'ui/DialogsActivity.java', UNREAD_DIALOGS_BLOB, UNREAD_DIALOGS_REPLACEMENTS + STORIES_BAR_REPLACEMENTS + HIDDEN_DIALOGS_LIVE)
     media_attach, media_attach_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayout.java', MEDIA_ATTACH_BLOB, MEDIA_ATTACH_REPLACEMENTS)
-    media_send_alert, media_send_alert_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlert.java', MEDIA_SEND_ALERT_BLOB, MEDIA_SEND_ALERT_REPLACEMENTS)
+    media_send_alert, media_send_alert_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlert.java', MEDIA_SEND_ALERT_BLOB, MEDIA_SEND_ALERT_REPLACEMENTS + STREAMER_CONTACT_ATTACHMENT)
+    contact_sources = []
+    for relative, expected, replacements in STREAMER_CONTACT_FILES:
+        target, content = checked_mask_surface(checkout, relative, expected, [])
+        contact_sources.append((target, patch_streamer_surface(content, replacements).encode('utf-8')))
     media_send_preview, media_send_preview_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayoutPreview.java', MEDIA_SEND_PREVIEW_BLOB, MEDIA_SEND_PREVIEW_REPLACEMENTS)
     icon_files = desktop_icons(checkout)
     streamer_view_0, streamer_view_source_0 = checked_mask_surface(checkout, 'ui/Components/ChatAvatarContainer.java', 'f1e5a20ee8992ae36255d98ac805c419b3759f15', [])
@@ -1203,6 +1317,7 @@ def main():
     gallery_viewer_source = patch_media_fit(gallery_viewer_source)
     # All source, anchor and resource checks above must succeed before any write.
     updates = [
+        *contact_sources,
         *((target, content.encode('utf-8')) for target, content in receipt_sources),
         (streamer_view_0, streamer_view_source_0.encode('utf-8')),
         (streamer_view_1, streamer_view_source_1.encode('utf-8')),

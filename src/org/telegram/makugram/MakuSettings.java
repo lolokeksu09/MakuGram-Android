@@ -244,6 +244,25 @@ public final class MakuSettings {
         return streamerMode(context, org.telegram.messenger.UserConfig.getInstance(account).getClientUserId());
     }
 
+    public static <T> java.util.List<T> visiblePhonebook(Context context, int account, java.util.List<T> source) {
+        return StreamerPreferences.phonebook(streamerForAccount(context, account), source);
+    }
+
+    public static boolean streamerGlobalRow(int position, int localCount, int globalCount) {
+        return StreamerPreferences.globalRow(position, localCount, globalCount);
+    }
+
+    public static boolean blockPhonebookAction(Context context, int account) {
+        if (context == null) context = org.telegram.messenger.ApplicationLoader.applicationContext;
+        if (!streamerForAccount(context, account)) return false;
+        boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+        android.widget.Toast.makeText(context, ru
+                ? "Режим стримера скрывает контакты телефона. Для приглашения или отправки контакта отключите режим."
+                : "Streamer Mode hides phone contacts. Turn it off to invite friends or share a contact.",
+                android.widget.Toast.LENGTH_LONG).show();
+        return true;
+    }
+
     public static boolean maskAccount(Context context, int active, int target) {
         long owner = org.telegram.messenger.UserConfig.getInstance(active).getClientUserId();
         long peer = org.telegram.messenger.UserConfig.getInstance(target).getClientUserId();
