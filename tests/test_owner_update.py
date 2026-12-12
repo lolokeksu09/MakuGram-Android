@@ -32,6 +32,14 @@ class SigningTest(unittest.TestCase):
             first = owner.sign(root/"101.apk", root/"first.apk", key, password, {})
             second = owner.sign(root/"102.apk", root/"second.apk", key, password, first)
             self.assertEqual(first["certificate"], second["certificate"])
+            saved = root/"MakuGram-102.apk"
+            saved.write_bytes((root/"second.apk").read_bytes())
+            self.assertEqual(owner.local_candidate(root, second), saved)
+            with self.assertRaises(ValueError):
+                owner.local_candidate(root, dict(second, certificate=first["certificate"][::-1]))
+            saved.write_bytes((root/"first.apk").read_bytes())
+            with self.assertRaises(ValueError):
+                owner.local_candidate(root, second)
             with self.assertRaisesRegex(ValueError, "Подпись"):
                 owner.sign(root/"102.apk", root/"wrong.apk", foreign, password, first)
             for code in (101, 102):

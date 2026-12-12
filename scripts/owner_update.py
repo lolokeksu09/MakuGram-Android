@@ -110,9 +110,22 @@ def unpack(folder, archive, revision, run):
     return apk
 
 
+def local_candidate(root, state):
+    code = state.get("version")
+    require(type(code) is int and code > 0, "Нет подписанной версии")
+    path = root/f"MakuGram-{code}.apk"
+    require(path.is_file() and not path.is_symlink() and digest(path) == state["sha256"],
+            "Файл отсутствует или контрольная сумма изменилась")
+    require(inspect(path) == (code, state["certificate"]), "Версия или подпись не совпадает")
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--init", action="store_true", help="Create owner key once")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--status", action="store_true", help="Verify the last locally signed file offline")
+    mode.add_argument("--open", action="store_true", help="Recheck the file and launch Android installer")
+    mode.add_argument("--init", action="store_true", help="Create owner key once")
     args = parser.parse_args()
     os.umask(0o077)
     ROOT.mkdir(mode=0o700, exist_ok=True)
@@ -120,6 +133,13 @@ def main():
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     key, state = ROOT/"owner.p12", ROOT/"state.json"
     previous = json.loads(state.read_text()) if state.exists() else {}
+    if args.status or args.open:
+        target = local_candidate(ROOT, previous)
+        print("Проверен локальный APK", target)
+        print("Сертификат SHA-256", previous["certificate"])
+        if args.open:
+            sp.run(["termux-open", "--view", str(target)], check=True)
+        return
     require(key.exists() or (args.init and not previous), "Восстановите ключ из резервной копии. Для первого запуска используйте --init.")
     require(not args.init or not key.exists(), "Ключ уже создан. Запустите без --init.")
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
@@ -143,7 +163,7 @@ def main():
         record.write_text(json.dumps(result, indent=2))
         record.replace(state)
         print(target, result)
-        print("Открыть установщик: termux-open", target)
+        print("Открыть установщик:", "python", Path(__file__).resolve(), "--open")
 
 
 if __name__ == "__main__":

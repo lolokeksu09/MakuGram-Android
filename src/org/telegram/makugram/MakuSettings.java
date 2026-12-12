@@ -7,25 +7,15 @@ import android.content.SharedPreferences;
 /** Account-scoped local settings; no server mutations. */
 public final class MakuSettings {
     private MakuSettings() {}
-    private static final HiddenUsers.ParseCache HIDDEN_CACHE = new HiddenUsers.ParseCache(16);
     private static final HistoryFilter.Cache HISTORY_SPAM_CACHE = new HistoryFilter.Cache();
     static SharedPreferences prefs(Context context, long userId) {
-        if (userId <= 0) throw new IllegalArgumentException("Invalid user ID");
-        return context.getSharedPreferences("makugram_user_" + userId, Context.MODE_PRIVATE);
-    }
-    private static String hiddenKey(HiddenUsers.Mode mode) {
-        return mode == HiddenUsers.Mode.MASK ? "hiddenUsers" : "fullHiddenUsers";
+        return HiddenStore.prefs(context, userId);
     }
     public static boolean hiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode) {
-        return userId > 0 && prefs(context, userId).getBoolean(hiddenKey(mode) + "Enabled", true);
+        return HiddenStore.hiddenUsersEnabled(context, userId, mode);
     }
     public static HiddenUsers hiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
-        if (userId <= 0) return HiddenUsers.empty();
-        try {
-            return HIDDEN_CACHE.read(userId, mode, prefs(context, userId).getString(hiddenKey(mode) + "EntriesV1", ""));
-        } catch (ClassCastException invalid) {
-            throw new IllegalArgumentException("Invalid stored hidden-user list", invalid);
-        }
+        return HiddenStore.hiddenUsers(context, userId, mode);
     }
     public static HiddenUsers activeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
         try {
@@ -39,10 +29,10 @@ public final class MakuSettings {
         }
     }
     public static synchronized void setHiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode, boolean enabled) {
-        prefs(context, userId).edit().putBoolean(hiddenKey(mode) + "Enabled", enabled).apply();
+        HiddenStore.setHiddenUsersEnabled(context, userId, mode, enabled);
     }
     private static void writeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode, HiddenUsers users) {
-        prefs(context, userId).edit().putString(hiddenKey(mode) + "EntriesV1", users.encode()).apply();
+        HiddenStore.writeHiddenUsers(context, userId, mode, users);
     }
     public static synchronized void editHiddenUser(Context context, long userId, HiddenUsers.Mode mode, String input, boolean add) {
         HiddenUsers old = hiddenUsers(context, userId, mode);
