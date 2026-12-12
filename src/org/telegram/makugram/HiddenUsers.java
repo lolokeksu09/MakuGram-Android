@@ -212,11 +212,15 @@ public final class HiddenUsers {
         if (raw == null || raw.isEmpty()) return empty();
         if (raw.length() > 100000) throw new IllegalArgumentException("List too long");
         Map<String, Long> parsed = new LinkedHashMap<>();
-        for (String row : raw.split("\\n")) {
-            String[] parts = row.split("\\t", -1);
-            if (parts.length != 2) throw new IllegalArgumentException("Invalid saved entry");
-            String key = normalize(parts[0]);
-            long date = Long.parseLong(parts[1]);
+        // V1 uses literal LF and TAB. Do not rely on platform regex escape handling.
+        for (int start = 0; start < raw.length();) {
+            int end = raw.indexOf('\n', start);
+            if (end < 0) end = raw.length();
+            int tab = raw.indexOf('\t', start);
+            if (tab <= start || tab >= end - 1) throw new IllegalArgumentException("Invalid saved entry");
+            String key = normalize(raw.substring(start, tab));
+            long date = Long.parseLong(raw.substring(tab + 1, end));
+            start = end + 1;
             if (date <= 0) throw new IllegalArgumentException("Invalid date");
             if (!parsed.containsKey(key) && parsed.size() >= 1000) throw new IllegalArgumentException("List full");
             parsed.putIfAbsent(key, date);

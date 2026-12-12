@@ -25,6 +25,14 @@ public final class UpgradeCheck extends Activity {
     }
 
     private void verify(boolean restart) {
+        String stored = getSharedPreferences("makugram_user_101", MODE_PRIVATE)
+                .getString("hiddenUsersEntriesV1", "");
+        String expected = MASK_DATA + (restart ? "404\t1700000002\n" : "");
+        check(stored.equals(expected), "raw persisted delimiters changed " + java.util.Arrays.toString(stored.toCharArray()));
+        String[] oldRows = stored.split("\\n");
+        Log.i("MakuUpgrade", "synthetic legacy rows=" + oldRows.length + " columns="
+                + oldRows[0].split("\\t", -1).length);
+        check(HiddenUsers.decode(stored).encode().equals(expected), "direct decode");
         HiddenUsers mask = HiddenStore.hiddenUsers(this, 101, MASK);
         check(mask.matches(101, 555, List.of("Example_A")), "username");
         check(mask.encode().equals(MASK_DATA + (restart ? "404\t1700000002\n" : "")), "mask dates");

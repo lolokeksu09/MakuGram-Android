@@ -167,6 +167,15 @@
       "fix": "Require explicit membership in the platform list and exclude non-currency XXX.",
       "regression": "Android run 48889373708, job 150351608377 failed CurrencyAmountsTest in the UI activity. Keep that test and the picker rejection assertion.",
       "verification": "API 35 run 48889857320 job 150353414694 on 7b484b1b passed both CurrencyAmountsTest and the picker rejection assertion after enumeration replaced lookup."
+    },
+    "RELEASE_LIST_READ": {
+      "feature": "RELEASE",
+      "status": "open",
+      "symptom": "API 35 upgrade fixture could not read the first MASK record from v101 in v102.",
+      "cause": "Legacy decode rejected a saved record. Compare raw persisted content and delimiter counts on device.",
+      "fix": "Use exact V1 delimiters and verify unchanged storage before decoding.",
+      "regression": "UpgradeCheck seed, update and restart plus HiddenUsersTest malformed rows.",
+      "verification": "Failed job 150492900273. Await repeat on Android."
     }
   }
 }
