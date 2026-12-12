@@ -63,3 +63,11 @@ For the owner test, use only an isolated test profile and test account. Check th
 Settings → MakuGram → Messages → Convert an amount. The calculator accepts one complete amount, including an ISO prefix such as USD 12.50, and uses the current target draft without enabling message scanning. Changing targets inside the preview recalculates the same amount without persisting the temporary choice. Small positive cross rates retain significant digits. No amount is sent to the rate service.
 
 On device, test the calculator with chat detection off, reopen settings after a temporary target change, then repeat with the chat converter enabled. Confirm cancellation on navigation. The isolated UI test exercises Android dialogs with synthetic rates and cannot establish authenticated Telegram behavior.
+
+## Port 086 — owner-controlled test updates
+
+CURRENCY remains deferred pending an authenticated test. RELEASE is active. The CI package is still an isolated debug build with sample API settings and no Firebase. Only the locally signed output belongs to the new update chain. This is not a production release.
+
+On the owner's Termux installation use Python 3.11+, gh authenticated to GitHub, age, aapt, apksigner and keytool. Keep the dedicated delivery identity at ~/.ssh/makugram_delivery. Run python scripts/owner_update.py --init once. Use python scripts/owner_update.py on subsequent deployments. The tool selects a successful ARM64 handset run, verifies the GitHub digest and internal build identity, and signs locally. The deployment key never goes to CI. Save an encrypted offline backup of ~/.makugram-owner/owner.p12 and state.json and retain the password separately. Loss of the key prevents future in-place updates. Keep the entire private directory out of version control.
+
+Review the output before using termux-open. The installer remains under user control. An old ephemeral signer cannot be upgraded by this key, even in another Android profile if the same package is already installed on the device. Never uninstall an existing installation to force migration. Use a separate test device if needed. The ledger records signed builds, not installations. For physical acceptance verify the same certificate and increasing version on two installs and confirm that test settings and the test account survive.

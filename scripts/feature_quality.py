@@ -61,7 +61,7 @@ def validate(state):
     for name, feature in features.items():
         object_keys(feature, ("status", "criteria", "acceptance"), name)
         status = feature["status"]
-        require(status in ("planned", "active", "closed"), name + ": invalid status")
+        require(status in ("planned", "active", "closed", "deferred"), name + ": invalid status")
         require((name == active) == (status == "active"), "Exactly one matching active feature, or none")
         criteria = feature["criteria"]
         require(isinstance(criteria, dict), name + ": invalid criteria")
@@ -78,7 +78,11 @@ def validate(state):
             require(case["result"] == "NOT RUN" or string(case["observed"]), "Missing observation")
         require(any(c["kind"] == "runtime" for c in criteria.values()), name + ": runtime criterion required")
         require(any(c["kind"] == "source" for c in criteria.values()), name + ": source criterion required")
-        if status == "active":
+        if status == "deferred":
+            require(name == "CURRENCY" and features["RELEASE"]["status"] in ("active", "closed"),
+                    "Only the pending currency device check may be deferred for signing")
+            require(all(c["result"] != "PASS" for c in criteria.values()), "Deferred evidence must not claim PASS")
+        if status in ("active", "deferred"):
             require(feature["acceptance"] is None, "Active feature cannot claim final acceptance")
         else:
             require(all(c["result"] == "PASS" for c in criteria.values()), name + ": incomplete acceptance")
@@ -120,8 +124,17 @@ def transition(old, new, changed, verify_close):
         require(current["feature"] == previous["feature"] and current["symptom"] == previous["symptom"], "Defect identity changed")
         if previous["status"] == "resolved":
             require(current == previous, "Resolved defect history rewritten; add a new defect")
+    pause = (old["active"] == "CURRENCY" and new["active"] == "RELEASE"
+             and new["features"]["CURRENCY"]["status"] == "deferred"
+             and old["features"]["RELEASE"]["status"] == "planned")
     for name in FEATURES:
         before, after = old["features"][name], new["features"][name]
+        if name == "CURRENCY" and (pause or before["status"] == "deferred"):
+            require(after == dict(before, status=after["status"]), "Deferred evidence changed")
+            if after["status"] != "deferred":
+                require(old["active"] is None and old["features"]["RELEASE"]["status"] == "closed"
+                        and after["status"] == "active", "Resume after signing acceptance only")
+            continue
         if before["status"] == "closed":
             require(before == after, "Closed feature history rewritten")
         elif before["status"] == "active":
@@ -134,9 +147,9 @@ def transition(old, new, changed, verify_close):
                 require(set(changed) <= GOVERNANCE, "Closure commit must not change application/build inputs")
                 verify_close(after["acceptance"])
         elif after["status"] != "planned":
-            require(after["status"] == "active" and old["active"] is None, "Previous feature is not closed")
+            require(after["status"] == "active" and (old["active"] is None or pause), "Previous feature is not closed")
     if old["active"] is not None and new["active"] is not None:
-        require(old["active"] == new["active"], "Parallel feature transition")
+        require(pause or old["active"] == new["active"], "Parallel feature transition")
     if new["active"] is None:
         require(set(changed) <= GOVERNANCE, "Application change without an active feature")
     elif set(changed) - GOVERNANCE:

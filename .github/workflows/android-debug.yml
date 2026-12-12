@@ -20,6 +20,7 @@ on:
       - 'scripts/emulator_smoke.py'
       - 'scripts/run_emulator_smoke.sh'
       - 'scripts/seal_test_candidate.sh'
+      - 'scripts/owner_update.py'
       - 'scripts/cache_report.py'
       - 'scripts/gradle_network_retry.py'
       - 'scripts/maven_central_mirror.init.gradle'
@@ -255,7 +256,11 @@ jobs:
           CCACHE_BASEDIR: ${{ runner.temp }}/telegram
         run: |
           set -o pipefail
-          python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug ${MAKU_CACHE_FLAG:-} --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" | tee "$RUNNER_TEMP/maku-gradle.log"
+          extra=()
+          if [[ "${{ steps.config.outputs.sealed_upload }}" == true ]]; then
+            extra+=("-PAPP_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))")
+          fi
+          python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug "${extra[@]}" ${MAKU_CACHE_FLAG:-} --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" | tee "$RUNNER_TEMP/maku-gradle.log"
       - name: Report native cache effectiveness
         if: always() && (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         env:
@@ -322,6 +327,12 @@ jobs:
         if: steps.config.outputs.compile_only == 'false'
         run: |
           printf 'APK assembly and independent verification PASS for `%s`. Full functional device acceptance not performed.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise local signing with disposable fixtures
+        if: steps.config.outputs.sealed_upload == 'true'
+        run: |
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          python3 tests/test_owner_update.py
+          python3 -c 'import json,os; m=json.load(open("candidate/BUILD_METADATA.json")); print("Handset versionCode",m["version_code"]); assert m["version_code"] >= 100000+int(os.environ["GITHUB_RUN_NUMBER"])'
       - name: Prepare encrypted handoff recipients after successful build
         id: recipients
         if: steps.config.outputs.sealed_upload == 'true'

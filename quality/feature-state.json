@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "active": "CURRENCY",
+  "active": "RELEASE",
   "features": {
     "CURRENCY": {
-      "status": "active",
+      "status": "deferred",
       "criteria": {
         "RECOGNITION": {
           "expected": "Recognize supported aliases, grouping and multipliers; preserve bounded parsing and intentional ambiguous-symbol exclusions.",
@@ -57,8 +57,27 @@
       "acceptance": null
     },
     "RELEASE": {
-      "status": "planned",
-      "criteria": {},
+      "status": "active",
+      "criteria": {
+        "SIGN": {
+          "kind": "source",
+          "expected": "Verify the owner certificate across two increasing test builds and reject a foreign key or downgrade.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "UPDATE": {
+          "kind": "runtime",
+          "expected": "On a dedicated ARM64 profile install two owner-signed test versions in order without losing the test account or settings.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REVIEW": {
+          "kind": "review",
+          "expected": "Review archive identity, private key backup and the installed signer. Do not equate debug builds with production releases.",
+          "result": "NOT RUN",
+          "observed": ""
+        }
+      },
       "acceptance": null
     },
     "HIDDEN": {

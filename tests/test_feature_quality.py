@@ -45,6 +45,36 @@ class GateTest(unittest.TestCase):
         return dict(feature="CURRENCY", status=status, symptom="fixture symptom",
                     cause="", fix="", regression="", verification="")
 
+    def pause(self):
+        new = copy.deepcopy(self.state)
+        new["features"]["RELEASE"] = copy.deepcopy(new["features"]["CURRENCY"])
+        new["features"]["CURRENCY"]["status"] = "deferred"
+        new["active"] = "RELEASE"
+        return new
+
+    def test_defer_without_fabricated_acceptance(self):
+        new = self.pause()
+        self.check(new, ["scripts/owner_update.py"])
+        self.verify.assert_not_called()
+        changed = copy.deepcopy(new)
+        changed["features"]["CURRENCY"]["criteria"]["INLINE"]["expected"] = "skip"
+        with self.assertRaises(ValueError):
+            self.check(changed, old=new)
+        new["features"]["CURRENCY"]["criteria"]["INLINE"].update(result="PASS", observed="fake")
+        with self.assertRaises(ValueError):
+            self.check(new)
+
+    def test_resume_only_after_release_closure(self):
+        paused = self.pause()
+        resumed = copy.deepcopy(self.state)
+        with self.assertRaises(ValueError):
+            self.check(resumed, old=paused)
+        closed = self.closing()
+        closed["features"]["RELEASE"] = closed["features"]["CURRENCY"]
+        closed["features"]["CURRENCY"] = paused["features"]["CURRENCY"]
+        resumed["features"]["RELEASE"] = closed["features"]["RELEASE"]
+        self.check(resumed, [gate.STATE], old=closed)
+
     def test_initial_and_in_feature_change(self):
         gate.transition(None, self.state, [gate.STATE], self.verify)
         self.check(copy.deepcopy(self.state), ["src/example.java"])
