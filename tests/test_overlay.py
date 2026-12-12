@@ -327,6 +327,15 @@ class GalleryViewerOverlayTest(unittest.TestCase):
             patch_mask_surface("", GALLERY_VIEWER_REPLACEMENTS)
 
 class HiddenContinuityTest(unittest.TestCase):
+    def test_dialog_resume_after_unread_overlay(self):
+        from apply_overlay import UNREAD_DIALOGS_REPLACEMENTS, HIDDEN_DIALOGS_LIVE, patch_mask_surface
+        resume = [pair for pair in UNREAD_DIALOGS_REPLACEMENTS if "public void onResume()" in pair[0]]
+        source = "    @Override\n" + resume[0][0]
+        result = patch_mask_surface(source, resume + HIDDEN_DIALOGS_LIVE[:1])
+        for token in ("makuHiddenWatch.start(", "updateMakuUnreadButton();", "listViewTick();", "super.onResume();"):
+            self.assertEqual(1, result.count(token))
+
+
     def test_member_recycling_and_search(self):
         from apply_overlay import MEMBER_SCREEN, MEMBER_CELL
         screen = "\n".join(new for _, new in MEMBER_SCREEN)

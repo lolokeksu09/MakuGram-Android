@@ -824,7 +824,7 @@ MEMBER_SCREEN = [
 ]
 
 HIDDEN_DIALOGS_LIVE = [
-    ("    @Override\n    public void onResume() {\n        super.onResume();\n        listViewTick();",
+    ("    @Override\n    public void onResume() {\n        super.onResume();",
      WATCH_FIELD + """    @Override
     public void onResume() {
         super.onResume();
@@ -834,8 +834,7 @@ HIDDEN_DIALOGS_LIVE = [
                 if (viewPages[i] != null && viewPages[i].dialogsAdapter != null)
                     viewPages[i].dialogsAdapter.notifyDataSetChanged();
             }
-        });
-        listViewTick();"""),
+        });"""),
     ("    public void onPause() {\n        super.onPause();\n        endListViews();",
      "    public void onPause() {\n        makuHiddenWatch.stop();\n        super.onPause();\n        endListViews();"),
     ("    public void onFragmentDestroy() {\n        AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);",

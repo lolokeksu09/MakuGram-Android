@@ -207,6 +207,15 @@
       "fix": "Accept only trailing spaces following the final LF. Omit the terminal LF on new preference writes. Preserve original stored values on read.",
       "regression": "UpgradeCheck seed, update and restart plus HiddenUsersTest malformed rows.",
       "verification": "API 35 job 150495209049, revision 03527f7c: four trailing spaces observed. Seed v101, upgrade to v102 and restart passed on both synthetic owners. Physical account update remains outstanding."
+    },
+    "HIDDEN_DIALOG_RESUME": {
+      "feature": "HIDDEN",
+      "status": "resolved",
+      "symptom": "Job 150499493252 could not locate the dialog resume anchor.",
+      "cause": "The unread overlay inserts code between super.onResume and listViewTick before the hidden overlay runs.",
+      "fix": "Match only the stable annotated method prefix and keep the unread refresh intact.",
+      "regression": "HiddenContinuityTest.test_dialog_resume_after_unread_overlay applies both edits in sequence.",
+      "verification": "114 overlay tests passed locally. All 12 sequential DialogsActivity replacements matched once on the pinned source."
     }
   }
 }
