@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "active": "RELEASE",
+  "active": "HIDDEN",
   "features": {
     "CURRENCY": {
       "status": "deferred",
@@ -57,7 +57,7 @@
       "acceptance": null
     },
     "RELEASE": {
-      "status": "active",
+      "status": "deferred",
       "criteria": {
         "SIGN": {
           "kind": "source",
@@ -81,8 +81,39 @@
       "acceptance": null
     },
     "HIDDEN": {
-      "status": "planned",
-      "criteria": {},
+      "status": "active",
+      "criteria": {
+        "SOURCE": {
+          "kind": "source",
+          "expected": "Preserve account/mode isolation, native list indices, and Android safeguards.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "MEMBERS": {
+          "kind": "runtime",
+          "expected": "Verify member rows, search, recycling and unchanged administrative actions in a test group.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "MEDIA": {
+          "kind": "runtime",
+          "expected": "Verify album covers, FULL non-reveal, MASK reveal and active viewer invalidation.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REFRESH": {
+          "kind": "runtime",
+          "expected": "Exercise account changes, pause/resume and local preference updates on ARM64.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REVIEW": {
+          "kind": "review",
+          "expected": "Review rendering, accessibility, stale gestures and remaining surfaces.",
+          "result": "NOT RUN",
+          "observed": ""
+        }
+      },
       "acceptance": null
     },
     "STREAMER": {
@@ -170,12 +201,12 @@
     },
     "RELEASE_LIST_READ": {
       "feature": "RELEASE",
-      "status": "open",
+      "status": "resolved",
       "symptom": "API 35 upgrade fixture could not read the first MASK record from v101 in v102.",
       "cause": "API 35 job 150494165103 observed four extra spaces following the final LF in SharedPreferences. The decoder treated that suffix as a malformed row.",
       "fix": "Accept only trailing spaces following the final LF. Omit the terminal LF on new preference writes. Preserve original stored values on read.",
       "regression": "UpgradeCheck seed, update and restart plus HiddenUsersTest malformed rows.",
-      "verification": "JVM regression checks include trailing indentation, malformed interior rows and invalid dates. Android upgrade verification remains required."
+      "verification": "API 35 job 150495209049, revision 03527f7c: four trailing spaces observed. Seed v101, upgrade to v102 and restart passed on both synthetic owners. Physical account update remains outstanding."
     }
   }
 }

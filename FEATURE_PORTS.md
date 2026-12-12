@@ -77,3 +77,9 @@ Review the output before using termux-open. The installer remains under user con
 The isolated API 35 fixture installs v101, seeds two synthetic accounts with the existing preference keys, upgrades in place to v102, reads both lists using production HiddenStore, changes one list and restarts the process. V1 keys and account scope are unchanged. New writes omit the final LF. Legacy reads allow trailing spaces after that LF without rewriting storage. This test cannot establish retention of a Telegram login or installation compatibility with an old temporary signer.
 
 The owner helper now accepts --status and --open. Both recheck the locally signed APK, version and certificate against state.json without downloading or signing again. The latter opens Android's installer and leaves confirmation to the owner. The stored version describes a file, not the installed package.
+
+## Port 088 — MASK and FULL in member browsing and document albums
+
+Ordinary ChatUsersActivity member rows and member search use a noninteractive label for MASK and zero height for FULL. Native participant totals, positions, selectors and dedicated moderation screens are unchanged. Grouped files, music and voice items retain their layout. MASK permits a tap to reveal, FULL keeps the cover. Active chats, dialog lists and member screens subscribe to their own account while resumed. The ordinary media viewer can close after a list edit to avoid displaying a stale projection.
+
+The isolated Android upgrade fixture checks unrelated writes, account isolation, coalescing and cancellation after restart. Telegram device acceptance remains open. Test scrolling and recycled cells, search, changing both lists during viewing, document captions and playback, accessibility, return from settings and switching accounts with synthetic chats. Special viewers and admin workflows are outside this batch.

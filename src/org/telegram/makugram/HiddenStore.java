@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /** Stable storage contract for legacy MASK/FULL lists. Reads never migrate or erase data. */
-final class HiddenStore {
+public final class HiddenStore {
     private HiddenStore() {}
     private static final HiddenUsers.ParseCache HIDDEN_CACHE = new HiddenUsers.ParseCache(16);
     static SharedPreferences prefs(Context context, long userId) {
@@ -34,5 +34,39 @@ final class HiddenStore {
         // Keep the V1 row layout, without a trailing newline that invites XML indentation.
         if (encoded.endsWith("\n")) encoded = encoded.substring(0, encoded.length() - 1);
         prefs(context, userId).edit().putString(hiddenKey(mode) + "EntriesV1", encoded).apply();
+    }
+
+    /** Main-thread subscription scoped to a single visible consumer and account. */
+    public static final class Watch implements SharedPreferences.OnSharedPreferenceChangeListener {
+        private SharedPreferences source;
+        private Runnable refresh;
+        private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        private final Runnable deliver = () -> {
+            if (refresh != null) refresh.run();
+        };
+
+        public void start(Context context, long owner, Runnable action) {
+            stop();
+            if (context == null || owner <= 0) return;
+            source = prefs(context.getApplicationContext(), owner);
+            refresh = action;
+            source.registerOnSharedPreferenceChangeListener(this);
+        }
+
+        public void stop() {
+            handler.removeCallbacks(deliver);
+            if (source != null) source.unregisterOnSharedPreferenceChangeListener(this);
+            source = null;
+            refresh = null;
+        }
+
+        @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+            if (prefs != source || refresh == null) return;
+            if (key == null || key.equals("hiddenUsersEnabled") || key.equals("fullHiddenUsersEnabled")
+                    || key.equals("hiddenUsersEntriesV1") || key.equals("fullHiddenUsersEntriesV1")) {
+                handler.removeCallbacks(deliver);
+                handler.post(deliver);
+            }
+        }
     }
 }

@@ -79,8 +79,9 @@ def validate(state):
         require(any(c["kind"] == "runtime" for c in criteria.values()), name + ": runtime criterion required")
         require(any(c["kind"] == "source" for c in criteria.values()), name + ": source criterion required")
         if status == "deferred":
-            require(name == "CURRENCY" and features["RELEASE"]["status"] in ("active", "closed"),
-                    "Only the pending currency device check may be deferred for signing")
+            require((name == "CURRENCY" and features["RELEASE"]["status"] in ("active", "deferred", "closed"))
+                    or (name == "RELEASE" and features["HIDDEN"]["status"] in ("active", "closed")),
+                    "Unexpected deferred feature")
             require(all(c["result"] != "PASS" for c in criteria.values()), "Deferred evidence must not claim PASS")
         if status in ("active", "deferred"):
             require(feature["acceptance"] is None, "Active feature cannot claim final acceptance")
@@ -127,13 +128,18 @@ def transition(old, new, changed, verify_close):
     pause = (old["active"] == "CURRENCY" and new["active"] == "RELEASE"
              and new["features"]["CURRENCY"]["status"] == "deferred"
              and old["features"]["RELEASE"]["status"] == "planned")
+    hidden_batch = (old["active"] == "RELEASE" and new["active"] == "HIDDEN"
+                    and new["features"]["RELEASE"]["status"] == "deferred"
+                    and old["features"]["HIDDEN"]["status"] == "planned")
+    pause = pause or hidden_batch
     for name in FEATURES:
         before, after = old["features"][name], new["features"][name]
-        if name == "CURRENCY" and (pause or before["status"] == "deferred"):
+        if before["status"] == "deferred" or (pause and name == old["active"]):
             require(after == dict(before, status=after["status"]), "Deferred evidence changed")
             if after["status"] != "deferred":
-                require(old["active"] is None and old["features"]["RELEASE"]["status"] == "closed"
-                        and after["status"] == "active", "Resume after signing acceptance only")
+                prerequisite = "RELEASE" if name == "CURRENCY" else "HIDDEN"
+                require(old["active"] is None and old["features"][prerequisite]["status"] == "closed"
+                        and after["status"] == "active", "Previous batch must close before resuming")
             continue
         if before["status"] == "closed":
             require(before == after, "Closed feature history rewritten")

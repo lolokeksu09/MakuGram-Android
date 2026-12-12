@@ -326,6 +326,32 @@ class GalleryViewerOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_mask_surface("", GALLERY_VIEWER_REPLACEMENTS)
 
+class HiddenContinuityTest(unittest.TestCase):
+    def test_member_recycling_and_search(self):
+        from apply_overlay import MEMBER_SCREEN, MEMBER_CELL
+        screen = "\n".join(new for _, new in MEMBER_SCREEN)
+        cell = "\n".join(new for _, new in MEMBER_CELL)
+        for token in ("type == TYPE_USERS", "selectType == SELECT_TYPE_MEMBERS",
+                      "searchListViewAdapter.notifyDataSetChanged()", "makuBindMember(userCell, object",
+                      "makuBindMember(userCell, peerObject", "isFullyHiddenUser", "isMaskedUser"):
+            self.assertIn(token, screen)
+        for token in ("makuHiddenMode = 0", "setData(null, null, null, false)",
+                      "makuHiddenMode == 2", "setMeasuredDimension", "dispatchDraw", "IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS"):
+            self.assertIn(token, cell)
+        self.assertNotIn("participants.remove", screen)
+
+    def test_media_and_lifecycle(self):
+        from apply_overlay import MASK_CONTENT_CHAT, HIDDEN_VIEWER_LIVE, HIDDEN_DIALOGS_LIVE
+        body = MASK_CONTENT_CHAT[0][1]
+        self.assertIn("documentAlbumConcealment", body)
+        self.assertIn("!currentMessagesGroup.isDocuments", body)
+        for replacements in (HIDDEN_VIEWER_LIVE, HIDDEN_DIALOGS_LIVE):
+            source = "\n".join(new for _, new in replacements)
+            self.assertIn("makuHiddenWatch.start", source)
+            self.assertIn("makuHiddenWatch.stop", source)
+        self.assertIn("closePhoto(false, false)", HIDDEN_VIEWER_LIVE[0][1])
+
+
 class AlbumCoverOverlayTest(unittest.TestCase):
     def test_grouped_cover_preserves_native_geometry_and_full_is_not_revealable(self):
         from apply_overlay import MASK_CONTENT_CHAT, patch_mask_surface

@@ -186,6 +186,14 @@ public final class MakuSettings {
                 && (message.messageOwner.action == null || message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty)
                 && (message.type == org.telegram.messenger.MessageObject.TYPE_PHOTO || message.type == org.telegram.messenger.MessageObject.TYPE_VIDEO);
     }
+    public static int documentAlbumConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (context == null || !ordinaryHiddenPresentation(account, message)
+                || (message.type != org.telegram.messenger.MessageObject.TYPE_FILE
+                && message.type != org.telegram.messenger.MessageObject.TYPE_MUSIC
+                && message.type != org.telegram.messenger.MessageObject.TYPE_VOICE)) return 0;
+        if (isFullyHiddenIncomingMessage(context, account, message)) return 2;
+        return shouldConcealMessage(context, account, message) ? 1 : 0;
+    }
     public static int galleryConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
         if (context == null || !ordinaryHiddenPresentation(account, message)
                 || (message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO && message.type != org.telegram.messenger.MessageObject.TYPE_VIDEO)) return 0;

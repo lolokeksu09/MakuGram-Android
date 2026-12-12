@@ -248,7 +248,7 @@ def checked_mask_surface(checkout, relative, expected, replacements):
 
 # Port 019: local, per-cell reveal; no mutation of message entities or native spoiler flags.
 MASK_CONTENT_CHAT = [
-    ("    @Override\n    public boolean onTouchEvent(MotionEvent event) {", "    private MessageObject makuRevealedMessage;\n    private MessageObject makuConcealGestureMessage;\n    private float makuConcealDownX, makuConcealDownY;\n    private final Paint makuCoverPaint = new Paint(Paint.ANTI_ALIAS_FLAG);\n\n    /** Grouped photo/video cells keep native span positions; never replace album rows. */\n    private int makuAlbumMode() {\n        MessageObject m = currentMessageObject;\n        if (m == null || currentMessagesGroup == null || currentPosition == null || currentMessagesGroup.isDocuments\n                || m.richLayout != null) return 0;\n        return org.telegram.makugram.MakuSettings.galleryConcealment(getContext(), m.currentAccount, m);\n    }\n\n    private boolean makuContentConcealed() {\n        MessageObject m = currentMessageObject;\n        if (currentMessagesGroup != null) {\n            int mode = makuAlbumMode();\n            return mode == 2 || (mode == 1 && m != makuRevealedMessage);\n        }\n        return m != null && m != makuRevealedMessage && currentMessagesGroup == null\n                && !m.preview && !m.isSponsored() && !m.isSecretMedia() && m.richLayout == null\n                && (m.type == MessageObject.TYPE_TEXT || m.type == MessageObject.TYPE_PHOTO || m.type == MessageObject.TYPE_VIDEO || m.type == MessageObject.TYPE_GIF || m.type == MessageObject.TYPE_FILE || m.type == MessageObject.TYPE_VOICE || m.type == MessageObject.TYPE_MUSIC || m.type == MessageObject.TYPE_ROUND_VIDEO || m.type == MessageObject.TYPE_STICKER || m.type == MessageObject.TYPE_ANIMATED_STICKER || m.type == MessageObject.TYPE_EMOJIS)\n                && org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), m.currentAccount, m);\n    }\n\n    private void makuDrawCover(Canvas canvas) {\n        int offset = isWidthAdaptive() ? getBoundsLeft() : 0;\n        float left = Math.max(0, getBackgroundDrawableLeft() - offset);\n        float right = Math.min(getWidth(), getBackgroundDrawableRight() - offset);\n        float top = Math.max(0, getBackgroundDrawableTop());\n        float bottom = Math.min(getHeight(), getBackgroundDrawableBottom());\n        if (currentMessagesGroup != null) {\n            // Use this tile's image coordinates, not the shared album bubble bounds.\n            left = Math.max(0, photoImage.getImageX() - offset);\n            right = Math.min(getWidth(), photoImage.getImageX() + photoImage.getImageWidth() - offset);\n            top = Math.max(0, photoImage.getImageY());\n            bottom = Math.min(getHeight(), photoImage.getImageY() + photoImage.getImageHeight());\n        }\n        if (right <= left || bottom <= top) return;\n        makuCoverPaint.setColor(getThemedColor(Theme.key_chat_inBubble) | 0xff000000);\n        canvas.drawRoundRect(left, top, right, bottom, dp(12), dp(12), makuCoverPaint);\n        makuCoverPaint.setColor(getThemedColor(Theme.key_chat_messageTextIn));\n        makuCoverPaint.setTextSize(dp(14));\n        makuCoverPaint.setTextAlign(Paint.Align.CENTER);\n        android.text.TextPaint labelPaint = new android.text.TextPaint(makuCoverPaint);\n        CharSequence label = TextUtils.ellipsize(org.telegram.makugram.MakuSettings.hiddenContentLabel(makuAlbumMode() != 2), labelPaint,\n                Math.max(0, right - left - dp(12)), TextUtils.TruncateAt.END);\n        canvas.drawText(label.toString(), (left + right) / 2f, (top + bottom - makuCoverPaint.ascent() - makuCoverPaint.descent()) / 2f, makuCoverPaint);\n    }\n\n    private void makuRevealContent() {\n        if (makuAlbumMode() == 2) return;\n        makuRevealedMessage = currentMessageObject;\n        makuConcealGestureMessage = null;\n        invalidate();\n        if (getParent() instanceof View) ((View) getParent()).invalidate();\n        sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);\n    }\n\n    public boolean makuIsCovered() { return makuContentConcealed(); }\n\n    private boolean makuCoverTouch(MotionEvent event) {\n        if (makuAlbumMode() == 2) return true;\n        switch (event.getActionMasked()) {\n            case MotionEvent.ACTION_DOWN:\n                makuConcealGestureMessage = currentMessageObject;\n                makuConcealDownX = event.getX();\n                makuConcealDownY = event.getY();\n                break;\n            case MotionEvent.ACTION_MOVE:\n                int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();\n                if (Math.abs(event.getX() - makuConcealDownX) > slop || Math.abs(event.getY() - makuConcealDownY) > slop) {\n                    makuConcealGestureMessage = null;\n                }\n                break;\n            case MotionEvent.ACTION_UP:\n                if (makuConcealGestureMessage == currentMessageObject\n                        && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()\n                        && Math.abs(event.getX() - makuConcealDownX) <= ViewConfiguration.get(getContext()).getScaledTouchSlop()\n                        && Math.abs(event.getY() - makuConcealDownY) <= ViewConfiguration.get(getContext()).getScaledTouchSlop()) {\n                    makuRevealContent();\n                }\n                makuConcealGestureMessage = null;\n                break;\n            case MotionEvent.ACTION_CANCEL:\n            case MotionEvent.ACTION_POINTER_DOWN:\n                makuConcealGestureMessage = null;\n                break;\n        }\n        return true;\n    }\n\n    @Override\n    public boolean onTouchEvent(MotionEvent event) {\n        if (makuContentConcealed()) return makuCoverTouch(event);"),
+    ("    @Override\n    public boolean onTouchEvent(MotionEvent event) {", "    private MessageObject makuRevealedMessage;\n    private MessageObject makuConcealGestureMessage;\n    private float makuConcealDownX, makuConcealDownY;\n    private final Paint makuCoverPaint = new Paint(Paint.ANTI_ALIAS_FLAG);\n\n    /** Grouped photo/video cells keep native span positions; never replace album rows. */\n    private int makuAlbumMode() {\n        MessageObject m = currentMessageObject;\n        if (m == null || currentMessagesGroup == null || m.richLayout != null) return 0;\n        if (currentMessagesGroup.isDocuments)\n            return org.telegram.makugram.MakuSettings.documentAlbumConcealment(getContext(), m.currentAccount, m);\n        if (currentPosition == null) return 0;\n        return org.telegram.makugram.MakuSettings.galleryConcealment(getContext(), m.currentAccount, m);\n    }\n\n    private boolean makuContentConcealed() {\n        MessageObject m = currentMessageObject;\n        if (currentMessagesGroup != null) {\n            int mode = makuAlbumMode();\n            return mode == 2 || (mode == 1 && m != makuRevealedMessage);\n        }\n        return m != null && m != makuRevealedMessage && currentMessagesGroup == null\n                && !m.preview && !m.isSponsored() && !m.isSecretMedia() && m.richLayout == null\n                && (m.type == MessageObject.TYPE_TEXT || m.type == MessageObject.TYPE_PHOTO || m.type == MessageObject.TYPE_VIDEO || m.type == MessageObject.TYPE_GIF || m.type == MessageObject.TYPE_FILE || m.type == MessageObject.TYPE_VOICE || m.type == MessageObject.TYPE_MUSIC || m.type == MessageObject.TYPE_ROUND_VIDEO || m.type == MessageObject.TYPE_STICKER || m.type == MessageObject.TYPE_ANIMATED_STICKER || m.type == MessageObject.TYPE_EMOJIS)\n                && org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), m.currentAccount, m);\n    }\n\n    private void makuDrawCover(Canvas canvas) {\n        int offset = isWidthAdaptive() ? getBoundsLeft() : 0;\n        float left = Math.max(0, getBackgroundDrawableLeft() - offset);\n        float right = Math.min(getWidth(), getBackgroundDrawableRight() - offset);\n        float top = Math.max(0, getBackgroundDrawableTop());\n        float bottom = Math.min(getHeight(), getBackgroundDrawableBottom());\n        if (currentMessagesGroup != null && !currentMessagesGroup.isDocuments) {\n            // Use this tile's image coordinates, not the shared album bubble bounds.\n            left = Math.max(0, photoImage.getImageX() - offset);\n            right = Math.min(getWidth(), photoImage.getImageX() + photoImage.getImageWidth() - offset);\n            top = Math.max(0, photoImage.getImageY());\n            bottom = Math.min(getHeight(), photoImage.getImageY() + photoImage.getImageHeight());\n        }\n        if (right <= left || bottom <= top) return;\n        makuCoverPaint.setColor(getThemedColor(Theme.key_chat_inBubble) | 0xff000000);\n        canvas.drawRoundRect(left, top, right, bottom, dp(12), dp(12), makuCoverPaint);\n        makuCoverPaint.setColor(getThemedColor(Theme.key_chat_messageTextIn));\n        makuCoverPaint.setTextSize(dp(14));\n        makuCoverPaint.setTextAlign(Paint.Align.CENTER);\n        android.text.TextPaint labelPaint = new android.text.TextPaint(makuCoverPaint);\n        CharSequence label = TextUtils.ellipsize(org.telegram.makugram.MakuSettings.hiddenContentLabel(makuAlbumMode() != 2), labelPaint,\n                Math.max(0, right - left - dp(12)), TextUtils.TruncateAt.END);\n        canvas.drawText(label.toString(), (left + right) / 2f, (top + bottom - makuCoverPaint.ascent() - makuCoverPaint.descent()) / 2f, makuCoverPaint);\n    }\n\n    private void makuRevealContent() {\n        if (makuAlbumMode() == 2) return;\n        makuRevealedMessage = currentMessageObject;\n        makuConcealGestureMessage = null;\n        invalidate();\n        if (getParent() instanceof View) ((View) getParent()).invalidate();\n        sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);\n    }\n\n    public boolean makuIsCovered() { return makuContentConcealed(); }\n\n    private boolean makuCoverTouch(MotionEvent event) {\n        if (makuAlbumMode() == 2) return true;\n        switch (event.getActionMasked()) {\n            case MotionEvent.ACTION_DOWN:\n                makuConcealGestureMessage = currentMessageObject;\n                makuConcealDownX = event.getX();\n                makuConcealDownY = event.getY();\n                break;\n            case MotionEvent.ACTION_MOVE:\n                int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();\n                if (Math.abs(event.getX() - makuConcealDownX) > slop || Math.abs(event.getY() - makuConcealDownY) > slop) {\n                    makuConcealGestureMessage = null;\n                }\n                break;\n            case MotionEvent.ACTION_UP:\n                if (makuConcealGestureMessage == currentMessageObject\n                        && event.getEventTime() - event.getDownTime() < ViewConfiguration.getLongPressTimeout()\n                        && Math.abs(event.getX() - makuConcealDownX) <= ViewConfiguration.get(getContext()).getScaledTouchSlop()\n                        && Math.abs(event.getY() - makuConcealDownY) <= ViewConfiguration.get(getContext()).getScaledTouchSlop()) {\n                    makuRevealContent();\n                }\n                makuConcealGestureMessage = null;\n                break;\n            case MotionEvent.ACTION_CANCEL:\n            case MotionEvent.ACTION_POINTER_DOWN:\n                makuConcealGestureMessage = null;\n                break;\n        }\n        return true;\n    }\n\n    @Override\n    public boolean onTouchEvent(MotionEvent event) {\n        if (makuContentConcealed()) return makuCoverTouch(event);"),
     ("    protected boolean onLongPress() {", "    protected boolean onLongPress() {\n        if (makuContentConcealed()) return false;"),
     ("    protected void onDetachedFromWindow() {\n        super.onDetachedFromWindow();", "    protected void onDetachedFromWindow() {\n        makuRevealedMessage = null;\n        makuConcealGestureMessage = null;\n        super.onDetachedFromWindow();"),
     ("    private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {", "    private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {\n        if (makuRevealedMessage != messageObject) makuRevealedMessage = null;\n        makuConcealGestureMessage = null;"),
@@ -299,7 +299,7 @@ HIDDEN_TYPING_REPLACEMENTS = [
 
 
 # Port 019: refresh backed screens on return from settings.
-HIDDEN_CHAT_RESUME = [("    @Override\n    public void onResume() {\n        super.onResume();\n        checkShowBlur(false);", "    private org.telegram.makugram.HiddenUsers.ViewState makuHiddenViewState;\n    private java.util.List<Object> makuHistoryFilterState;\n    private Boolean makuCurrencyViewState;\n\n    @Override\n    public void onResume() {\n        super.onResume();\n        if (getContext() != null) {\n            org.telegram.makugram.HiddenUsers.ViewState next = org.telegram.makugram.MakuSettings.hiddenViewState(getContext(), currentAccount);\n            java.util.List<Object> nextHistory = org.telegram.makugram.MakuSettings.historyFilterState(getContext(), getUserConfig().getClientUserId());\n            boolean currency = org.telegram.makugram.MakuSettings.currencyConverter(getContext(), getUserConfig().getClientUserId());\n            if (!next.sameAs(makuHiddenViewState) || !nextHistory.equals(makuHistoryFilterState) || makuCurrencyViewState == null || makuCurrencyViewState != currency) {\n                makuCurrencyViewState = currency;\n                makuHiddenViewState = next;\n                makuHistoryFilterState = nextHistory;\n                if (chatAdapter != null && chatListView != null) chatAdapter.notifyDataSetChanged(false);\n            }\n        }\n        checkShowBlur(false);")]
+HIDDEN_CHAT_RESUME = [("    @Override\n    public void onResume() {\n        super.onResume();\n        checkShowBlur(false);", "    private final org.telegram.makugram.HiddenStore.Watch makuHiddenWatch = new org.telegram.makugram.HiddenStore.Watch();\n    private org.telegram.makugram.HiddenUsers.ViewState makuHiddenViewState;\n    private java.util.List<Object> makuHistoryFilterState;\n    private Boolean makuCurrencyViewState;\n\n    @Override\n    public void onResume() {\n        super.onResume();\n        if (getContext() != null) {\n            org.telegram.makugram.HiddenUsers.ViewState next = org.telegram.makugram.MakuSettings.hiddenViewState(getContext(), currentAccount);\n            makuHiddenWatch.start(getContext(), getUserConfig().getClientUserId(), () -> {\n                if (getContext() == null || isPaused()) return;\n                makuHiddenViewState = org.telegram.makugram.MakuSettings.hiddenViewState(getContext(), currentAccount);\n                if (chatAdapter != null && chatListView != null) chatAdapter.notifyDataSetChanged(false);\n            });\n            java.util.List<Object> nextHistory = org.telegram.makugram.MakuSettings.historyFilterState(getContext(), getUserConfig().getClientUserId());\n            boolean currency = org.telegram.makugram.MakuSettings.currencyConverter(getContext(), getUserConfig().getClientUserId());\n            if (!next.sameAs(makuHiddenViewState) || !nextHistory.equals(makuHistoryFilterState) || makuCurrencyViewState == null || makuCurrencyViewState != currency) {\n                makuCurrencyViewState = currency;\n                makuHiddenViewState = next;\n                makuHistoryFilterState = nextHistory;\n                if (chatAdapter != null && chatListView != null) chatAdapter.notifyDataSetChanged(false);\n            }\n        }\n        checkShowBlur(false);")]
 HISTORY_BLOCK_REFRESH = [("        } else if (id == NotificationCenter.blockedUsersDidLoad) {\n            if (currentUser != null && !UserObject.isReplyUser(currentUser)) {", "        } else if (id == NotificationCenter.blockedUsersDidLoad) {\n            if (currentChat != null && chatAdapter != null && chatListView != null && getContext() != null\n                    && org.telegram.makugram.MakuSettings.hideMessagesFromBlocked(getContext(), getUserConfig().getClientUserId())) {\n                chatAdapter.notifyDataSetChanged(false);\n            }\n            if (currentUser != null && !UserObject.isReplyUser(currentUser)) {")]
 HIDDEN_PROFILE_RESUME = [("    @Override\n    public void onResume() {\n        super.onResume();\n        if (sharedMediaLayout != null) {", "    private org.telegram.makugram.HiddenUsers.ViewState makuHiddenViewState;\n\n    @Override\n    public void onResume() {\n        super.onResume();\n        if (getContext() != null) {\n            org.telegram.makugram.HiddenUsers.ViewState next = org.telegram.makugram.MakuSettings.hiddenViewState(getContext(), currentAccount);\n            if (!next.sameAs(makuHiddenViewState)) {\n                makuHiddenViewState = next;\n                if (listAdapter != null) updateRowsIds();\n            }\n        }\n        if (sharedMediaLayout != null) {")]
 
@@ -470,11 +470,11 @@ STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS = [
 ]
 
 CHANNEL_HEADER_REFRESH_REPLACEMENTS = [
-    ("    public void onFragmentDestroy() {\n        if (channelMembershipMenu != null)", "    public void onFragmentDestroy() {\n        makuDismissCurrency();\n        makuChannelResumed = false;\n        makuStopChannelRefresh();\n        if (channelMembershipMenu != null)"),
+    ("    public void onFragmentDestroy() {\n        if (channelMembershipMenu != null)", "    public void onFragmentDestroy() {\n        makuHiddenWatch.stop();\n        makuDismissCurrency();\n        makuChannelResumed = false;\n        makuStopChannelRefresh();\n        if (channelMembershipMenu != null)"),
     ("    public void onBecomeFullyVisible() {\n        isFullyVisible = true;\n        super.onBecomeFullyVisible();", "    public void onBecomeFullyVisible() {\n        isFullyVisible = true;\n        super.onBecomeFullyVisible();\n        makuScheduleChannelRefresh();"),
     ("    public void onBecomeFullyHidden() {\n        hideTagSelector();", "    public void onBecomeFullyHidden() {\n        makuStopChannelRefresh();\n        hideTagSelector();"),
     ("        checkShowBlur(false);\n        activityResumeTime = System.currentTimeMillis();", "        makuChannelResumed = true;\n        makuScheduleChannelRefresh();\n        checkShowBlur(false);\n        activityResumeTime = System.currentTimeMillis();"),
-    ("    public void onPause() {\n        if (channelMembershipMenu != null)", "    public void onPause() {\n        makuDismissCurrency();\n        makuChannelResumed = false;\n        makuStopChannelRefresh();\n        if (channelMembershipMenu != null)"),
+    ("    public void onPause() {\n        if (channelMembershipMenu != null)", "    public void onPause() {\n        makuHiddenWatch.stop();\n        makuDismissCurrency();\n        makuChannelResumed = false;\n        makuStopChannelRefresh();\n        if (channelMembershipMenu != null)"),
     ("    private void openForward(boolean fromActionBar) {", "    private boolean makuChannelResumed;\n    private final org.telegram.makugram.SubscriberRefreshPolicy makuChannelPolicy = new org.telegram.makugram.SubscriberRefreshPolicy();\n\n    private boolean makuCanRefreshChannelHeader() {\n        if (!makuChannelResumed || !isFullyVisible || getParentActivity() == null\n                || getParentActivity().isFinishing() || getContext() == null || avatarContainer == null\n                || chatMode != MODE_DEFAULT || inPreviewMode || isInsideContainer || isThreadChat()\n                || currentChat == null || !ChatObject.isChannel(currentChat) || currentChat.megagroup\n                || ChatObject.isNotInChat(currentChat) || dialog_id != -currentChat.id\n                || !org.telegram.makugram.MakuSettings.autoRefreshChannelSubscribers(getContext(), getUserConfig().getClientUserId())) return false;\n        TLRPC.Chat latest = getMessagesController().getChat(currentChat.id);\n        return latest != null && ChatObject.isChannel(latest) && !latest.megagroup && !ChatObject.isNotInChat(latest);\n    }\n\n    private final Runnable makuChannelRefresh = new Runnable() {\n        @Override public void run() {\n            if (!makuCanRefreshChannelHeader()) return;\n            long chatId = currentChat.id, owner = getUserConfig().getClientUserId();\n            long now = android.os.SystemClock.elapsedRealtime();\n            long latest = getMessagesController().loadedFullChats.get(chatId, 0);\n            long delay = makuChannelPolicy.delay(owner, chatId, now, latest);\n            if (delay > 0) {\n                AndroidUtilities.runOnUIThread(this, delay);\n                return;\n            }\n            makuChannelPolicy.attempt(owner, chatId, now, latest);\n            // Existing chatInfoDidLoad updates the native subscriber subtitle.\n            getMessagesController().loadFullChat(chatId, classGuid, true);\n            AndroidUtilities.runOnUIThread(this, org.telegram.makugram.SubscriberRefreshPolicy.NORMAL_MS);\n        }\n    };\n\n    private void makuScheduleChannelRefresh() {\n        makuStopChannelRefresh();\n        if (makuCanRefreshChannelHeader())\n            AndroidUtilities.runOnUIThread(makuChannelRefresh, org.telegram.makugram.SubscriberRefreshPolicy.NORMAL_MS);\n    }\n\n    private void makuStopChannelRefresh() {\n        AndroidUtilities.cancelRunOnUIThread(makuChannelRefresh);\n    }\n\n    private void openForward(boolean fromActionBar) {"),
 ]
 
@@ -725,6 +725,140 @@ STREAMER_USER_V2 = [
     ("            protected void onDraw(Canvas canvas) {\n                if (storiable) {", "            protected void onDraw(Canvas canvas) {\n                if ((currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat) && org.telegram.makugram.StreamerAvatar.drawView(canvas, currentAccount, getWidth(), getHeight())) return;\n                if (storiable) {"),
 ]
 
+# Port 088: ordinary member browsing only. Preserve native positions and admin workflows.
+WATCH_FIELD = """    private final org.telegram.makugram.HiddenStore.Watch makuHiddenWatch =
+            new org.telegram.makugram.HiddenStore.Watch();
+"""
+
+MEMBER_CELL = [
+    ("    public void setData(Object object, CharSequence name, CharSequence status, boolean divider) {",
+     """    private int makuHiddenMode;
+    private int makuPriorAccessibility;
+    private final android.graphics.Paint makuLabelPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+    public boolean makuHiddenMember() { return makuHiddenMode != 0; }
+
+    public void makuBindHiddenMember(int mode) {
+        setData(null, null, null, false);
+        makuPriorAccessibility = getImportantForAccessibility();
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        makuHiddenMode = mode;
+        needDivider = false;
+        requestLayout();
+        invalidate();
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas) {
+        if (makuHiddenMode == 0) {
+            super.dispatchDraw(canvas);
+        } else if (makuHiddenMode == 1) {
+            makuLabelPaint.setTextSize(AndroidUtilities.dp(16));
+            makuLabelPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+            makuLabelPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
+            canvas.drawText(org.telegram.makugram.MakuSettings.hiddenUserLabel(), getWidth() / 2f,
+                    (getHeight() - makuLabelPaint.ascent() - makuLabelPaint.descent()) / 2f, makuLabelPaint);
+        }
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        return makuHiddenMember() || super.dispatchTouchEvent(event);
+    }
+
+    public void setData(Object object, CharSequence name, CharSequence status, boolean divider) {
+        if (makuHiddenMode != 0) {
+            makuHiddenMode = 0;
+            setImportantForAccessibility(makuPriorAccessibility);
+            requestLayout();
+            invalidate();
+        }"""),
+    ("    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {",
+     """    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (makuHiddenMode == 2) {
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 0);
+            return;
+        }"""),
+]
+
+MEMBER_SCREEN = [
+    ("    public final static int TYPE_USERS = 2;", WATCH_FIELD + """    private void makuBindMember(ManageChatUserCell cell, Object peer, CharSequence name,
+                                CharSequence status, boolean divider) {
+        if (type == TYPE_USERS && selectType == SELECT_TYPE_MEMBERS && peer instanceof TLRPC.User && getContext() != null) {
+            TLRPC.User user = (TLRPC.User) peer;
+            if (org.telegram.makugram.MakuSettings.isFullyHiddenUser(getContext(), currentAccount, user)) {
+                cell.makuBindHiddenMember(2);
+                return;
+            }
+            if (org.telegram.makugram.MakuSettings.isMaskedUser(getContext(), currentAccount, user)) {
+                cell.makuBindHiddenMember(1);
+                return;
+            }
+        }
+        cell.setData(peer, name, status, divider);
+    }
+
+    private void makuRefreshMembers() {
+        if (listViewAdapter != null) listViewAdapter.notifyDataSetChanged();
+        if (searchListViewAdapter != null) searchListViewAdapter.notifyDataSetChanged();
+    }
+
+    public final static int TYPE_USERS = 2;"""),
+    ("userCell.setData(peerObject, name, username, false);",
+     "makuBindMember(userCell, peerObject, name, username, false);"),
+    ("userCell.setData(object, null, status, position != lastRow - 1);",
+     "makuBindMember(userCell, object, null, status, position != lastRow - 1);"),
+    ("        listView.setOnItemClickListener((view, position, x, y) -> {",
+     """        listView.setOnItemClickListener((view, position, x, y) -> {
+            if (view instanceof ManageChatUserCell && ((ManageChatUserCell) view).makuHiddenMember()) return;"""),
+    ("        listView.setOnItemLongClickListener((view, position) -> {",
+     """        listView.setOnItemLongClickListener((view, position) -> {
+            if (view instanceof ManageChatUserCell && ((ManageChatUserCell) view).makuHiddenMember()) return true;"""),
+    ("        AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);\n        if (listViewAdapter != null) {",
+     """        AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
+        if (type == TYPE_USERS && selectType == SELECT_TYPE_MEMBERS) {
+            makuHiddenWatch.start(getContext(), getUserConfig().getClientUserId(), this::makuRefreshMembers);
+            if (searchListViewAdapter != null) searchListViewAdapter.notifyDataSetChanged();
+        }
+        if (listViewAdapter != null) {"""),
+    ("    public void onPause() {", "    public void onPause() {\n        makuHiddenWatch.stop();"),
+    ("    public void onFragmentDestroy() {", "    public void onFragmentDestroy() {\n        makuHiddenWatch.stop();"),
+]
+
+HIDDEN_DIALOGS_LIVE = [
+    ("    @Override\n    public void onResume() {\n        super.onResume();\n        listViewTick();",
+     WATCH_FIELD + """    @Override
+    public void onResume() {
+        super.onResume();
+        makuHiddenWatch.start(getContext(), getUserConfig().getClientUserId(), () -> {
+            if (viewPages == null || isPaused()) return;
+            for (int i = 0; i < viewPages.length; i++) {
+                if (viewPages[i] != null && viewPages[i].dialogsAdapter != null)
+                    viewPages[i].dialogsAdapter.notifyDataSetChanged();
+            }
+        });
+        listViewTick();"""),
+    ("    public void onPause() {\n        super.onPause();\n        endListViews();",
+     "    public void onPause() {\n        makuHiddenWatch.stop();\n        super.onPause();\n        endListViews();"),
+    ("    public void onFragmentDestroy() {\n        AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);",
+     "    public void onFragmentDestroy() {\n        makuHiddenWatch.stop();\n        AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);"),
+]
+
+HIDDEN_VIEWER_LIVE = [
+    ("            currentMessageObject = newMessageObject;",
+     """            currentMessageObject = newMessageObject;
+            makuHiddenWatch.stop();
+            if (parentActivity != null && org.telegram.makugram.MakuSettings.ordinaryViewerMedia(newMessageObject)) {
+                long owner = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
+                makuHiddenWatch.start(parentActivity, owner, () -> {
+                    if (isVisible && currentMessageObject != null && parentActivity != null
+                            && (makuGalleryProjection || org.telegram.makugram.MakuSettings.hasActiveHiddenUsers(parentActivity, currentAccount)))
+                        closePhoto(false, false);
+                });
+            }"""),
+    ("    private void onPhotoClosed(PlaceProviderObject object) {",
+     WATCH_FIELD + "    private void onPhotoClosed(PlaceProviderObject object) {\n        makuHiddenWatch.stop();"),
+    ("    public void destroyPhotoViewer() {", "    public void destroyPhotoViewer() {\n        makuHiddenWatch.stop();"),
+]
+
 STREAMER_MANAGE_V2 = [
     ("            protected void onDraw(Canvas canvas) {\n                if (storyItem != null) {", "            protected void onDraw(Canvas canvas) {\n                if (((currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat) || storyItem != null) && org.telegram.makugram.StreamerAvatar.drawView(canvas, currentAccount, getWidth(), getHeight())) return;\n                if (storyItem != null) {"),
 ]
@@ -906,9 +1040,9 @@ def main():
         raise ValueError('SharedMediaLayout.java differs from inspected upstream blob')
     shared_media_source = patch_mask_surface(patch_hidden_media_search(shared_media_raw.decode('utf-8')), GALLERY_GRID_REPLACEMENTS + GALLERY_VIEWER_ENTRY)
     shared_media_source = patch_mask_surface(shared_media_source, STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS)
-    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION + MEDIA_VIEWER_REPLACEMENTS + MEDIA_LOCAL_VIEWER_REPLACEMENTS + MEDIA_VIDEO_QUALITY_REPLACEMENTS + MEDIA_SELECTION_VIEWER_REPLACEMENTS)
+    gallery_viewer, gallery_viewer_source = checked_mask_surface(checkout, 'ui/PhotoViewer.java', VIEWER_BLOB, GALLERY_VIEWER_REPLACEMENTS + CHAT_VIEWER_SESSION + MEDIA_VIEWER_REPLACEMENTS + MEDIA_LOCAL_VIEWER_REPLACEMENTS + MEDIA_VIDEO_QUALITY_REPLACEMENTS + MEDIA_SELECTION_VIEWER_REPLACEMENTS + HIDDEN_VIEWER_LIVE)
     gallery_cell, gallery_source = checked_mask_surface(checkout, 'ui/Cells/SharedPhotoVideoCell2.java', PHOTO_GRID_BLOB, GALLERY_CELL_REPLACEMENTS)
-    unread_dialogs, unread_dialogs_source = checked_mask_surface(checkout, 'ui/DialogsActivity.java', UNREAD_DIALOGS_BLOB, UNREAD_DIALOGS_REPLACEMENTS + STORIES_BAR_REPLACEMENTS)
+    unread_dialogs, unread_dialogs_source = checked_mask_surface(checkout, 'ui/DialogsActivity.java', UNREAD_DIALOGS_BLOB, UNREAD_DIALOGS_REPLACEMENTS + STORIES_BAR_REPLACEMENTS + HIDDEN_DIALOGS_LIVE)
     media_attach, media_attach_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayout.java', MEDIA_ATTACH_BLOB, MEDIA_ATTACH_REPLACEMENTS)
     media_send_alert, media_send_alert_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlert.java', MEDIA_SEND_ALERT_BLOB, MEDIA_SEND_ALERT_REPLACEMENTS)
     media_send_preview, media_send_preview_source = checked_mask_surface(checkout, 'ui/Components/ChatAttachAlertPhotoLayoutPreview.java', MEDIA_SEND_PREVIEW_BLOB, MEDIA_SEND_PREVIEW_REPLACEMENTS)
@@ -920,6 +1054,8 @@ def main():
     streamer_view_source_1 = patch_streamer_views(streamer_view_source_1, STREAMER_USER_V2)
     streamer_view_2, streamer_view_source_2 = checked_mask_surface(checkout, 'ui/Cells/ManageChatUserCell.java', 'e53087163d3cfd4bfa38f5c4293bf86d73cf6f60', [])
     streamer_view_source_2 = patch_streamer_views(streamer_view_source_2, STREAMER_MANAGE_V2)
+    streamer_view_source_2 = patch_mask_surface(streamer_view_source_2, MEMBER_CELL)
+    member_screen, member_source = checked_mask_surface(checkout, 'ui/ChatUsersActivity.java', '57f25bf7a4245f14c40a3a7ca79ed3397ddbcd93', MEMBER_SCREEN)
     streamer_view_3, streamer_view_source_3 = checked_mask_surface(checkout, 'ui/Cells/GroupCreateUserCell.java', 'e9b068bf7d264078d01c6fdb934f8fc09c1c42ee', [])
     streamer_extra_0, streamer_extra_source_0 = checked_mask_surface(checkout, 'ui/Cells/ShareDialogCell.java', '3884ea1434f8cd4101119ddc630ac46d29f9ce61', STREAMER_SHARE_CELL_REPLACEMENTS)
     streamer_extra_1, streamer_extra_source_1 = checked_mask_surface(checkout, 'ui/Cells/HintDialogCell.java', '83f7ad8ded9d5b010c220c3ee06d32caf6e15309', STREAMER_HINT_CELL_REPLACEMENTS)
@@ -943,6 +1079,7 @@ def main():
         (media_send_preview, media_send_preview_source.encode('utf-8')),
         (gallery_cell, gallery_source.encode('utf-8')),
         (shared_media, shared_media_source.encode('utf-8')),
+        (member_screen, member_source.encode('utf-8')),
         (unread_dialogs, unread_dialogs_source.encode('utf-8')),
         (typing, typing_source.encode('utf-8')),
         (history, history_source.encode('utf-8')),

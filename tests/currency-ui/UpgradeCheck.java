@@ -55,6 +55,38 @@ public final class UpgradeCheck extends Activity {
         }
     }
 
+    private void verifyWatch(long code) {
+        HiddenStore.Watch watch = new HiddenStore.Watch();
+        android.os.Handler handler = new android.os.Handler(getMainLooper());
+        int[] calls = {0};
+        watch.start(this, 101, () -> calls[0]++);
+        HiddenStore.setHiddenUsersEnabled(this, 202, MASK, true);
+        HiddenStore.prefs(this, 101).edit().putBoolean("unrelated", true).apply();
+        handler.post(() -> {
+            try {
+                check(calls[0] == 0, "wrong account or key");
+                HiddenStore.setHiddenUsersEnabled(this, 101, MASK, true);
+                HiddenStore.setHiddenUsersEnabled(this, 101, FULL, true);
+                handler.post(() -> {
+                    int beforeStop = calls[0];
+                    HiddenStore.setHiddenUsersEnabled(this, 101, MASK, false);
+                    watch.stop();
+                    HiddenStore.setHiddenUsersEnabled(this, 101, FULL, false);
+                    handler.post(() -> {
+                        if (beforeStop == 1 && calls[0] == 1)
+                            Log.i("MakuUpgrade", "PASS restart version=" + code);
+                        else Log.e("MakuUpgrade", "FAIL restart watch delivery " + beforeStop + "/" + calls[0]);
+                        finish();
+                    });
+                });
+            } catch (Throwable failure) {
+                watch.stop();
+                Log.e("MakuUpgrade", "FAIL restart", failure);
+                finish();
+            }
+        });
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         String stage = getIntent().getStringExtra("stage");
@@ -67,12 +99,15 @@ public final class UpgradeCheck extends Activity {
             } else {
                 check(code == 102 && ("upgrade".equals(stage) || "restart".equals(stage)), "updated version");
                 verify("restart".equals(stage));
+                if ("restart".equals(stage)) {
+                    verifyWatch(code);
+                    return;
+                }
             }
             Log.i("MakuUpgrade", "PASS " + stage + " version=" + code);
         } catch (Throwable failure) {
             Log.e("MakuUpgrade", "FAIL " + stage, failure);
-        } finally {
-            finish();
         }
+        finish();
     }
 }

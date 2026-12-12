@@ -75,6 +75,22 @@ class GateTest(unittest.TestCase):
         resumed["features"]["RELEASE"] = closed["features"]["RELEASE"]
         self.check(resumed, [gate.STATE], old=closed)
 
+    def test_hidden_batch_freezes_pending_device_evidence(self):
+        old = self.pause()
+        new = copy.deepcopy(old)
+        new["features"]["HIDDEN"] = copy.deepcopy(old["features"]["RELEASE"])
+        new["features"]["RELEASE"]["status"] = "deferred"
+        new["active"] = "HIDDEN"
+        self.check(new, ["scripts/apply_overlay.py"], old=old)
+        self.verify.assert_not_called()
+        for name in ("RELEASE", "CURRENCY"):
+            invalid = copy.deepcopy(new)
+            invalid["features"][name]["criteria"]["INLINE"]["expected"] = "skip"
+            with self.assertRaises(ValueError):
+                self.check(invalid, old=new)
+        with self.assertRaises(ValueError):
+            self.check(old, old=new)
+
     def test_initial_and_in_feature_change(self):
         gate.transition(None, self.state, [gate.STATE], self.verify)
         self.check(copy.deepcopy(self.state), ["src/example.java"])
