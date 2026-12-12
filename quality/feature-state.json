@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "active": "HIDDEN",
+  "active": "STREAMER",
   "features": {
     "CURRENCY": {
       "status": "deferred",
@@ -81,7 +81,7 @@
       "acceptance": null
     },
     "HIDDEN": {
-      "status": "active",
+      "status": "deferred",
       "criteria": {
         "SOURCE": {
           "kind": "source",
@@ -117,8 +117,33 @@
       "acceptance": null
     },
     "STREAMER": {
-      "status": "planned",
-      "criteria": {},
+      "status": "active",
+      "criteria": {
+        "POLICY": {
+          "kind": "source",
+          "expected": "Verify effective story visibility, unchanged raw preferences and multi-account masking.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "SETTINGS": {
+          "kind": "runtime",
+          "expected": "Enable and disable on a test account. Inspect settings header, phone suggestion, stories and accessibility after return.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "ACCOUNTS": {
+          "kind": "runtime",
+          "expected": "Check settings and account picker for active and target masking, normal rebinding and correct account selection.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REVIEW": {
+          "kind": "review",
+          "expected": "Review transitions, scope, limitations and identity exposure on supported surfaces.",
+          "result": "NOT RUN",
+          "observed": ""
+        }
+      },
       "acceptance": null
     },
     "MESSAGES": {

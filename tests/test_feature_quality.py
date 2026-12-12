@@ -91,6 +91,25 @@ class GateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check(old, old=new)
 
+    def test_streamer_freezes_prior_device_checks(self):
+        old = self.pause()
+        old["features"]["HIDDEN"] = copy.deepcopy(old["features"]["RELEASE"])
+        old["features"]["RELEASE"]["status"] = "deferred"
+        old["active"] = "HIDDEN"
+        new = copy.deepcopy(old)
+        new["features"]["STREAMER"] = copy.deepcopy(old["features"]["HIDDEN"])
+        new["features"]["HIDDEN"]["status"] = "deferred"
+        new["active"] = "STREAMER"
+        self.check(new, ["scripts/apply_overlay.py"], old=old)
+        self.verify.assert_not_called()
+        for name in ("HIDDEN", "RELEASE", "CURRENCY"):
+            invalid = copy.deepcopy(new)
+            invalid["features"][name]["criteria"]["INLINE"]["expected"] = "skip"
+            with self.assertRaises(ValueError):
+                self.check(invalid, old=new)
+        with self.assertRaises(ValueError):
+            self.check(old, old=new)
+
     def test_initial_and_in_feature_change(self):
         gate.transition(None, self.state, [gate.STATE], self.verify)
         self.check(copy.deepcopy(self.state), ["src/example.java"])

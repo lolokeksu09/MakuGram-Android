@@ -866,6 +866,60 @@ STREAMER_GROUP_V2 = [
     ("        avatarImageView = new BackupImageView(context);", "        avatarImageView = new BackupImageView(context) {\n            @Override\n            protected void onDraw(Canvas canvas) {\n                if ((currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat) && org.telegram.makugram.StreamerAvatar.drawView(canvas, currentAccount, getWidth(), getHeight())) return;\n                super.onDraw(canvas);\n            }\n        };"),
 ]
 
+# Port 089: account aliases are local presentation only, never Telegram peer names.
+STREAMER_ACCOUNT_SETTINGS = [
+    ("        if (avatarUploadingRequest != -1) return;", """        if (org.telegram.makugram.MakuSettings.streamerMode(getContext(), getUserConfig().getClientUserId())) {
+            titleView.setText(org.telegram.makugram.MakuSettings.accountAlias(currentAccount));
+            subtitleView.setText("");
+            avatarView.invalidate();
+            versionView.setText(getVersionName());
+            return;
+        }
+        if (avatarUploadingRequest != -1) return;"""),
+    ('        } else if (suggestions.contains("VALIDATE_PHONE_NUMBER") && getUserConfig().getCurrentUser() != null) {',
+     '''        } else if (suggestions.contains("VALIDATE_PHONE_NUMBER") && getUserConfig().getCurrentUser() != null
+                && !org.telegram.makugram.MakuSettings.hidePhoneInSettings(getContext(), getUserConfig().getClientUserId())) {'''),
+    ("        public void set(int account) {\n            final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();",
+     """        public void set(int account) {
+            if (org.telegram.makugram.MakuSettings.maskAccount(getContext(), UserConfig.selectedAccount, account)) {
+                avatarView.setVisibility(View.INVISIBLE);
+                textView.setText(org.telegram.makugram.MakuSettings.accountAlias(account));
+                textView.setLeftDrawable(null);
+                textView.setRightDrawable(null);
+                counterView.setText("");
+                counterView.setVisibility(View.GONE);
+                return;
+            }
+            avatarView.setVisibility(View.VISIBLE);
+            final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();"""),
+    ("    public void onResume() {\n        super.onResume();\n        if (listView.adapter != null) {",
+     """    public void onResume() {
+        super.onResume();
+        setInfo();
+        if (listView.adapter != null) {"""),
+]
+
+STREAMER_ACCOUNT_PICKER = [
+    ("        accountNumber = account;\n        TLRPC.User user = UserConfig.getInstance(accountNumber).getCurrentUser();",
+     """        accountNumber = account;
+        if (org.telegram.makugram.MakuSettings.maskAccount(getContext(), UserConfig.selectedAccount, account)) {
+            imageView.setVisibility(INVISIBLE);
+            textView.setText(org.telegram.makugram.MakuSettings.accountAlias(account));
+            checkImageView.setVisibility(check && account == UserConfig.selectedAccount ? VISIBLE : INVISIBLE);
+            return;
+        }
+        imageView.setVisibility(VISIBLE);
+        TLRPC.User user = UserConfig.getInstance(accountNumber).getCurrentUser();"""),
+    ("    public void setObject(TLObject object) {",
+     """    public void setObject(TLObject object) {
+        if (org.telegram.makugram.MakuSettings.maskAccount(getContext(), UserConfig.selectedAccount, UserConfig.selectedAccount)) {
+            imageView.setVisibility(INVISIBLE);
+            infoTextView.setText(org.telegram.makugram.MakuSettings.hiddenUserLabel());
+            return;
+        }
+        imageView.setVisibility(VISIBLE);"""),
+]
+
 STREAMER_SETTINGS_V2 = [
     ("        avatarView = new BackupImageView(context);\n        avatarView.setRoundRadius", "        avatarView = new BackupImageView(context) {\n            @Override\n            protected void onDraw(Canvas canvas) {\n                if (org.telegram.makugram.StreamerAvatar.drawView(canvas, SettingsActivity.this.getCurrentAccount(), getWidth(), getHeight())) return;\n                super.onDraw(canvas);\n            }\n        };\n        avatarView.setRoundRadius"),
 ]
@@ -973,7 +1027,8 @@ def main():
     if blob != '58639adf6146a6918c05a362f6baeb18bd579944':
         raise SystemExit('SettingsActivity.java differs from inspected upstream blob; refusing patch')
     source = raw.decode('utf-8')
-    patched = patch_streamer_views(patch_settings(source), STREAMER_SETTINGS_V2)
+    patched = patch_streamer_views(patch_settings(source), STREAMER_SETTINGS_V2 + STREAMER_ACCOUNT_SETTINGS)
+    account_picker, account_source = checked_mask_surface(checkout, 'ui/Cells/AccountSelectCell.java', '0f089a430b27c6d9c2e0edfae6fd8114397b5180', STREAMER_ACCOUNT_PICKER)
     profile = checkout / JAVA / 'ui/ProfileActivity.java'
     profile_raw = profile.read_bytes()
     profile_blob = hashlib.sha1(f'blob {len(profile_raw)}\0'.encode('ascii') + profile_raw).hexdigest()
@@ -1078,6 +1133,7 @@ def main():
         (media_send_preview, media_send_preview_source.encode('utf-8')),
         (gallery_cell, gallery_source.encode('utf-8')),
         (shared_media, shared_media_source.encode('utf-8')),
+        (account_picker, account_source.encode('utf-8')),
         (member_screen, member_source.encode('utf-8')),
         (unread_dialogs, unread_dialogs_source.encode('utf-8')),
         (typing, typing_source.encode('utf-8')),

@@ -80,7 +80,8 @@ def validate(state):
         require(any(c["kind"] == "source" for c in criteria.values()), name + ": source criterion required")
         if status == "deferred":
             require((name == "CURRENCY" and features["RELEASE"]["status"] in ("active", "deferred", "closed"))
-                    or (name == "RELEASE" and features["HIDDEN"]["status"] in ("active", "closed")),
+                    or (name == "RELEASE" and features["HIDDEN"]["status"] in ("active", "deferred", "closed"))
+                    or (name == "HIDDEN" and features["STREAMER"]["status"] in ("active", "closed")),
                     "Unexpected deferred feature")
             require(all(c["result"] != "PASS" for c in criteria.values()), "Deferred evidence must not claim PASS")
         if status in ("active", "deferred"):
@@ -131,13 +132,16 @@ def transition(old, new, changed, verify_close):
     hidden_batch = (old["active"] == "RELEASE" and new["active"] == "HIDDEN"
                     and new["features"]["RELEASE"]["status"] == "deferred"
                     and old["features"]["HIDDEN"]["status"] == "planned")
-    pause = pause or hidden_batch
+    streamer_batch = (old["active"] == "HIDDEN" and new["active"] == "STREAMER"
+                      and new["features"]["HIDDEN"]["status"] == "deferred"
+                      and old["features"]["STREAMER"]["status"] == "planned")
+    pause = pause or hidden_batch or streamer_batch
     for name in FEATURES:
         before, after = old["features"][name], new["features"][name]
         if before["status"] == "deferred" or (pause and name == old["active"]):
             require(after == dict(before, status=after["status"]), "Deferred evidence changed")
             if after["status"] != "deferred":
-                prerequisite = "RELEASE" if name == "CURRENCY" else "HIDDEN"
+                prerequisite = {"CURRENCY": "RELEASE", "RELEASE": "HIDDEN", "HIDDEN": "STREAMER"}[name]
                 require(old["active"] is None and old["features"][prerequisite]["status"] == "closed"
                         and after["status"] == "active", "Previous batch must close before resuming")
             continue

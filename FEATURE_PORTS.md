@@ -83,3 +83,11 @@ The owner helper now accepts --status and --open. Both recheck the locally signe
 Ordinary ChatUsersActivity member rows and member search use a noninteractive label for MASK and zero height for FULL. Native participant totals, positions, selectors and dedicated moderation screens are unchanged. Grouped files, music and voice items retain their layout. MASK permits a tap to reveal, FULL keeps the cover. Active chats, dialog lists and member screens subscribe to their own account while resumed. The ordinary media viewer can close after a list edit to avoid displaying a stale projection.
 
 The isolated Android upgrade fixture checks unrelated writes, account isolation, coalescing and cancellation after restart. Telegram device acceptance remains open. Test scrolling and recycled cells, search, changing both lists during viewing, document captions and playback, accessibility, return from settings and switching accounts with synthetic chats. Special viewers and admin workflows are outside this batch.
+
+## Port 089 — Streamer Mode in settings, stories and account selection
+
+Desktop 2f4898f combines disableStories with streamerMode in makugram/makugram_settings.cpp and changes avatar rendering in ui/userpic_view.cpp. Android now uses the same story override in existing story controls. Saving Streamer Mode never writes disableStories. The settings header uses a numbered slot alias and an empty subtitle. Phone hiding also suppresses the confirmation suggestion locally without dismissing it on the server.
+
+Android-specific behavior: the selected account's mode masks all SettingsActivity account rows and AccountSelectCell choices. A protected target also masks its own row. Aliases identify local slots, not Telegram IDs. Selection and checkmarks remain native. The display-as cell uses a neutral label when the selected account is protected. Existing notification and avatar policies remain in force.
+
+Verify the header, counters, picker selection, accessibility, transitions and return from settings on a multi-account test device. Before streaming, restart and inspect the intended screens. Other views, messages, external notifications and open media may still reveal data. The isolated API 35 test covers preference resolution only.

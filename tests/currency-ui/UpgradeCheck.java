@@ -55,6 +55,25 @@ public final class UpgradeCheck extends Activity {
         }
     }
 
+    private void verifyStreamer() {
+        android.content.SharedPreferences a = HiddenStore.prefs(this, 707);
+        android.content.SharedPreferences b = HiddenStore.prefs(this, 808);
+        check(!StreamerPreferences.maskAccount(a, b), "default aliases");
+        for (boolean configured : new boolean[]{false, true}) {
+            a.edit().putBoolean("disableStories", configured).putBoolean("streamerMode", true).apply();
+            check(StreamerPreferences.storiesHidden(a), "forced story cover");
+            check(!StreamerPreferences.storiesHidden(b), "separate owner");
+            check(StreamerPreferences.maskAccount(a, b) && StreamerPreferences.maskAccount(b, a), "both directions");
+            a.edit().putBoolean("streamerMode", false).apply();
+            check(StreamerPreferences.storiesHidden(a) == configured, "restore stories");
+            check(!StreamerPreferences.maskAccount(a, b), "restore accounts");
+        }
+        a.edit().putString("streamerMode", "invalid").putBoolean("disableStories", false).apply();
+        check(StreamerPreferences.maskAccount(b, a) && StreamerPreferences.storiesHidden(a), "invalid preference");
+        check("invalid".equals(a.getString("streamerMode", "")), "read only");
+        Log.i("MakuUpgrade", "Streamer preferences OK");
+    }
+
     private void verifyWatch(long code) {
         HiddenStore.Watch watch = new HiddenStore.Watch();
         android.os.Handler handler = new android.os.Handler(getMainLooper());
@@ -100,6 +119,7 @@ public final class UpgradeCheck extends Activity {
                 check(code == 102 && ("upgrade".equals(stage) || "restart".equals(stage)), "updated version");
                 verify("restart".equals(stage));
                 if ("restart".equals(stage)) {
+                    verifyStreamer();
                     verifyWatch(code);
                     return;
                 }

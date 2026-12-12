@@ -896,7 +896,28 @@ class StreamerSurfaceOverlayTest(unittest.TestCase):
         self.assertNotIn('receiver.draw(', source)
         self.assertNotIn('getBitmap(', source)
         settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
-        self.assertIn('getBoolean("streamerMode", false)', settings)
+        self.assertIn('StreamerPreferences.enabled(prefs(context, owner))', settings)
+        self.assertIn('StreamerPreferences.storiesHidden(prefs(context, owner))', settings)
+
+class StreamerAccountsTest(unittest.TestCase):
+    def test_masked_bind_clears_identity_and_preserves_selection(self):
+        from apply_overlay import STREAMER_ACCOUNT_SETTINGS, STREAMER_ACCOUNT_PICKER, patch_mask_surface
+        for rules in [STREAMER_ACCOUNT_SETTINGS, STREAMER_ACCOUNT_PICKER]:
+            source = "\n".join(old for old, _ in rules)
+            patched = patch_mask_surface(source, rules)
+            self.assertIn("accountAlias(account)", patched)
+            self.assertIn("maskAccount(", patched)
+            self.assertIn("INVISIBLE", patched)
+            self.assertIn("VISIBLE", patched)
+            with self.assertRaises(ValueError):
+                patch_mask_surface(source + source, rules)
+        settings = "\n".join(new for _, new in STREAMER_ACCOUNT_SETTINGS)
+        for token in ('subtitleView.setText("")', 'counterView.setVisibility(View.GONE)',
+                      'textView.setLeftDrawable(null)', 'textView.setRightDrawable(null)',
+                      'VALIDATE_PHONE_NUMBER', 'setInfo();'):
+            self.assertIn(token, settings)
+        picker = "\n".join(new for _, new in STREAMER_ACCOUNT_PICKER)
+        self.assertIn("check && account == UserConfig.selectedAccount", picker)
 
 class StreamerViewsOverlayTest(unittest.TestCase):
     def test_scoped_view_anchors_and_no_reapply(self):
@@ -1357,6 +1378,10 @@ class StreamerPreferenceRecoveryTest(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1]
         settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
         method = settings.split('public static boolean streamerMode(', 1)[1].split('public static ', 1)[0]
+        self.assertIn('StreamerPreferences.enabled(prefs(context, owner))', method)
+        policy = (root / 'src/org/telegram/makugram/StreamerPreferences.java').read_text(encoding='utf-8')
+        self.assertNotIn('.edit()', policy)
+        method = policy.split('static boolean enabled(', 1)[1].split('static boolean storiesHidden', 1)[0]
         self.assertIn('getBoolean("streamerMode", false)', method)
         self.assertIn('catch (ClassCastException invalid) { return true; }', method)
         self.assertNotIn('.edit()', method)

@@ -237,8 +237,19 @@ public final class MakuSettings {
     }
     public static boolean streamerMode(Context context, long owner) {
         if (context == null || owner <= 0) return false;
-        try { return prefs(context, owner).getBoolean("streamerMode", false); }
-        catch (ClassCastException invalid) { return true; }
+        return StreamerPreferences.enabled(prefs(context, owner));
+    }
+
+    public static boolean maskAccount(Context context, int active, int target) {
+        long owner = org.telegram.messenger.UserConfig.getInstance(active).getClientUserId();
+        long peer = org.telegram.messenger.UserConfig.getInstance(target).getClientUserId();
+        if (context == null || owner <= 0 || peer <= 0) return true;
+        return StreamerPreferences.maskAccount(prefs(context, owner), prefs(context, peer));
+    }
+
+    public static String accountAlias(int account) {
+        return ("ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
+                ? "Аккаунт " : "Account ") + (account + 1);
     }
 
     public static boolean hidePhoneInSettings(Context context, long userId) {
@@ -523,9 +534,7 @@ public final class MakuSettings {
     }
 
     public static boolean disableStories(Context context, long owner) {
-        if (owner <= 0) return false;
-        try { return prefs(context, owner).getBoolean("disableStories", false); }
-        catch (ClassCastException invalid) { return false; }
+        return context != null && owner > 0 && StreamerPreferences.storiesHidden(prefs(context, owner));
     }
 
     public static boolean autoRefreshChannelSubscribers(Context context, long owner) {
