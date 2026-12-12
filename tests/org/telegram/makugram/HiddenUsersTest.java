@@ -36,8 +36,10 @@ public final class HiddenUsersTest {
         HiddenUsers.ParseCache cache = new HiddenUsers.ParseCache(2);
         String legacy = "@example_a\t1700000000\n404\t1700000002\n";
         check(HiddenUsers.decode(legacy).encode().equals(legacy));
+        check(HiddenUsers.decode(legacy + "    ").encode().equals(legacy));
+        check(HiddenUsers.decode(legacy + "  ").encode().equals(legacy));
         check(HiddenUsers.decode(legacy.trim()).encode().equals(legacy));
-        for (String invalid : List.of("user\t1\t2", "user\t", "user\nsecond\t1", "user\t0")) {
+        for (String invalid : List.of("user\t1 ", "user\t1\n    \nother\t2", "user\t1\t2", "user\t", "user\nsecond\t1", "user\t0")) {
             try { HiddenUsers.decode(invalid); throw new AssertionError("invalid row"); }
             catch (IllegalArgumentException expected) {}
         }

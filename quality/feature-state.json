@@ -172,10 +172,10 @@
       "feature": "RELEASE",
       "status": "open",
       "symptom": "API 35 upgrade fixture could not read the first MASK record from v101 in v102.",
-      "cause": "Legacy decode rejected a saved record. Compare raw persisted content and delimiter counts on device.",
-      "fix": "Use exact V1 delimiters and verify unchanged storage before decoding.",
+      "cause": "API 35 job 150494165103 observed four extra spaces following the final LF in SharedPreferences. The decoder treated that suffix as a malformed row.",
+      "fix": "Accept only trailing spaces following the final LF. Omit the terminal LF on new preference writes. Preserve original stored values on read.",
       "regression": "UpgradeCheck seed, update and restart plus HiddenUsersTest malformed rows.",
-      "verification": "Failed job 150492900273. Await repeat on Android."
+      "verification": "JVM regression checks include trailing indentation, malformed interior rows and invalid dates. Android upgrade verification remains required."
     }
   }
 }

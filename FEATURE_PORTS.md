@@ -74,6 +74,6 @@ Review the output before using termux-open. The installer remains under user con
 
 ## Port 087 — update continuity for MASK and FULL
 
-The isolated API 35 fixture installs v101, seeds two synthetic accounts with the existing preference keys, upgrades in place to v102, reads both lists using production HiddenStore, changes one list and restarts the process. The production key names, encoding and account scope are unchanged. This test cannot establish retention of a Telegram login or installation compatibility with an old temporary signer.
+The isolated API 35 fixture installs v101, seeds two synthetic accounts with the existing preference keys, upgrades in place to v102, reads both lists using production HiddenStore, changes one list and restarts the process. V1 keys and account scope are unchanged. New writes omit the final LF. Legacy reads allow trailing spaces after that LF without rewriting storage. This test cannot establish retention of a Telegram login or installation compatibility with an old temporary signer.
 
 The owner helper now accepts --status and --open. Both recheck the locally signed APK, version and certificate against state.json without downloading or signing again. The latter opens Android's installer and leaves confirmation to the owner. The stored version describes a file, not the installed package.

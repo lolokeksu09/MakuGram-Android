@@ -212,6 +212,11 @@ public final class HiddenUsers {
         if (raw == null || raw.isEmpty()) return empty();
         if (raw.length() > 100000) throw new IllegalArgumentException("List too long");
         Map<String, Long> parsed = new LinkedHashMap<>();
+        // Android XML serialization can append indentation after the final LF.
+        // Never trim a record or tolerate an incomplete field.
+        int last = raw.length();
+        while (last > 0 && raw.charAt(last - 1) == ' ') last--;
+        if (last > 0 && last < raw.length() && raw.charAt(last - 1) == '\n') raw = raw.substring(0, last);
         // V1 uses literal LF and TAB. Do not rely on platform regex escape handling.
         for (int start = 0; start < raw.length();) {
             int end = raw.indexOf('\n', start);

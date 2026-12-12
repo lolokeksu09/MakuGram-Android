@@ -30,6 +30,9 @@ final class HiddenStore {
         prefs(context, userId).edit().putBoolean(hiddenKey(mode) + "Enabled", enabled).apply();
     }
     static void writeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode, HiddenUsers users) {
-        prefs(context, userId).edit().putString(hiddenKey(mode) + "EntriesV1", users.encode()).apply();
+        String encoded = users.encode();
+        // Keep the V1 row layout, without a trailing newline that invites XML indentation.
+        if (encoded.endsWith("\n")) encoded = encoded.substring(0, encoded.length() - 1);
+        prefs(context, userId).edit().putString(hiddenKey(mode) + "EntriesV1", encoded).apply();
     }
 }
