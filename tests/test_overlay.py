@@ -899,6 +899,41 @@ class StreamerSurfaceOverlayTest(unittest.TestCase):
         self.assertIn('StreamerPreferences.enabled(prefs(context, owner))', settings)
         self.assertIn('StreamerPreferences.storiesHidden(prefs(context, owner))', settings)
 
+class StreamerReceiptTest(unittest.TestCase):
+    def test_receipt_surface_anchors_and_sparse_checkout(self):
+        from apply_overlay import STREAMER_RECEIPT_FILES, STREAMER_READER_ACTIONS, patch_mask_surface
+        workflow = (pathlib.Path(__file__).resolve().parents[1] / ".github/workflows/verify.yml").read_text()
+        for path, digest, rules in STREAMER_RECEIPT_FILES:
+            self.assertIn("/org/telegram/" + path, workflow)
+            self.assertRegex(digest, r"^[a-f0-9]{40}$")
+            source = "\n".join(old for old, _ in rules)
+            result = patch_mask_surface(source, rules)
+            self.assertIn("org.telegram.makugram.", result)
+            with self.assertRaises(ValueError):
+                patch_mask_surface(source + source, rules)
+        for _, body in STREAMER_READER_ACTIONS:
+            self.assertIn("streamerForAccount(getContext(), currentAccount)) return;", body)
+
+    def test_counts_only_and_reaction_identity(self):
+        from apply_overlay import STREAMER_READERS, STREAMER_REACTION_ROWS, STREAMER_REACTION_ACTIONS
+        readers = "\n".join(new for _, new in STREAMER_READERS)
+        for token in ("!makuPrivate && users.size()", "!makuPrivate && i < users.size()", "!makuPrivate && peerIds.size()"):
+            self.assertIn(token, readers)
+        rows = "\n".join(new for _, new in STREAMER_REACTION_ROWS)
+        self.assertEqual(2, rows.count("StreamerIdentity.label("))
+        self.assertIn("setRightDrawable(makuPrivate ? null", rows)
+        self.assertLess(rows.index("StreamerIdentity.bind"), rows.index("if (u == null)"))
+        for _, action in STREAMER_REACTION_ACTIONS:
+            self.assertIn("!org.telegram.makugram.MakuSettings.streamerForAccount", action)
+
+    def test_stack_uses_owner_for_both_draw_paths(self):
+        from apply_overlay import STREAMER_AVATAR_STACK
+        stack = "\n".join(new for _, new in STREAMER_AVATAR_STACK)
+        self.assertEqual(2, stack.count("StreamerAvatar.draw(canvas, states[a].makuAccount, imageReceiver)"))
+        self.assertIn("animatingStates[index].makuAccount = account", stack)
+        self.assertIn("animated = false", stack)
+        self.assertNotIn("selectedAccount", stack)
+
 class StreamerAccountsTest(unittest.TestCase):
     def test_masked_bind_clears_identity_and_preserves_selection(self):
         from apply_overlay import STREAMER_ACCOUNT_SETTINGS, STREAMER_ACCOUNT_PICKER, patch_mask_surface

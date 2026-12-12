@@ -240,6 +240,10 @@ public final class MakuSettings {
         return StreamerPreferences.enabled(prefs(context, owner));
     }
 
+    public static boolean streamerForAccount(Context context, int account) {
+        return streamerMode(context, org.telegram.messenger.UserConfig.getInstance(account).getClientUserId());
+    }
+
     public static boolean maskAccount(Context context, int active, int target) {
         long owner = org.telegram.messenger.UserConfig.getInstance(active).getClientUserId();
         long peer = org.telegram.messenger.UserConfig.getInstance(target).getClientUserId();

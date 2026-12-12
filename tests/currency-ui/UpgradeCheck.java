@@ -72,6 +72,21 @@ public final class UpgradeCheck extends Activity {
         check(StreamerPreferences.maskAccount(b, a) && StreamerPreferences.storiesHidden(a), "invalid preference");
         check("invalid".equals(a.getString("streamerMode", "")), "read only");
         Log.i("MakuUpgrade", "Streamer preferences OK");
+        android.view.View row = new android.view.View(this);
+        android.view.View avatar = new android.view.View(this);
+        android.view.View preview = new android.view.View(this);
+        row.setContentDescription("Alice");
+        StreamerIdentity.bind(row, avatar, preview, true, true);
+        check(row.getContentDescription() == null && row.getVisibility() == android.view.View.VISIBLE, "old description");
+        check(avatar.getVisibility() == android.view.View.INVISIBLE && preview.getVisibility() == android.view.View.INVISIBLE, "images");
+        check("Hidden".equals(StreamerIdentity.label(true, "Alice", "Hidden")), "private label");
+        StreamerIdentity.bind(row, avatar, null, false, false);
+        check(row.getVisibility() == android.view.View.INVISIBLE, "missing peer");
+        StreamerIdentity.bind(row, avatar, preview, false, true);
+        check(row.getVisibility() == android.view.View.VISIBLE && preview.getVisibility() == android.view.View.VISIBLE
+                && avatar.getVisibility() == android.view.View.VISIBLE, "restore row");
+        check("Bob".equals(StreamerIdentity.label(false, "Bob", "Hidden")), "normal label");
+        Log.i("MakuUpgrade", "Streamer reaction row OK");
     }
 
     private void verifyWatch(long code) {

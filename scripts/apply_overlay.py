@@ -683,6 +683,89 @@ def patch_ghost_typing(text):
     return once(text, GHOST_TYPING_ANCHOR, GHOST_TYPING_REPLACEMENT)
 
 # Port 036: render-only streamer placeholders and profile phone rows.
+# Port 090: anonymize read and reaction identities without modifying the Telegram models.
+STREAMER_READERS = [
+    ("        setEnabled(users.size() > 0);", """        final boolean makuPrivate = org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount);
+        setEnabled(!makuPrivate && users.size() > 0);"""),
+    ("            if (i < users.size()) {", "            if (!makuPrivate && i < users.size()) {"),
+    ("        if (peerIds.size() == 1 && users.get(0) != null) {",
+     "        if (!makuPrivate && peerIds.size() == 1 && users.get(0) != null) {"),
+]
+STREAMER_READER_ACTIONS = [
+    ("                            if (scrimPopupWindow == null || finalMessageSeenView.users.isEmpty()) {",
+     """                            if (org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)) return;
+                            if (scrimPopupWindow == null || finalMessageSeenView.users.isEmpty()) {"""),
+    ("                        TLObject object = finalMessageSeenView.users.get(position);",
+     """                        if (org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)) return;
+                        TLObject object = finalMessageSeenView.users.get(position);"""),
+]
+STREAMER_PRIVATE_READ = [
+    ("            username = UserObject.getFirstName(user);",
+     """            username = org.telegram.makugram.StreamerIdentity.label(
+                    org.telegram.makugram.MakuSettings.streamerForAccount(context, currentAccount),
+                    UserObject.getFirstName(user), org.telegram.makugram.MakuSettings.hiddenUserLabel());"""),
+]
+STREAMER_REACTION_ROWS = [
+    ("        if (u == null) {\n            return;\n        }",
+     """        final boolean makuPrivate = org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount);
+        org.telegram.makugram.StreamerIdentity.bind(this, avatarView, storyPreviewView, makuPrivate, u != null);
+        if (u == null) {
+            dialogId = 0;
+            titleView.setText("");
+            return;
+        }"""),
+    ("        statusBadgeComponent.updateDrawable(user, chat, colorFilter, false);",
+     """        if (!makuPrivate) statusBadgeComponent.updateDrawable(user, chat, colorFilter, false);
+        titleView.setRightDrawable(makuPrivate ? null : statusBadgeComponent.getDrawable());"""),
+    ("            titleView.setText(UserObject.getUserName(user));",
+     "            titleView.setText(org.telegram.makugram.StreamerIdentity.label(makuPrivate, UserObject.getUserName(user), org.telegram.makugram.MakuSettings.hiddenUserLabel()));"),
+    ("            titleView.setText(chat.title);",
+     "            titleView.setText(org.telegram.makugram.StreamerIdentity.label(makuPrivate, chat.title, org.telegram.makugram.MakuSettings.hiddenUserLabel()));"),
+]
+STREAMER_REACTION_ACTIONS = [
+    ("                if (onProfileSelectedListener != null) {",
+     "                if (onProfileSelectedListener != null && !org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)) {"),
+    ("                if (onProfileSelectedLongListener != null) {",
+     "                if (onProfileSelectedLongListener != null && !org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)) {"),
+]
+STREAMER_AVATAR_STACK = [
+    ("        private TLObject object;", "        private TLObject object;\n        private int makuAccount;"),
+    ("        animatingStates[index].id = 0;", """        animatingStates[index].makuAccount = account;
+        if (object == null) animatingStates[index].object = null;
+        animatingStates[index].id = 0;"""),
+    ("        if (!wasDraw || !animated) {",
+     """        // Do not fade the previous owner's visible identities into a new account.
+        for (int i = 0; i < 3; i++) {
+            if (currentStates[i].id != 0 && animatingStates[i].id != 0
+                    && currentStates[i].makuAccount != animatingStates[i].makuAccount) {
+                animated = false;
+                break;
+            }
+        }
+        if (!wasDraw || !animated) {"""),
+    ("            if (currentStates[i].id != animatingStates[i].id) {",
+     """            if (currentStates[i].id != animatingStates[i].id
+                    || currentStates[i].makuAccount != animatingStates[i].makuAccount) {"""),
+    ("                if (currentStates[j].id == animatingStates[i].id) {",
+     """                if (currentStates[j].id == animatingStates[i].id
+                        && currentStates[j].makuAccount == animatingStates[i].makuAccount) {"""),
+    ("""                    imageReceiver.draw(canvas);
+                    canvas.restore();
+                } else {
+                    imageReceiver.draw(canvas);""",
+     """                    if (!org.telegram.makugram.StreamerAvatar.draw(canvas, states[a].makuAccount, imageReceiver)) imageReceiver.draw(canvas);
+                    canvas.restore();
+                } else {
+                    if (!org.telegram.makugram.StreamerAvatar.draw(canvas, states[a].makuAccount, imageReceiver)) imageReceiver.draw(canvas);"""),
+]
+STREAMER_RECEIPT_FILES = [
+    ('ui/MessageSeenView.java', '87ae320a3785333f35e75769a4c3b4348cdd2b1f', STREAMER_READERS),
+    ('ui/Components/MessagePrivateSeenView.java', '6fd1e6fa8bf7d8c3c8bfeb61949d34cb19b36577', STREAMER_PRIVATE_READ),
+    ('ui/Cells/ReactedUserHolderView.java', '49210de1701257f4eea43ad91b7ed27a8f5354e0', STREAMER_REACTION_ROWS),
+    ('ui/Components/ReactedUsersListView.java', '030aca1dc6dc0156e36eb8f43116822d329fc83b', STREAMER_REACTION_ACTIONS),
+    ('ui/Components/AvatarsDrawable.java', '06750929c46cdd4d63990f747f81a064fb53427d', STREAMER_AVATAR_STACK),
+]
+
 STREAMER_DIALOG_REPLACEMENTS = [
     ("            if (drawMonoforumAvatar) {\n                if (bubbleClip == null) {", "            if ((user != null || chat != null)\n                    && org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, storyParams.originalAvatarRect)) {\n                avatarImage.setImageCoords(storyParams.originalAvatarRect);\n            } else if (drawMonoforumAvatar) {\n                if (bubbleClip == null) {", 1),
 ]
@@ -1082,6 +1165,8 @@ def main():
     history_source = patch_own_period_delete(history_source)
     history_source = patch_mask_surface(history_source, CHANNEL_HEADER_REFRESH_REPLACEMENTS)
     history_source = patch_streamer_surface(history_source, STREAMER_HISTORY_REPLACEMENTS)
+    history_source = patch_mask_surface(history_source, STREAMER_READER_ACTIONS)
+    receipt_sources = [checked_mask_surface(checkout, *spec) for spec in STREAMER_RECEIPT_FILES]
     request_activity, request_activity_source = checked_mask_surface(checkout, 'ui/MemberRequestsActivity.java', REQUEST_ACTIVITY_BLOB, REQUEST_ACTIVITY_REPLACEMENTS)
     request_delegate, request_delegate_source = checked_mask_surface(checkout, 'ui/Delegates/MemberRequestsDelegate.java', REQUEST_DELEGATE_BLOB, REQUEST_DELEGATE_REPLACEMENTS + BAN_APPLICANT_REPLACEMENTS + REQUEST_REFRESH_REPLACEMENTS + STREAMER_REQUEST_PREVIEW_REPLACEMENTS)
     request_controller, request_controller_source = checked_mask_surface(checkout, 'messenger/MemberRequestsController.java', REQUEST_CONTROLLER_BLOB, REQUEST_CONTROLLER_REPLACEMENTS)
@@ -1118,6 +1203,7 @@ def main():
     gallery_viewer_source = patch_media_fit(gallery_viewer_source)
     # All source, anchor and resource checks above must succeed before any write.
     updates = [
+        *((target, content.encode('utf-8')) for target, content in receipt_sources),
         (streamer_view_0, streamer_view_source_0.encode('utf-8')),
         (streamer_view_1, streamer_view_source_1.encode('utf-8')),
         (streamer_view_2, streamer_view_source_2.encode('utf-8')),

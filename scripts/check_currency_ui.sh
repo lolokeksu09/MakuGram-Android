@@ -8,7 +8,7 @@ tools="$ANDROID_HOME/build-tools/${CURRENCY_TOOLS:-36.0.0}"
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir "$work/classes" "$work/dex"
 javac --release 17 -encoding UTF-8 -cp "$sdk" -d "$work/classes" \
-  src/org/telegram/makugram/{HiddenStore,HiddenUsers,StreamerPreferences}.java \
+  src/org/telegram/makugram/{HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity}.java \
   src/org/telegram/makugram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan}.java \
   tests/org/telegram/makugram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java \
   tests/currency-ui/*.java
