@@ -25,7 +25,33 @@ public final class CurrencyAmounts {
     private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern SUFFIX = Pattern.compile(LEFT + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?" + SPACE + "(" + CURRENCY + ")" + RIGHT, FLAGS);
     private static final Pattern PREFIX = Pattern.compile(LEFT + "(\\$|€|₽|£|₸|₴|₺|฿|₾|֏|Rp\\.?)" + SPACE + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?" + RIGHT, FLAGS);
+    private static final Pattern MANUAL_CODE = Pattern.compile("([A-Za-z]{3})" + SPACE + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?", FLAGS);
     private CurrencyAmounts() {}
+
+    /** A calculator input must describe exactly one amount, never an embedded substring. */
+    public static Amount manual(String raw) {
+        if (raw == null || raw.length() > 128) return null;
+        String input = raw.trim();
+        List<Amount> amounts = find(input);
+        if (amounts.size() == 1 && amounts.get(0).start == 0 && amounts.get(0).end == input.length())
+            return amounts.get(0);
+        Matcher prefix = MANUAL_CODE.matcher(input);
+        if (!prefix.matches()) return null;
+        String normalized = prefix.group(2) + (prefix.group(3) == null ? "" : prefix.group(3)) + " " + prefix.group(1);
+        amounts = find(normalized);
+        if (amounts.size() != 1 || amounts.get(0).start != 0 || amounts.get(0).end != normalized.length()) return null;
+        Amount a = amounts.get(0);
+        return new Amount(0, input.length(), a.value, a.code);
+    }
+
+    /** Preserve six significant digits for tiny positive conversions. */
+    static String formatQuote(BigDecimal value, boolean ru) {
+        java.text.NumberFormat format = java.text.NumberFormat.getNumberInstance(ru ? new Locale("ru") : Locale.ENGLISH);
+        int places = value.compareTo(new BigDecimal("0.0001")) < 0
+                ? Math.max(6, value.scale() - value.precision() + 6) : 6;
+        format.setMaximumFractionDigits(places);
+        return format.format(value);
+    }
 
     public static final class Amount {
         public final int start, end;

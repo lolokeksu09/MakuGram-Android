@@ -57,3 +57,9 @@ Inline taps must belong to the same live span, message object, id and text. Dela
 The handset workflow builds the full ARM64 candidate and separately runs an offline fixture APK on a disposable Android 15 emulator. The fixture uses the production currency classes, synthetic message and Telegram service adapters, Android dialogs, a local synthetic rate table and the emulator clipboard. It cannot certify the Telegram entity mapper, authenticated chat integration, real exchange service, physical device, or update compatibility.
 
 For the owner test, use only an isolated test profile and test account. Check the encrypted archive, inner digest, package and revision before installation. Use the Port 081 table above with this revision. Additionally, while a conversion is loading, edit the message without moving the amount, replace or delete it, or leave and return. A stale selection or late result must not act on the changed message. Verify clearing a new draft by cancelling, rejecting ZZZ, and saving GBP, PLN followed by reopening settings. Never include a phone number, login code or real messages in evidence.
+
+## Port 085 — standalone conversion
+
+Settings → MakuGram → Messages → Convert an amount. The calculator accepts one complete amount, including an ISO prefix such as USD 12.50, and uses the current target draft without enabling message scanning. Changing targets inside the preview recalculates the same amount without persisting the temporary choice. Small positive cross rates retain significant digits. No amount is sent to the rate service.
+
+On device, test the calculator with chat detection off, reopen settings after a temporary target change, then repeat with the chat converter enabled. Confirm cancellation on navigation. The isolated UI test exercises Android dialogs with synthetic rates and cannot establish authenticated Telegram behavior.

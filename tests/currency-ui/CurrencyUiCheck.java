@@ -164,6 +164,34 @@ public final class CurrencyUiCheck extends Activity {
                 break;
             case 10:
                 check(hasWindowFocus() && list == null && !flow.isOpen(), "late dialog");
+                flow = new CurrencyDialogs();
+                CurrencyRates.calculator(this, initial, false, () -> valid, flow);
+                break;
+            case 11:
+                if (edit == null || save == null) return false;
+                edit.setText("100 USD and 5 EUR");
+                save.performClick();
+                check(edit.getError() != null, "partial calculator input");
+                edit.setText("EUR 20");
+                save.performClick();
+                break;
+            case 12:
+                if (list == null || list.getCount() != 3) return false;
+                check("25 USD".equals(list.getItemAtPosition(1).toString()), "manual cross rate");
+                check("2,000 RUB".equals(list.getItemAtPosition(2).toString()), "manual second target");
+                visible(Button.class, android.R.id.button2).performClick();
+                break;
+            case 13:
+                if (edit == null || save == null) return false;
+                edit.setText("JPY");
+                save.performClick();
+                break;
+            case 14:
+                if (list == null || list.getCount() != 4) return false;
+                check("JPY: unavailable".equals(list.getItemAtPosition(3).toString()), "recalculated missing target");
+                check(initial.equals(List.of("USD", "RUB")), "calculator mutated settings");
+                flow.close();
+                Log.i(TAG, "PASS standalone calculator validation conversion and recalculation");
                 Log.i(TAG, "PASS spans picker cache copy cancellation");
                 finish();
                 return true;
@@ -176,7 +204,7 @@ public final class CurrencyUiCheck extends Activity {
         try {
             if (advance()) { step++; attempts = 0; }
             else if (++attempts > 60) throw new AssertionError("timeout");
-            if (step <= 10) ui.postDelayed(this::tick, step == 10 ? 1000 : 200);
+            if (step <= 14) ui.postDelayed(this::tick, step == 10 ? 1000 : 200);
         } catch (Throwable failure) {
             Log.e(TAG, "FAIL step " + step, failure);
             finish();

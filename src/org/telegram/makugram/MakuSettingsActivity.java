@@ -136,13 +136,22 @@ public final class MakuSettingsActivity extends BaseFragment {
         startHiddenObservation();
     }
 
+    private CurrencyDialogs calculatorDialogs;
+
+    private void closeCalculator() {
+        if (calculatorDialogs != null) calculatorDialogs.close();
+        calculatorDialogs = null;
+    }
+
     @Override public void onPause() {
         stopHiddenObservation();
+        closeCalculator();
         super.onPause();
     }
 
     @Override public void clearViews() {
         stopHiddenObservation();
+        closeCalculator();
         hiddenManagerRefresh = null;
         categoryRows.clear();
         content = null;
@@ -151,6 +160,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public void onFragmentDestroy() {
         stopHiddenObservation();
+        closeCalculator();
         hiddenManagerRefresh = null;
         categoryRows.clear();
         super.onFragmentDestroy();
@@ -248,6 +258,19 @@ public final class MakuSettingsActivity extends BaseFragment {
                             LocaleController.getInstance().getCurrentLocale().getLanguage().equals("ru"),
                             () -> accountValid() && !isPaused() && currencyTargets.isAttachedToWindow(),
                             targets -> currencyTargets.setText(String.join(",", targets)));
+                });
+                button(tr("Рассчитать сумму", "Convert an amount"), () -> {
+                    java.util.List<String> draft;
+                    try { draft = CurrencyAmounts.validatedTargets(currencyTargets.getText().toString()); }
+                    catch (IllegalArgumentException invalid) {
+                        currencyTargets.setError(tr("Проверьте коды валют", "Check currency codes"));
+                        return;
+                    }
+                    closeCalculator();
+                    calculatorDialogs = new CurrencyDialogs();
+                    CurrencyRates.calculator(getParentActivity(), draft,
+                            LocaleController.getInstance().getCurrentLocale().getLanguage().equals("ru"),
+                            () -> accountValid() && !isPaused() && currencyTargets.isAttachedToWindow(), calculatorDialogs);
                 });
                 String savedRules = prefs.getString("spamKeywords", "");
                 EditText rules = field(tr("Правила: спам*, *реклама*", "Rules: spam*, *advert*"), savedRules, 65536);

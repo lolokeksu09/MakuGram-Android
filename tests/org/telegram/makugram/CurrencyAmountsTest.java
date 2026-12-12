@@ -68,6 +68,12 @@ public final class CurrencyAmountsTest {
         check(CurrencyAmounts.targets("ZZZ,USD").equals(List.of("ZZZ", "USD")), "legacy reads preserve codes");
         check(CurrencyAmounts.mergeTargets(List.of("GBP"), List.of("USD"), "gbp,PLN")
                 .equals(List.of("GBP", "USD", "PLN")), "custom order");
+        check(CurrencyAmounts.manual("  3 тысячи рублей  ").label().equals("3000 RUB"), "single input");
+        check(CurrencyAmounts.manual("USD 12.50").label().equals("12.5 USD"), "ISO prefix");
+        for (String invalid : List.of("", "0 USD", "-20 EUR", "5 USD и 10 RUB", "abc 3 USD", "¥10", "15 USDT", "100 USD extra"))
+            check(CurrencyAmounts.manual(invalid) == null, "reject partial input " + invalid);
+        check(CurrencyAmounts.formatQuote(new BigDecimal("0.000000123456"), false).equals("0.000000123456"), "tiny rate");
+        check(CurrencyAmounts.formatQuote(new BigDecimal("1234.56789123"), false).equals("1,234.567891"), "normal rate");
         System.out.println("CurrencyAmounts: recognition, boundaries and currency selection passed");
     }
 }

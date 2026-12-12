@@ -142,12 +142,12 @@
     },
     "CURRENCY_ANDROID_ISO": {
       "feature": "CURRENCY",
-      "status": "open",
+      "status": "resolved",
       "symptom": "Android 15 accepted ZZZ despite the JVM guard for unknown currencies.",
       "cause": "The Android lookup returned an object with a default fraction count for an unassigned code. The earlier JVM result was insufficient.",
       "fix": "Require explicit membership in the platform list and exclude non-currency XXX.",
       "regression": "Android run 48889373708, job 150351608377 failed CurrencyAmountsTest in the UI activity. Keep that test and the picker rejection assertion.",
-      "verification": "Await matching Android UI evidence. Earlier ARM64 builds 5d80cef8 and f0189177 are superseded."
+      "verification": "API 35 run 48889857320 job 150353414694 on 7b484b1b passed both CurrencyAmountsTest and the picker rejection assertion after enumeration replaced lookup."
     }
   }
 }

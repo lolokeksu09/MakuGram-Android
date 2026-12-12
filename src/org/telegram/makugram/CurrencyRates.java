@@ -13,10 +13,8 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.text.NumberFormat;
 import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.net.ssl.HttpsURLConnection;
@@ -71,6 +69,55 @@ public final class CurrencyRates {
         }
     }
 
+    /** Standalone preview uses the unsaved target list and never writes an account preference. */
+    public static void calculator(Activity activity, List<String> draft, boolean ru,
+                                  java.util.function.BooleanSupplier valid, CurrencyDialogs dialogs) {
+        if (!dialogs.isOpen() || activity == null || activity.isFinishing() || activity.isDestroyed()
+                || !valid.getAsBoolean()) return;
+        List<String> targets = new ArrayList<>(draft);
+        android.widget.EditText input = new android.widget.EditText(activity);
+        input.setSingleLine(true);
+        input.setSaveEnabled(false);
+        input.setHint(ru ? "100 USD или 3 тысячи рублей" : "100 USD or 20 EUR");
+        input.setContentDescription(ru ? "Сумма и валюта" : "Amount and currency");
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(activity)
+                .setTitle(ru ? "Конвертер валют" : "Currency converter")
+                .setMessage((ru ? "Валюты расчёта: " : "Convert to: ") + String.join(", ", targets)
+                        + (ru ? "\nExchangeRate-API получит только запрос курсов." : "\nOnly the rates request goes to ExchangeRate-API."))
+                .setView(input)
+                .setPositiveButton(ru ? "Рассчитать" : "Convert", null)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        dialog.setOnShowListener(ignored -> {
+            android.widget.Button button = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+            button.setOnClickListener(v -> {
+                if (!dialogs.isOpen() || !valid.getAsBoolean()) { dialog.dismiss(); return; }
+                CurrencyAmounts.Amount amount = CurrencyAmounts.manual(input.getText().toString());
+                if (amount == null) {
+                    input.setError(ru ? "Введите одну сумму, например 100 USD" : "Enter one amount, e.g. 100 USD");
+                    return;
+                }
+                if (targets.size() == 1 && targets.contains(amount.code)) {
+                    input.setError(ru ? "Выберите другую исходную валюту" : "Choose another source currency");
+                    return;
+                }
+                dialog.dismiss();
+                preview(activity, amount, targets, ru, valid, dialogs);
+            });
+            input.setOnEditorActionListener((view, action, event) ->
+                    action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && button.performClick());
+        });
+        dialogs.present(dialog);
+    }
+
+    private static void preview(Activity activity, CurrencyAmounts.Amount amount, List<String> targets,
+                                boolean ru, java.util.function.BooleanSupplier valid, CurrencyDialogs dialogs) {
+        showAmount(activity, amount, targets, ru, a -> valid.getAsBoolean(),
+                () -> CurrencyTargetsDialog.show(activity, targets, ru, valid,
+                        changed -> preview(activity, amount, changed, ru, valid, dialogs), dialogs), dialogs);
+    }
+
     public static void show(Activity activity, List<CurrencyAmounts.Amount> amounts, List<String> targets,
                             boolean ru, Predicate<CurrencyAmounts.Amount> valid, Runnable configure, CurrencyDialogs dialogs) {
         if (!dialogs.isOpen() || activity == null || activity.isFinishing() || activity.isDestroyed() || amounts.isEmpty()) return;
@@ -107,12 +154,10 @@ public final class CurrencyRates {
             String unavailable = ru ? "Актуальные курсы недоступны. Повторите позже." : "Current rates unavailable. Try again later.";
             try {
                 CurrencySnapshot data = fetch(app);
-                NumberFormat format = NumberFormat.getNumberInstance(ru ? new Locale("ru") : Locale.ENGLISH);
-                format.setMaximumFractionDigits(6);
                 for (String target : targets) {
                     if (target.equals(amount.code)) continue;
                     BigDecimal value = CurrencyAmounts.convert(amount.value, amount.code, target, data.rates);
-                    String row = value == null ? target + (ru ? ": нет курса" : ": unavailable") : format.format(value) + " " + target;
+                    String row = value == null ? target + (ru ? ": нет курса" : ": unavailable") : CurrencyAmounts.formatQuote(value, ru) + " " + target;
                     rows.add(row);
                     copy.add(value == null ? null : row);
                 }
