@@ -1,0 +1,22 @@
+// CI-only Maven Central mirror, used only after confirmed Central HTTP 429.
+// https://docs.cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def useMirror = { repositories ->
+    repositories.withType(MavenArtifactRepository).all { repo ->
+        def endpoint = repo.url?.toString()?.replaceAll('/+$', '')
+        if (endpoint == 'https://repo.maven.apache.org/maven2' ||
+                endpoint == 'https://repo1.maven.org/maven2') {
+            repo.url = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+            logger.lifecycle("CI: Maven Central repository uses Google Cloud mirror")
+        }
+    }
+}
+gradle.beforeSettings { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+gradle.beforeProject { project ->
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
+}

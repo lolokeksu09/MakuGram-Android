@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "active": "STREAMER",
+  "features": {
+    "CURRENCY": {
+      "status": "deferred",
+      "criteria": {
+        "RECOGNITION": {
+          "expected": "Recognize supported aliases, grouping and multipliers; preserve bounded parsing and intentional ambiguous-symbol exclusions.",
+          "kind": "source",
+          "result": "NOT RUN",
+          "observed": "Port 082 invalidates prior acceptance. Historical evidence only: Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: CurrencyAmountsTest existing and 15 new parity cases passed, including grouping, aliases, multipliers, invalid and excluded input; source CI 48430159934, job 148754307651. Scope: bounded parser tests, not rendered UI."
+        },
+        "INLINE": {
+          "expected": "Tap the correct ordinary visible original amount; multi-amount menu fallback; no synthetic URL or TL mutation.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
+        },
+        "BOUNDARIES": {
+          "expected": "No conversion of protected, hidden, translated, code or semantic spans; no stale account/message action.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
+        },
+        "TARGETS": {
+          "expected": "Common/custom target selection with save/cancel and account-scoped order.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
+        },
+        "RATES": {
+          "expected": "Validated timestamped rates and persistent cache, missing-rate handling and individual copy without sending amounts.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
+        },
+        "ACCESSIBILITY": {
+          "expected": "Reopen, recycling, editing, RTL, font scaling, light/dark and accessible context-menu path.",
+          "kind": "runtime",
+          "result": "NOT RUN",
+          "observed": "Source implementation and fixture checks exist; authenticated device observation is unavailable. NOT RUN."
+        },
+        "REVIEW": {
+          "expected": "Review actual diff, lifecycle, privacy boundaries and all scoped acceptance results.",
+          "kind": "review",
+          "result": "NOT RUN",
+          "observed": "Source/fixture/build evidence checked; final review cannot close until authenticated functional acceptance."
+        },
+        "BUILD": {
+          "expected": "Source tests, pinned overlay, complete APK assembly and independent package/signature verification.",
+          "kind": "source",
+          "result": "NOT RUN",
+          "observed": "Port 082 invalidates prior acceptance. Historical evidence only: Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: source CI 48430159934 PASS (pinned upstream overlay included); Android CI 48430159962, job 148754308583 full ARM64 assemble, signature, independent candidate check and encrypted handoff PASS. Artifact 16347956668. Governance-only changes 2f440130 do not alter app or build inputs; exact APK revision remains Port 081."
+        }
+      },
+      "acceptance": null
+    },
+    "RELEASE": {
+      "status": "deferred",
+      "criteria": {
+        "SIGN": {
+          "kind": "source",
+          "expected": "Verify the owner certificate across two increasing test builds and reject a foreign key or downgrade.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "UPDATE": {
+          "kind": "runtime",
+          "expected": "On a dedicated ARM64 profile install two owner-signed test versions in order without losing the test account or settings.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REVIEW": {
+          "kind": "review",
+          "expected": "Review archive identity, private key backup and the installed signer. Do not equate debug builds with production releases.",
+          "result": "NOT RUN",
+          "observed": ""
+        }
+      },
+      "acceptance": null
+    },
+    "HIDDEN": {
+      "status": "deferred",
+      "criteria": {
+        "SOURCE": {
+          "kind": "source",
+          "expected": "Preserve account/mode isolation, native list indices, and Android safeguards.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "MEMBERS": {
+          "kind": "runtime",
+          "expected": "Verify member rows, search, recycling and unchanged administrative actions in a test group.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "MEDIA": {
+          "kind": "runtime",
+          "expected": "Verify album covers, FULL non-reveal, MASK reveal and active viewer invalidation.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REFRESH": {
+          "kind": "runtime",
+          "expected": "Exercise account changes, pause/resume and local preference updates on ARM64.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REVIEW": {
+          "kind": "review",
+          "expected": "Review rendering, accessibility, stale gestures and remaining surfaces.",
+          "result": "NOT RUN",
+          "observed": ""
+        }
+      },
+      "acceptance": null
+    },
+    "STREAMER": {
+      "status": "active",
+      "criteria": {
+        "POLICY": {
+          "kind": "source",
+          "expected": "Verify effective story visibility, unchanged raw preferences and multi-account masking.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "SETTINGS": {
+          "kind": "runtime",
+          "expected": "Enable and disable on a test account. Inspect settings header, phone suggestion, stories and accessibility after return.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "ACCOUNTS": {
+          "kind": "runtime",
+          "expected": "Check settings and account picker for active and target masking, normal rebinding and correct account selection.",
+          "result": "NOT RUN",
+          "observed": ""
+        },
+        "REVIEW": {
+          "kind": "review",
+          "expected": "Review transitions, scope, limitations and identity exposure on supported surfaces.",
+          "result": "NOT RUN",
+          "observed": ""
+        }
+      },
+      "acceptance": null
+    },
+    "MESSAGES": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "SPAM": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "MEDIA": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "MODERATION": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "PROFILE": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "APPEARANCE": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "PRIVACY": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    },
+    "QA": {
+      "status": "planned",
+      "criteria": {},
+      "acceptance": null
+    }
+  },
+  "defects": {
+    "CURRENCY_EXPIRY": {
+      "feature": "CURRENCY",
+      "status": "resolved",
+      "symptom": "A provider response could be used after time_next_update_unix.",
+      "cause": "Only memory reuse checked the next update. New responses used request-start time and allowed expired intervals.",
+      "fix": "Validate [updated,next) on receipt and reuse, before display and before copying a conversion.",
+      "regression": "tests/android/CurrencySnapshotTest.java checks equality, expiry, future and malformed timestamps and cross rates.",
+      "verification": "Locally reproduced acceptance at next+1 in the old parser. New JVM fixture passed with JSON-java 20210307. Android UI acceptance remains separate."
+    },
+    "CURRENCY_SOURCE": {
+      "feature": "CURRENCY",
+      "status": "open",
+      "symptom": "A previous span or callback could target an identical amount after message replacement or chat resume.",
+      "cause": "Range/value matching did not establish the live loaded message or distinguish earlier chat lifetimes.",
+      "fix": "Require span membership, source identity, loaded record and current chat flow. Cancel the tracked dialogs on pause or destruction.",
+      "regression": "CurrencyPresentationOverlayTest and isolated CurrencyUiCheck recycled message, changed ID, edited text, stripped span and late dialog cases.",
+      "verification": "Local source tests passed. Keep open until the authenticated chat lifecycle is observed."
+    },
+    "CURRENCY_CODES": {
+      "feature": "CURRENCY",
+      "status": "resolved",
+      "symptom": "The picker saved ZZZ as a currency.",
+      "cause": "Only three uppercase letters were required.",
+      "fix": "Check new selections against platform currency data and retain legacy read behavior.",
+      "regression": "CurrencyAmountsTest unknown ISO, custom order and legacy read cases.",
+      "verification": "Reproduced on the original JVM code. The revised test passes under Java 17."
+    },
+    "CURRENCY_ANDROID_ISO": {
+      "feature": "CURRENCY",
+      "status": "resolved",
+      "symptom": "Android 15 accepted ZZZ despite the JVM guard for unknown currencies.",
+      "cause": "The Android lookup returned an object with a default fraction count for an unassigned code. The earlier JVM result was insufficient.",
+      "fix": "Require explicit membership in the platform list and exclude non-currency XXX.",
+      "regression": "Android run 48889373708, job 150351608377 failed CurrencyAmountsTest in the UI activity. Keep that test and the picker rejection assertion.",
+      "verification": "API 35 run 48889857320 job 150353414694 on 7b484b1b passed both CurrencyAmountsTest and the picker rejection assertion after enumeration replaced lookup."
+    },
+    "RELEASE_LIST_READ": {
+      "feature": "RELEASE",
+      "status": "resolved",
+      "symptom": "API 35 upgrade fixture could not read the first MASK record from v101 in v102.",
+      "cause": "API 35 job 150494165103 observed four extra spaces following the final LF in SharedPreferences. The decoder treated that suffix as a malformed row.",
+      "fix": "Accept only trailing spaces following the final LF. Omit the terminal LF on new preference writes. Preserve original stored values on read.",
+      "regression": "UpgradeCheck seed, update and restart plus HiddenUsersTest malformed rows.",
+      "verification": "API 35 job 150495209049, revision 03527f7c: four trailing spaces observed. Seed v101, upgrade to v102 and restart passed on both synthetic owners. Physical account update remains outstanding."
+    },
+    "HIDDEN_DIALOG_RESUME": {
+      "feature": "HIDDEN",
+      "status": "resolved",
+      "symptom": "Job 150499493252 could not locate the dialog resume anchor.",
+      "cause": "The unread overlay inserts code between super.onResume and listViewTick before the hidden overlay runs.",
+      "fix": "Match only the stable annotated method prefix and keep the unread refresh intact.",
+      "regression": "HiddenContinuityTest.test_dialog_resume_after_unread_overlay applies both edits in sequence.",
+      "verification": "114 overlay tests passed locally. All 12 sequential DialogsActivity replacements matched once on the pinned source."
+    }
+  }
+}

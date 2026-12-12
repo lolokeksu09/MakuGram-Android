@@ -1,39 +1,118 @@
 name: Android debug candidate
 on:
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Optional exact overlay commit SHA; abort if the selected ref moved'
+        required: false
+        type: string
   push:
     branches:
       - autodev/makugram-personal-01
+      - port/026-forward-without-author
     paths:
       - '.github/workflows/android-debug.yml'
       - 'scripts/configure_test_build.py'
+      - 'scripts/google_repo_first.py'
+      - 'scripts/configure_build.py'
+      - 'scripts/check_apk_layout.py'
+      - 'scripts/verify_candidate.py'
+      - 'scripts/emulator_smoke.py'
+      - 'scripts/run_emulator_smoke.sh'
+      - 'scripts/seal_test_candidate.sh'
+      - 'scripts/owner_update.py'
+      - 'scripts/cache_report.py'
+      - 'scripts/gradle_network_retry.py'
+      - 'scripts/maven_central_mirror.init.gradle'
+      - 'tests/**'
+      - 'test.sh'
+      - 'prepare.sh'
+      - 'scripts/build_metadata.py'
       - 'scripts/apply_overlay.py'
       - 'src/**'
       - 'resources/**'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && 'port-gate' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' }}
 jobs:
   android:
+    strategy:
+      max-parallel: 1
+      matrix:
+        pass: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-cache-pair]') && contains(github.event.head_commit.message, '[maku-acceptance]') && !contains(github.event.head_commit.message, '[maku-handset]') && !contains(github.event.head_commit.message, '[maku-emulator]') && '["prime","repeat"]' || '["normal"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
+      - name: Start build clock
+        run: echo "MAKU_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify selected source revision
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo '::error::Selected source revision differs from expected_sha.'
+            exit 1
+          fi
       - name: Run local port tests
         run: |
           bash test.sh
           python3 tests/test_overlay.py
+          python3 tests/test_build_metadata.py
+          python3 tests/test_apk_layout.py
+          python3 tests/test_verify_candidate.py
+          python3 tests/test_port_inventory.py
+          python3 tests/test_gradle_network_retry.py
+          python3 tests/test_cache_report.py
+          python3 tests/test_google_repo_first.py
+          python3 tests/test_emulator_preflight.py
       - name: Check configuration availability
         id: config
         env:
-          MAKU_API_ID: ${{ secrets.MAKU_API_ID }}
-          MAKU_API_HASH: ${{ secrets.MAKU_API_HASH }}
-          MAKU_FIREBASE_JSON: ${{ secrets.MAKU_FIREBASE_JSON }}
+          PORT_HANDOFF: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]') }}
+          PORT_EMULATOR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-emulator]') }}
+          PORT_ACCEPTANCE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-acceptance]') }}
+          MAKU_API_ID: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_ID || '' }}
+          MAKU_API_HASH: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_HASH || '' }}
+          MAKU_FIREBASE_JSON: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_FIREBASE_JSON || '' }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/port/026-forward-without-author ]]; then
+            echo 'upload=false' >> "$GITHUB_OUTPUT"
+            if [[ "$PORT_HANDOFF" == true ]]; then
+              echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
+              echo 'compile_only=false' >> "$GITHUB_OUTPUT"
+              echo 'sealed_upload=true' >> "$GITHUB_OUTPUT"
+              echo 'Mode: ARM64 personal test, encrypted owner-only handoff'
+              exit 0
+            fi
+            if [[ "$PORT_EMULATOR" == true ]]; then
+              echo 'mode=emulator-test' >> "$GITHUB_OUTPUT"
+              echo 'compile_only=false' >> "$GITHUB_OUTPUT"
+              echo 'abi=x86_64' >> "$GITHUB_OUTPUT"
+              echo 'Mode: isolated emulator smoke (no configured credentials or artifact upload)'
+              exit 0
+            fi
+            echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
+            if [[ "$PORT_ACCEPTANCE" == true ]]; then
+              echo 'compile_only=false' >> "$GITHUB_OUTPUT"
+              echo 'Mode: full personal-test APK acceptance (no configured credentials or artifact upload)'
+            else
+              echo 'compile_only=true' >> "$GITHUB_OUTPUT"
+              echo 'Mode: port Android compile gate (no credentials or APK artifact)'
+            fi
+            exit 0
+          fi
+          echo 'compile_only=false' >> "$GITHUB_OUTPUT"
+          echo 'upload=true' >> "$GITHUB_OUTPUT"
           if [[ -n "$MAKU_API_ID" && -n "$MAKU_API_HASH" && -n "$MAKU_FIREBASE_JSON" ]]; then
             echo 'mode=apk' >> "$GITHUB_OUTPUT"
             echo 'Mode: configured debug APK'
@@ -45,16 +124,47 @@ jobs:
             echo '::error::Incomplete MAKU configuration. Supply all three repository secrets.'
             exit 1
           fi
+      - name: Scope test caches
+        id: scope
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
+        run: |
+          echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "MAKU_SOURCE_CACHE=$RUNNER_TEMP/telegram-git" >> "$GITHUB_ENV"
+          echo "MAKU_CACHE_FLAG=--build-cache" >> "$GITHUB_ENV"
+      - name: Restore pinned upstream Git objects
+        id: upstream
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/telegram-git
+          key: makugram-source-v1-${{ runner.os }}-${{ hashFiles('prepare.sh') }}
       - name: Cache Gradle dependencies and wrapper (personal test only)
-        if: steps.config.outputs.mode == 'personal-test'
+        id: deps
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: makugram-gradle-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2
+          key: makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only == 'true' && 'compile' || 'full' }}
+          restore-keys: |
+            makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-
+            makugram-gradle-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}
+            makugram-gradle-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2
       - name: Prepare pinned Telegram Android checkout
-        run: bash prepare.sh "$RUNNER_TEMP/telegram"
+        run: |
+          start=$(date +%s)
+          bash prepare.sh "$RUNNER_TEMP/telegram"
+          echo "MAKU_PREPARE=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+      - name: Cache Gradle task results for isolated builds
+        id: tasks
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: maku-tasks-v1-${{ runner.os }}-${{ runner.arch }}-7606ec2c-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only }}-${{ steps.scope.outputs.day }}
+          restore-keys: |
+            maku-tasks-v1-${{ runner.os }}-${{ runner.arch }}-7606ec2c-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only }}-
       # ubuntu-latest moved to 26.04, where sdkmanager was not on PATH.
       - name: Set up Android command-line tools
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -74,7 +184,7 @@ jobs:
           test -f "$ANDROID_HOME/ndk/27.2.12479018/source.properties"
           test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"
       - name: Install native compiler cache
-        if: steps.config.outputs.mode == 'personal-test'
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         run: |
           set -euo pipefail
           if [[ ! -x /usr/bin/ccache ]]; then
@@ -82,22 +192,33 @@ jobs:
             sudo apt-get install -y --no-install-recommends ccache
           fi
           /usr/bin/ccache --version
+      - name: Identify pinned Clang by binary contents
+        id: compiler
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
+        run: |
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          digest=$(sha256sum "$bin/clang" "$bin/clang++" | cut -d ' ' -f1 | sha256sum | cut -d ' ' -f1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
       - name: Restore native compiler cache
-        if: steps.config.outputs.mode == 'personal-test'
+        id: native
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test') && steps.config.outputs.compile_only == 'false'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/makugram-ccache
-          key: makugram-native-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-arm64-ndk27.2.12479018-7606ec2c-${{ hashFiles('scripts/configure_test_build.py') }}
+          key: makugram-native-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-7606ec2c-${{ hashFiles('scripts/configure_test_build.py') }}-${{ steps.compiler.outputs.digest }}-${{ steps.scope.outputs.day }}
+          restore-keys: |
+            makugram-native-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-7606ec2c-${{ hashFiles('scripts/configure_test_build.py') }}-${{ steps.compiler.outputs.digest }}-
       - name: Configure native compiler cache
-        if: steps.config.outputs.mode == 'personal-test'
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         env:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
         run: |
           /usr/bin/ccache --max-size=3G
           /usr/bin/ccache --zero-stats
       - name: Configure private no-Firebase test
-        if: steps.config.outputs.mode == 'personal-test'
-        run: python3 scripts/configure_test_build.py "$RUNNER_TEMP/telegram"
+        if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
+        run: python3 scripts/configure_test_build.py "$RUNNER_TEMP/telegram" "${{ steps.config.outputs.abi || 'arm64-v8a' }}"
       - name: Configure separate app identity and debug signing
         if: steps.config.outputs.mode == 'apk'
         env:
@@ -107,26 +228,51 @@ jobs:
         run: |
           python3 scripts/configure_build.py "$RUNNER_TEMP/telegram"
       - name: Generate isolated temporary debug signer
+        id: signer
         run: |
           set -euo pipefail
           key="$RUNNER_TEMP/telegram/TMessagesProj/config/release.keystore"
           rm -f "$key"
           keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androidkey -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=MakuGram Android CI Debug' -storetype JKS
-      - name: Compile debug APK
+          fingerprint=$(keytool -exportcert -keystore "$key" -storepass android -alias androidkey | sha256sum | cut -d ' ' -f1)
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+          echo "sha256=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Compile Android sources (port gate)
+        if: steps.config.outputs.compile_only == 'true'
         working-directory: ${{ runner.temp }}/telegram
         env:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
           CCACHE_BASEDIR: ${{ runner.temp }}/telegram
-        run: bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+        run: |
+          set -o pipefail
+          python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj:compileDebugJavaWithJavac ${MAKU_CACHE_FLAG:-} --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" | tee "$RUNNER_TEMP/maku-gradle.log"
+          printf 'Android library Java compilation PASS for `%s`\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile debug APK
+        if: steps.config.outputs.compile_only == 'false'
+        working-directory: ${{ runner.temp }}/telegram
+        env:
+          MAKU_CENTRAL_MIRROR_INIT: ${{ (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test') && format('{0}/scripts/maven_central_mirror.init.gradle', github.workspace) || '' }}
+          CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
+          CCACHE_BASEDIR: ${{ runner.temp }}/telegram
+        run: |
+          set -o pipefail
+          extra=()
+          if [[ "${{ steps.config.outputs.sealed_upload }}" == true ]]; then
+            extra+=("-PAPP_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))")
+          fi
+          python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug "${extra[@]}" ${MAKU_CACHE_FLAG:-} --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" | tee "$RUNNER_TEMP/maku-gradle.log"
       - name: Report native cache effectiveness
-        if: always() && steps.config.outputs.mode == 'personal-test'
+        if: always() && (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         env:
           CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
         run: |
           if [[ -x /usr/bin/ccache ]]; then
             /usr/bin/ccache --show-stats
+            /usr/bin/ccache --print-stats > "$RUNNER_TEMP/maku-ccache.tsv"
           fi
+          python3 scripts/cache_report.py "${{ matrix.pass }}" "${{ steps.upstream.outputs.cache-hit }}" "${{ steps.native.outputs.cache-hit }}" "${{ steps.tasks.outputs.cache-hit }}" "${{ steps.deps.outputs.cache-hit }}"
       - name: Verify package and debug signature
+        if: steps.config.outputs.compile_only == 'false'
         env:
           BUILD_MODE: ${{ steps.config.outputs.mode }}
         run: |
@@ -136,7 +282,7 @@ jobs:
           mkdir -p candidate
           cp "${apks[0]}" candidate/MakuGram-Android-debug.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify --verbose --print-certs candidate/MakuGram-Android-debug.apk
+          "$tools/apksigner" verify --verbose --print-certs candidate/MakuGram-Android-debug.apk | tee candidate/SIGNER.txt
           "$tools/aapt" dump badging candidate/MakuGram-Android-debug.apk > candidate/manifest.txt
           grep -q "^package: name='dev.ventry.makugram.web'" candidate/manifest.txt
           (cd candidate && sha256sum MakuGram-Android-debug.apk > SHA256SUMS.txt)
@@ -148,9 +294,106 @@ jobs:
           if [[ "$BUILD_MODE" == personal-test ]]; then
             printf '%s\n' 'Private test only; sample API ID is server-limited; Firebase push disabled; do not distribute; use a test account only.' >> candidate/BUILD_INFO.txt
           fi
+          python3 scripts/build_metadata.py candidate/MakuGram-Android-debug.apk candidate/manifest.txt candidate/SIGNER.txt "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/BUILD_METADATA.json
+          python3 scripts/check_apk_layout.py candidate/MakuGram-Android-debug.apk candidate/BUILD_METADATA.json
+      - name: Independently verify candidate before upload
+        if: steps.config.outputs.compile_only == 'false'
+        env:
+          BUILD_MODE: ${{ steps.config.outputs.mode }}
+          EXPECTED_SIGNER: ${{ steps.signer.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_candidate.py candidate "$ANDROID_HOME/build-tools/36.0.0" "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EXPECTED_SIGNER"
+      - name: Install Android 35 emulator
+        if: steps.config.outputs.mode == 'emulator-test'
+        run: |
+          set -euo pipefail
+          # QEMU on the Ubuntu 24.04 runner requires libpulse even with -no-audio.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          ldconfig -p | grep 'libpulse.so.0'
+          "$ANDROID_HOME/emulator/emulator" -version
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Fresh emulator startup smoke
+        if: steps.config.outputs.mode == 'emulator-test'
+        timeout-minutes: 18
+        run: |
+          set -euo pipefail
+          bash scripts/run_emulator_smoke.sh candidate
+      - name: Record full candidate acceptance
+        if: steps.config.outputs.compile_only == 'false'
+        run: |
+          printf 'APK assembly and independent verification PASS for `%s`. Full functional device acceptance not performed.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Exercise local signing with disposable fixtures
+        if: steps.config.outputs.sealed_upload == 'true'
+        run: |
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          python3 tests/test_owner_update.py
+          python3 -c 'import json,os; m=json.load(open("candidate/BUILD_METADATA.json")); print("Handset versionCode",m["version_code"]); assert m["version_code"] >= 100000+int(os.environ["GITHUB_RUN_NUMBER"])'
+      - name: Prepare encrypted handoff recipients after successful build
+        id: recipients
+        if: steps.config.outputs.sealed_upload == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends age
+          if bash scripts/seal_test_candidate.sh prepare; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          else
+            rc=$?
+            if [[ "$rc" != 3 ]]; then exit "$rc"; fi
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::Verified APK built; encrypted handoff unavailable (no supported public recipient). No APK uploaded.'
+            printf 'Encrypted handoff: NOT AVAILABLE (no supported public recipient). APK assembly and independent verification completed; no downloadable APK.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Seal verified handset candidate
+        id: seal
+        if: steps.config.outputs.sealed_upload == 'true' && steps.recipients.outputs.ready == 'true'
+        run: bash scripts/seal_test_candidate.sh seal
       - uses: actions/upload-artifact@v4
+        if: steps.config.outputs.sealed_upload == 'true' && steps.recipients.outputs.ready == 'true' && steps.seal.outcome == 'success'
+        with:
+          name: makugram-handset-encrypted-${{ github.sha }}
+          path: |
+            sealed/MakuGram-Android-test.tar.age
+            sealed/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: steps.config.outputs.compile_only == 'false' && steps.config.outputs.upload == 'true'
         with:
           name: makugram-android-${{ steps.config.outputs.mode }}-${{ github.sha }}
           path: candidate/
           if-no-files-found: error
           retention-days: 7
+
+  currency-ui:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Prepare disposable API 35 emulator
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Verify currency dialogs in an isolated offline fixture
+        run: bash scripts/run_emulator_smoke.sh --currency-ui

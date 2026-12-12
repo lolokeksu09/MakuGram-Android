@@ -1,6 +1,12 @@
-PASS: SpamFilter JVM — 23 cases
-PASS: overlay anchor tests — 5 cases
-PASS: four exact source anchors unique; row ID 19001 unused in inspected upstream SettingsActivity.java (GitHub API)
-PASS: shell syntax and Python byte compilation
-PASS: YAML parsed (2 workflows)
-NOT RUN: repository creation; GitHub Actions; checkout/apply to real local source; Android compilation; signing; emulator/device tests
+Recorded evidence: Port 073, 3741508ab530a273c8450d032cd9a27a892e8a43
+PASS: source verification 48352726877 / 48352741820
+PASS: x86_64 full APK assembly (16m33s), signature, digest, CRC and independent verification; run 48352726721
+PASS: actual Android 15 API 35 x86_64 emulator fresh install, launch, foreground UI, stable process for 15 seconds, UI hierarchy, PNG screenshot and crash check; job 148477419865
+APK SHA-256: 4ed21c44af51d7655023ea469eab6bb3253b024e405cca68962d4e6770cff008
+No downloadable APK (artifact upload intentionally skipped).
+PASS: Port 074 QA branch 0b4fe2d324a51332bf40615e9de2e8b2f1b080e9; 15 fixture tests and boot-only preflight run 48353434384.
+PASS: prior ARM64 candidate assembly/verification Port 067, run 48293295492 (different revision; not a runtime test).
+Port 075 consolidates tested fixtures and evidence; new CI pending.
+NOT RUN: authenticated feature checks, ARM64 physical runtime, production signing/release/update.
+
+Port 081 f9e32d0618fce50266a58b9692ea099155cdef75: source checks PASS (48430159934); 15 added currency cases and 110 overlay tests PASS; full ARM64 APK, independent verification and encrypted artifact 16347956668 PASS (48430159962). Quality Gate integrated at 2f440130d4d5ef6b18f16445cfc311ceaeb416b4; actual port-branch gate PASS (48500055223). No change to APK inputs in governance integration. Authenticated device currency checks NOT RUN. Active feature CURRENCY; no transition or closure authorized by evidence yet.

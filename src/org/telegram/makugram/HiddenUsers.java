@@ -6,6 +6,7 @@ import java.util.*;
  /** Independent immutable user lists. Positive user IDs never match negative chat IDs. */
 public final class HiddenUsers {
     public enum Mode { MASK, FULL }
+    public enum Sort { INSERTION, NEWEST, OLDEST, NAME }
     private static final HiddenUsers EMPTY = new HiddenUsers(Collections.emptyMap());
     private static final java.util.regex.Pattern NUMERIC = java.util.regex.Pattern.compile("[0-9]+");
     private static final java.util.regex.Pattern USERNAME = java.util.regex.Pattern.compile("[a-z][a-z0-9_]{0,31}");
@@ -66,9 +67,17 @@ public final class HiddenUsers {
         return result;
     }
 
+    /** Telegram entity offsets are UTF-16; reject ranges that split a surrogate pair. */
+    public static boolean validEntityRange(CharSequence text, int offset, int length) {
+        if (text == null || offset < 0 || length <= 0 || offset > text.length() || length > text.length() - offset) return false;
+        int end = offset + length;
+        return !(offset > 0 && offset < text.length() && Character.isHighSurrogate(text.charAt(offset - 1)) && Character.isLowSurrogate(text.charAt(offset)))
+                && !(end > 0 && end < text.length() && Character.isHighSurrogate(text.charAt(end - 1)) && Character.isLowSurrogate(text.charAt(end)));
+    }
+
     /** Explicit username entity: validate UTF-16 boundaries, never match arbitrary substrings. */
     public boolean matchesMention(CharSequence text, int offset, int length) {
-        if (text == null || offset < 0 || length < 2 || offset > text.length() || length > text.length() - offset) return false;
+        if (length < 2 || !validEntityRange(text, offset, length)) return false;
         String token = text.subSequence(offset, offset + length).toString();
         if (!token.startsWith("@")) return false;
         try {
@@ -100,18 +109,65 @@ public final class HiddenUsers {
     /** Optional account-local display metadata; never changes the stored identity. */
     public List<String> matchingKeys(String query, java.util.function.Function<String, String> displayText) {
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (q.startsWith("@")) q = q.substring(1);
+        String[] tokens = q.isEmpty() ? new String[0] : q.split("\\s+");
         List<String> keys = new ArrayList<>();
         for (String key : entries.keySet()) {
-            if (key.contains(q)) {
-                keys.add(key);
-                continue;
+            String metadata = null;
+            boolean matches = true;
+            for (String token : tokens) {
+                if (token.startsWith("@")) token = token.substring(1);
+                if (key.contains(token)) continue;
+                if (metadata == null) {
+                    String text = displayText.apply(key);
+                    metadata = text == null ? "" : text.toLowerCase(Locale.ROOT);
+                }
+                if (!metadata.contains(token)) {
+                    matches = false;
+                    break;
+                }
             }
-            String text = displayText.apply(key);
-            if (text != null && text.toLowerCase(Locale.ROOT).contains(q)) keys.add(key);
+            if (matches) keys.add(key);
         }
         return Collections.unmodifiableList(keys);
     }
+    /** Filter and sort a local view; never rewrite persisted insertion order or dates. */
+    public List<String> sortedKeys(String query, Sort sort, java.util.function.Function<String, String> displayText) {
+        Objects.requireNonNull(sort);
+        Objects.requireNonNull(displayText);
+        Map<String, String> labels = new HashMap<>();
+        java.util.function.Function<String, String> cached = key -> labels.computeIfAbsent(key, k -> {
+            String label = displayText.apply(k);
+            return label == null ? "" : label.trim();
+        });
+        List<String> result = new ArrayList<>(matchingKeys(query, cached));
+        Comparator<String> comparator;
+        switch (sort) {
+            case NEWEST:
+                comparator = Comparator.<String>comparingLong(entries::get).reversed().thenComparing(Comparator.naturalOrder());
+                break;
+            case OLDEST:
+                comparator = Comparator.<String>comparingLong(entries::get).thenComparing(Comparator.naturalOrder());
+                break;
+            case NAME:
+                comparator = Comparator.<String, String>comparing(key -> {
+                    String value = cached.apply(key);
+                    return (value.isEmpty() ? key : value).toLowerCase(Locale.ROOT);
+                }).thenComparing(Comparator.naturalOrder());
+                break;
+            default:
+                return Collections.unmodifiableList(result);
+        }
+        result.sort(comparator);
+        return Collections.unmodifiableList(result);
+    }
+
+    /** A stale card must not remove a record with a different stored timestamp. */
+    public HiddenUsers removeIfUnchanged(String input, long expectedAddedAt) {
+        String key = normalize(input);
+        Long stored = entries.get(key);
+        return stored != null && stored.longValue() == expectedAddedAt ? remove(key) : this;
+    }
+
     public HiddenUsers add(String input, long addedAt) {
         if (addedAt <= 0) throw new IllegalArgumentException("Invalid date");
         String key = normalize(input);
@@ -156,11 +212,20 @@ public final class HiddenUsers {
         if (raw == null || raw.isEmpty()) return empty();
         if (raw.length() > 100000) throw new IllegalArgumentException("List too long");
         Map<String, Long> parsed = new LinkedHashMap<>();
-        for (String row : raw.split("\\n")) {
-            String[] parts = row.split("\\t", -1);
-            if (parts.length != 2) throw new IllegalArgumentException("Invalid saved entry");
-            String key = normalize(parts[0]);
-            long date = Long.parseLong(parts[1]);
+        // Android XML serialization can append indentation after the final LF.
+        // Never trim a record or tolerate an incomplete field.
+        int last = raw.length();
+        while (last > 0 && raw.charAt(last - 1) == ' ') last--;
+        if (last > 0 && last < raw.length() && raw.charAt(last - 1) == '\n') raw = raw.substring(0, last);
+        // V1 uses literal LF and TAB. Do not rely on platform regex escape handling.
+        for (int start = 0; start < raw.length();) {
+            int end = raw.indexOf('\n', start);
+            if (end < 0) end = raw.length();
+            int tab = raw.indexOf('\t', start);
+            if (tab <= start || tab >= end - 1) throw new IllegalArgumentException("Invalid saved entry");
+            String key = normalize(raw.substring(start, tab));
+            long date = Long.parseLong(raw.substring(tab + 1, end));
+            start = end + 1;
             if (date <= 0) throw new IllegalArgumentException("Invalid date");
             if (!parsed.containsKey(key) && parsed.size() >= 1000) throw new IllegalArgumentException("List full");
             parsed.putIfAbsent(key, date);

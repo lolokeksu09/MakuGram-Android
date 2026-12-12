@@ -22,3 +22,34 @@ java -cp "$work" org.telegram.makugram.HiddenUsersTest
 
 javac --release 17 -encoding UTF-8 -cp "$work" -d "$work" src/org/telegram/makugram/HistoryFilter.java tests/org/telegram/makugram/HistoryFilterTest.java
 java -cp "$work" org.telegram.makugram.HistoryFilterTest
+
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/CurrencyAmounts.java tests/org/telegram/makugram/CurrencyAmountsTest.java
+java -cp "$work" org.telegram.makugram.CurrencyAmountsTest
+
+# Port 032: pure membership-period boundary checks.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/NewbiePeriod.java tests/org/telegram/makugram/NewbiePeriodTest.java
+java -cp "$work" org.telegram.makugram.NewbiePeriodTest
+
+# Port 033: fit without enlarging known small photos.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/MediaFitPolicy.java tests/org/telegram/makugram/MediaFitPolicyTest.java
+java -cp "$work" org.telegram.makugram.MediaFitPolicyTest
+
+# Port 034: date/identity rules for bounded deletion.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/OwnMessagePeriod.java tests/org/telegram/makugram/OwnMessagePeriodTest.java
+java -cp "$work" org.telegram.makugram.OwnMessagePeriodTest
+
+# Port 044: available room and adaptive caption/preview bounds.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/MediaSendLayoutPolicy.java tests/org/telegram/makugram/MediaSendLayoutPolicyTest.java
+java -cp "$work" org.telegram.makugram.MediaSendLayoutPolicyTest
+
+# Port 048: subscriber refresh cadence and scope boundaries.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/SubscriberRefreshPolicy.java tests/org/telegram/makugram/SubscriberRefreshPolicyTest.java
+java -cp "$work" org.telegram.makugram.SubscriberRefreshPolicyTest
+
+# Port 063: distinguish acknowledged, uncertain and unsent moderation results.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/ModerationResult.java tests/org/telegram/makugram/ModerationResultTest.java
+java -cp "$work" org.telegram.makugram.ModerationResultTest
+
+# Port 065: local category search.
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/SettingsCategorySearch.java tests/org/telegram/makugram/SettingsCategorySearchTest.java
+java -cp "$work" org.telegram.makugram.SettingsCategorySearchTest

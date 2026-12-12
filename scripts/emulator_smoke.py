@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Fresh CI emulator only: boot, install a verified x86_64 APK, launch and observe."""
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "dev.ventry.makugram.web"
+SERIAL = "emulator-5554"
+
+
+def adb(*args, timeout=30):
+    return subprocess.check_output(["adb", "-s", SERIAL, *args], timeout=timeout)
+
+
+def shell(*args):
+    return adb("shell", *args).decode("utf-8", errors="replace").strip()
+
+
+def wait_for(predicate, seconds, label):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            if predicate():
+                return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError):
+            pass
+        time.sleep(2)
+    raise RuntimeError("Timed out: " + label)
+
+
+def foreground(dump):
+    return any(PACKAGE + "/" in line for line in dump.splitlines()
+               if re.search(r"\b(?:topResumedActivity|mResumedActivity)\s*[:=]", line))
+
+
+def boot_ready():
+    wait_for(lambda: shell("getprop", "sys.boot_completed") == "1", 420, "Android boot")
+    if shell("getprop", "ro.kernel.qemu") != "1" or shell("getprop", "ro.build.version.sdk") != "35":
+        raise RuntimeError("Unexpected target; refusing installation")
+    if "x86_64" not in shell("getprop", "ro.product.cpu.abilist").split(","):
+        raise RuntimeError("Emulator ABI mismatch")
+    wait_for(lambda: shell("service", "check", "package") == "Service package: found",
+             60, "Android package manager")
+    # pm path returns exit 1 for an absent package. Listing packages is a
+    # successful read even when the filter has no matches; match exactly.
+    if "package:" + PACKAGE in shell("pm", "list", "packages", PACKAGE).splitlines():
+        raise RuntimeError("Target already has MakuGram installed")
+    print("Emulator preflight PASS: fresh API 35 x86_64 device, package manager ready.")
+
+
+def main(directory):
+    directory = pathlib.Path(directory)
+    meta = json.loads((directory / "BUILD_METADATA.json").read_text())
+    apk = directory / "MakuGram-Android-debug.apk"
+    if meta["package"] != PACKAGE or meta["build_mode"] != "emulator-test" or meta["abis"] != ["x86_64"]:
+        raise RuntimeError("Unexpected emulator candidate identity")
+    with apk.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != meta["apk_sha256"]:
+            raise RuntimeError("APK digest mismatch")
+    boot_ready()
+    shell("input", "keyevent", "82")
+    result = adb("install", str(apk), timeout=180).decode()
+    if "Success" not in result.splitlines():
+        raise RuntimeError("APK install not confirmed")
+    activity = shell("cmd", "package", "resolve-activity", "--brief", "-a",
+                     "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", PACKAGE).splitlines()[-1]
+    if not activity.startswith(PACKAGE + "/"):
+        raise RuntimeError("Unexpected launcher component")
+    start = shell("am", "start", "-W", "-n", activity)
+    if "Status: ok" not in start or "Error:" in start:
+        raise RuntimeError("Launcher did not report success")
+    wait_for(lambda: foreground(shell("dumpsys", "activity", "activities")), 90, "foreground activity")
+    initial_pid = shell("pidof", PACKAGE)
+    if not re.fullmatch(r"[0-9]+", initial_pid):
+        raise RuntimeError("Main process missing")
+    time.sleep(15)
+    if shell("pidof", PACKAGE) != initial_pid or not foreground(shell("dumpsys", "activity", "activities")):
+        raise RuntimeError("App exited or restarted during observation")
+    shell("uiautomator", "dump", "/sdcard/maku-smoke.xml")
+    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/maku-smoke.xml"))
+    if not any(node.get("package") == PACKAGE for node in root.iter("node")):
+        raise RuntimeError("No visible app UI in hierarchy")
+    shot = adb("exec-out", "screencap", "-p")
+    if not shot.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise RuntimeError("Screenshot invalid")
+    crashes = adb("logcat", "-b", "crash", "-d", "-t", "500").decode(errors="replace")
+    if re.search(r"Process:\s*" + re.escape(PACKAGE) + r"(?:[:,\s]|$)", crashes) or PACKAGE + " >>>" in crashes:
+        raise RuntimeError("App crash detected")
+    print("Emulator smoke PASS: API 35 x86_64, fresh install, foreground UI, stable process for 15 seconds.")
+    print("APK SHA-256:", meta["apk_sha256"])
+    print("No login, account functions, ARM64 runtime or production update tested.")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: emulator_smoke.py CANDIDATE_DIR | --boot-only")
+    if sys.argv[1] == "--boot-only":
+        boot_ready()
+        print("Boot-only infrastructure test; no APK built, installed or launched.")
+    else:
+        main(sys.argv[1])

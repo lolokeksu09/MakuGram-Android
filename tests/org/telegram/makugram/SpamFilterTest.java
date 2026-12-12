@@ -52,6 +52,11 @@ public final class SpamFilterTest {
         check(!f.shouldHideInSearch(true, null, null, null), "all search fields null");
         check(!f.shouldHideInSearch(false, "safe", "спам", null), "disabled search ignores a notification-only hit");
         check(!f.shouldHideInSearch(false, "safe", null, "спам"), "disabled search ignores a translation-only hit");
+        check(f.shouldHideInSearch(true, "safe", new StringBuilder("СПАМ"), null), "rendered caption search hit");
+        check(f.shouldHideInSearch(true, null, null, "СПАМ"), "cached translation without original");
+        check(!f.shouldHideInSearch(true, "safe", new StringBuilder("safe"), "safe"), "identical clean texts");
+        check(!f.shouldHideInSearch(true, "safe", new StringBuilder(" ").append("x".repeat(65536)).append("спам"), null), "oversized caption ignored");
+        check(f.shouldHideInSearch(true, "safe", new StringBuilder("x".repeat(65537)), "спам"), "translation checked after oversized caption");
 
         check(f.matches("前—СПАМ！後"), "Unicode punctuation separates words");
         check(!f.matches("前спам"), "adjacent CJK letter is part of the word");

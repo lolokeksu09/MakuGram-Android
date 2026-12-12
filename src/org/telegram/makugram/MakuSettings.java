@@ -7,29 +7,21 @@ import android.content.SharedPreferences;
 /** Account-scoped local settings; no server mutations. */
 public final class MakuSettings {
     private MakuSettings() {}
-    private static final HiddenUsers.ParseCache HIDDEN_CACHE = new HiddenUsers.ParseCache(16);
     private static final HistoryFilter.Cache HISTORY_SPAM_CACHE = new HistoryFilter.Cache();
     static SharedPreferences prefs(Context context, long userId) {
-        if (userId <= 0) throw new IllegalArgumentException("Invalid user ID");
-        return context.getSharedPreferences("makugram_user_" + userId, Context.MODE_PRIVATE);
-    }
-    private static String hiddenKey(HiddenUsers.Mode mode) {
-        return mode == HiddenUsers.Mode.MASK ? "hiddenUsers" : "fullHiddenUsers";
+        return HiddenStore.prefs(context, userId);
     }
     public static boolean hiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode) {
-        return userId > 0 && prefs(context, userId).getBoolean(hiddenKey(mode) + "Enabled", true);
+        return HiddenStore.hiddenUsersEnabled(context, userId, mode);
     }
     public static HiddenUsers hiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
-        if (userId <= 0) return HiddenUsers.empty();
-        try {
-            return HIDDEN_CACHE.read(userId, mode, prefs(context, userId).getString(hiddenKey(mode) + "EntriesV1", ""));
-        } catch (ClassCastException invalid) {
-            throw new IllegalArgumentException("Invalid stored hidden-user list", invalid);
-        }
+        return HiddenStore.hiddenUsers(context, userId, mode);
     }
     public static HiddenUsers activeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode) {
-        if (!hiddenUsersEnabled(context, userId, mode)) return HiddenUsers.empty();
-        try { return hiddenUsers(context, userId, mode); }
+        try {
+            if (!hiddenUsersEnabled(context, userId, mode)) return HiddenUsers.empty();
+            return hiddenUsers(context, userId, mode);
+        }
         catch (IllegalArgumentException | ClassCastException invalid) {
             // Display paths must not crash on corrupted preferences. Do not write or erase them.
             // The manager explicitly reports the error and refuses edits.
@@ -37,10 +29,10 @@ public final class MakuSettings {
         }
     }
     public static synchronized void setHiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode, boolean enabled) {
-        prefs(context, userId).edit().putBoolean(hiddenKey(mode) + "Enabled", enabled).apply();
+        HiddenStore.setHiddenUsersEnabled(context, userId, mode, enabled);
     }
     private static void writeHiddenUsers(Context context, long userId, HiddenUsers.Mode mode, HiddenUsers users) {
-        prefs(context, userId).edit().putString(hiddenKey(mode) + "EntriesV1", users.encode()).apply();
+        HiddenStore.writeHiddenUsers(context, userId, mode, users);
     }
     public static synchronized void editHiddenUser(Context context, long userId, HiddenUsers.Mode mode, String input, boolean add) {
         HiddenUsers old = hiddenUsers(context, userId, mode);
@@ -48,6 +40,16 @@ public final class MakuSettings {
         if (add && key.equals(Long.toString(userId))) throw new IllegalArgumentException("Cannot hide own account");
         writeHiddenUsers(context, userId, mode, add ? old.add(key, System.currentTimeMillis() / 1000L) : old.remove(key));
     }
+    public static synchronized boolean removeHiddenUserIfUnchanged(Context context, long userId, HiddenUsers.Mode mode,
+                                                                   String key, long expectedAddedAt) {
+        if (context == null || userId <= 0 || streamerMode(context, userId)) return false;
+        HiddenUsers old = hiddenUsers(context, userId, mode);
+        HiddenUsers next = old.removeIfUnchanged(key, expectedAddedAt);
+        if (next == old) return false;
+        writeHiddenUsers(context, userId, mode, next);
+        return true;
+    }
+
     private static java.util.List<String> usernames(int account, long peerId) {
         if (peerId <= 0) return java.util.Collections.emptyList();
         return usernames(org.telegram.messenger.MessagesController.getInstance(account).getUser(peerId));
@@ -68,7 +70,7 @@ public final class MakuSettings {
     }
     /** Ordinary incoming messages only. Security, service, story and reaction pushes retain native handling. */
     public static boolean muteHiddenMessage(HiddenUsers mask, HiddenUsers full, int account, long owner, org.telegram.messenger.MessageObject message) {
-        if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
+        if (message == null || message.currentAccount != account || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
                 || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
                 || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
         long dialog = message.getDialogId();
@@ -94,22 +96,34 @@ public final class MakuSettings {
                 activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL));
     }
 
-    /** Local display policy. Only explicit mention entities are considered. No message mutation or network resolution. */
-    public static boolean shouldConcealMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
-        if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
-                || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
+    /** Local presentation only; never change server flags or original messages. */
+    private static boolean ordinaryHiddenPresentation(int account, org.telegram.messenger.MessageObject message) {
+        if (message == null || message.currentAccount != account || message.messageOwner == null
+                || message.preview || message.scheduled || message.isQuickReply() || message.isSponsored()
+                || message.isSecretMedia() || message.isStory() || message.hasRevealedExtendedMedia()
+                || message.isFcmMessage() || message.isOauthPush || message.isStoryPush
+                || message.isStoryReactionPush || message.isReactionPush
                 || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
         long dialog = message.getDialogId(), author = message.getFromChatId();
-        if (dialog == 777000L || dialog == 489000L || dialog == 489001L || author == 777000L || author == 489000L || author == 489001L) return false;
+        return dialog != 777000L && dialog != 489000L && dialog != 489001L
+                && author != 777000L && author != 489000L && author != 489001L;
+    }
+
+    /** Local display policy. Only explicit mention entities are considered. No message mutation or network resolution. */
+    public static boolean shouldConcealMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (context == null || !ordinaryHiddenPresentation(account, message) || message.isOutOwner()) return false;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
         if (mask.entries().isEmpty()) return false;
         if (muteHiddenMessage(mask, HiddenUsers.empty(), account, owner, message)) return true;
-        String text = message.messageOwner.message;
-        if (text == null || message.messageOwner.entities == null) return false;
-        for (org.telegram.tgnet.TLRPC.MessageEntity entity : message.messageOwner.entities) {
-            if (entity == null || entity.offset < 0 || entity.length <= 0
-                    || entity.offset > text.length() || entity.length > text.length() - entity.offset) continue;
+        return containsHiddenMention(mask, account, owner, message.messageOwner.message, message.messageOwner.entities);
+    }
+
+    private static boolean containsHiddenMention(HiddenUsers mask, int account, long owner, String text,
+            java.util.List<org.telegram.tgnet.TLRPC.MessageEntity> entities) {
+        if (owner <= 0 || mask.entries().isEmpty() || text == null || entities == null) return false;
+        for (org.telegram.tgnet.TLRPC.MessageEntity entity : entities) {
+            if (entity == null || !HiddenUsers.validEntityRange(text, entity.offset, entity.length)) continue;
             if (entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityMentionName) {
                 long id = ((org.telegram.tgnet.TLRPC.TL_messageEntityMentionName) entity).user_id;
                 if (matchesHiddenPeer(mask, account, owner, id)) return true;
@@ -124,6 +138,18 @@ public final class MakuSettings {
         }
         return false;
     }
+    /** Conceal only the reply preview, not the surrounding reply or its stored message. */
+    public static boolean hideReplyPreview(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (context == null || !ordinaryHiddenPresentation(account, message)) return false;
+        org.telegram.messenger.MessageObject reply = message.replyMessageObject;
+        if (ordinaryHiddenPresentation(account, reply)
+                && (isFullyHiddenIncomingMessage(context, account, reply) || shouldConcealMessage(context, account, reply))) return true;
+        if (message.messageOwner.reply_to == null || message.messageOwner.reply_to.story_id != 0) return false;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        return containsHiddenMention(activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK), account, owner,
+                message.messageOwner.reply_to.quote_text, message.messageOwner.reply_to.quote_entities);
+    }
+
     public static boolean isMaskedIncomingMessage(Context context, int account, org.telegram.messenger.MessageObject message) {
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
@@ -160,8 +186,16 @@ public final class MakuSettings {
                 && (message.messageOwner.action == null || message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty)
                 && (message.type == org.telegram.messenger.MessageObject.TYPE_PHOTO || message.type == org.telegram.messenger.MessageObject.TYPE_VIDEO);
     }
+    public static int documentAlbumConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
+        if (context == null || !ordinaryHiddenPresentation(account, message)
+                || (message.type != org.telegram.messenger.MessageObject.TYPE_FILE
+                && message.type != org.telegram.messenger.MessageObject.TYPE_MUSIC
+                && message.type != org.telegram.messenger.MessageObject.TYPE_VOICE)) return 0;
+        if (isFullyHiddenIncomingMessage(context, account, message)) return 2;
+        return shouldConcealMessage(context, account, message) ? 1 : 0;
+    }
     public static int galleryConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
-        if (message == null || message.preview || message.isSponsored() || message.isSecretMedia() || message.isStory()
+        if (context == null || !ordinaryHiddenPresentation(account, message)
                 || (message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO && message.type != org.telegram.messenger.MessageObject.TYPE_VIDEO)) return 0;
         if (isFullyHiddenIncomingMessage(context, account, message)) return 2;
         return shouldConcealMessage(context, account, message) ? 1 : 0;
@@ -176,6 +210,7 @@ public final class MakuSettings {
         return mask.containsUsernames() && mask.matches(owner, user.id, usernames(user));
     }
     public static boolean isListed(Context context, int account, long owner, long peer, HiddenUsers.Mode mode) {
+        if (context == null || owner <= 0 || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner) return false;
         try { return matchesHiddenPeer(hiddenUsers(context, owner, mode), account, owner, peer); }
         catch (IllegalArgumentException | ClassCastException invalid) { return false; }
     }
@@ -187,31 +222,79 @@ public final class MakuSettings {
         writeHiddenUsers(context, owner, mode, changed);
     }
     public static boolean disableReactionAnimations(Context context, long userId) {
-        return userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false);
+        try { return userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false); }
+        catch (ClassCastException invalid) { return false; }
     }
     public static boolean compactChatList(Context context, long userId) {
-        return userId > 0 && prefs(context, userId).getBoolean("compactChatList", false);
+        try { return userId > 0 && prefs(context, userId).getBoolean("compactChatList", false); }
+        catch (ClassCastException invalid) { return false; }
     }
     public static String messageTime(Context context, long userId, int seconds, String upstreamTime) {
-        if (userId <= 0 || !prefs(context, userId).getBoolean("showExactTime", false)) return upstreamTime;
-        return MessageClock.format(seconds, java.time.ZoneId.systemDefault());
+        try {
+            if (userId <= 0 || !prefs(context, userId).getBoolean("showExactTime", false)) return upstreamTime;
+            return MessageClock.format(seconds, java.time.ZoneId.systemDefault());
+        } catch (ClassCastException invalid) { return upstreamTime; }
     }
+    public static boolean streamerMode(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        return StreamerPreferences.enabled(prefs(context, owner));
+    }
+
+    public static boolean streamerForAccount(Context context, int account) {
+        return streamerMode(context, org.telegram.messenger.UserConfig.getInstance(account).getClientUserId());
+    }
+
+    public static <T> java.util.List<T> visiblePhonebook(Context context, int account, java.util.List<T> source) {
+        return StreamerPreferences.phonebook(streamerForAccount(context, account), source);
+    }
+
+    public static boolean streamerGlobalRow(int position, int localCount, int globalCount) {
+        return StreamerPreferences.globalRow(position, localCount, globalCount);
+    }
+
+    public static boolean blockPhonebookAction(Context context, int account) {
+        if (context == null) context = org.telegram.messenger.ApplicationLoader.applicationContext;
+        if (!streamerForAccount(context, account)) return false;
+        boolean ru = "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage());
+        android.widget.Toast.makeText(context, ru
+                ? "Режим стримера скрывает контакты телефона. Для приглашения или отправки контакта отключите режим."
+                : "Streamer Mode hides phone contacts. Turn it off to invite friends or share a contact.",
+                android.widget.Toast.LENGTH_LONG).show();
+        return true;
+    }
+
+    public static boolean maskAccount(Context context, int active, int target) {
+        long owner = org.telegram.messenger.UserConfig.getInstance(active).getClientUserId();
+        long peer = org.telegram.messenger.UserConfig.getInstance(target).getClientUserId();
+        if (context == null || owner <= 0 || peer <= 0) return true;
+        return StreamerPreferences.maskAccount(prefs(context, owner), prefs(context, peer));
+    }
+
+    public static String accountAlias(int account) {
+        return ("ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
+                ? "Аккаунт " : "Account ") + (account + 1);
+    }
+
     public static boolean hidePhoneInSettings(Context context, long userId) {
         if (userId <= 0) return false;
+        if (context == null) return true;
         SharedPreferences p = prefs(context, userId);
-        return PrivacyPolicy.hidePhone(p.getBoolean("hidePhoneNumberInSettings", false), p.getBoolean("streamerMode", false));
+        try { return PrivacyPolicy.hidePhone(p.getBoolean("hidePhoneNumberInSettings", false), streamerMode(context, userId)); }
+        catch (ClassCastException invalid) { return true; }
     }
     public static boolean showProfileDetails(Context context, long userId) {
-        if (userId <= 0) return false;
+        if (context == null || userId <= 0) return false;
         SharedPreferences p = prefs(context, userId);
-        return PrivacyPolicy.showProfileDetails(p.getBoolean("showProfileDetails", true), p.getBoolean("streamerMode", false));
+        try { return PrivacyPolicy.showProfileDetails(p.getBoolean("showProfileDetails", true), streamerMode(context, userId)); }
+        catch (ClassCastException invalid) { return false; }
     }
     public static java.util.Set<Long> hiddenDialogs(Context context, long userId) {
         if (userId <= 0) return java.util.Collections.emptySet();
         SharedPreferences p = prefs(context, userId);
-        if (!p.getBoolean("hideDialogsInSearch", false)) return java.util.Collections.emptySet();
-        try { return PrivacyPolicy.hiddenDialogs(p.getString("hiddenDialogIds", "")); }
-        catch (IllegalArgumentException e) { return java.util.Collections.emptySet(); }
+        try {
+            if (!p.getBoolean("hideDialogsInSearch", false)) return java.util.Collections.emptySet();
+            return PrivacyPolicy.hiddenDialogs(p.getString("hiddenDialogIds", ""));
+        } catch (IllegalArgumentException | ClassCastException invalid) { return java.util.Collections.emptySet(); }
     }
     public static java.util.List<Object> historyFilterState(Context context, long owner) {
         if (owner <= 0) return java.util.Arrays.asList(owner, false, false, "");
@@ -223,6 +306,148 @@ public final class MakuSettings {
         } catch (ClassCastException invalid) {
             return java.util.Arrays.asList(owner, false, false, "");
         }
+    }
+
+    public static boolean quickBanInRequests(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("quickBanInRequests", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean showNewbieBadge(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("showNewbieBadge", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static int newbiePeriodDays(Context context, long owner) {
+        if (context == null || owner <= 0) return NewbiePeriod.DEFAULT_DAYS;
+        try {
+            int days = prefs(context, owner).getInt("newbiePeriodDays", NewbiePeriod.DEFAULT_DAYS);
+            return NewbiePeriod.valid(days) ? days : NewbiePeriod.DEFAULT_DAYS;
+        } catch (ClassCastException invalid) { return NewbiePeriod.DEFAULT_DAYS; }
+    }
+
+    /** Read only native cached membership; no requests from a message cell and no guessed dates. */
+    public static String newbieBadgeLabel(Context context, int account,
+            org.telegram.messenger.MessageObject message, org.telegram.tgnet.TLRPC.User user) {
+        if (context == null || message == null || message.messageOwner == null || user == null
+                || message.currentAccount != account || user.id <= 0 || user.bot || user.self
+                || user.id != message.getFromChatId() || message.getDialogId() >= 0
+                || message.isOutOwner() || message.preview || message.scheduled || message.isQuickReply()
+                || message.isSponsored() || message.isSecretMedia() || message.isStory()
+                || message.messageOwner.fwd_from != null || message.customName != null
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return null;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (owner == user.id || !showNewbieBadge(context, owner)
+                || shouldConcealMessage(context, account, message)
+                || isFullyHiddenIncomingMessage(context, account, message)) return null;
+        final org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
+        org.telegram.tgnet.TLRPC.Chat chat = controller.getChat(-message.getDialogId());
+        if (chat == null || org.telegram.messenger.ChatObject.isNotInChat(chat)
+                || !(chat instanceof org.telegram.tgnet.TLRPC.TL_chat || chat.megagroup)) return null;
+        org.telegram.tgnet.TLRPC.ChatFull full = controller.getChatFull(chat.id);
+        if (full == null || full.participants == null || full.participants.participants == null) return null;
+        int joined = 0;
+        for (org.telegram.tgnet.TLRPC.ChatParticipant p : full.participants.participants) {
+            if (p == null || p.user_id != user.id) continue;
+            if (chat.megagroup && p instanceof org.telegram.tgnet.TLRPC.TL_chatChannelParticipant) {
+                org.telegram.tgnet.TLRPC.ChannelParticipant member = ((org.telegram.tgnet.TLRPC.TL_chatChannelParticipant) p).channelParticipant;
+                if (member instanceof org.telegram.tgnet.TLRPC.TL_channelParticipant && !member.left) joined = member.date;
+            } else if (!chat.megagroup && p instanceof org.telegram.tgnet.TLRPC.TL_chatParticipant) {
+                joined = p.date;
+            }
+            break;
+        }
+        int now = org.telegram.tgnet.ConnectionsManager.getInstance(account).getCurrentTime();
+        if (!NewbiePeriod.isNewbie(joined, message.messageOwner.date, now, newbiePeriodDays(context, owner))) return null;
+        return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
+                ? "Новичок" : "Newbie";
+    }
+
+    /** Only optional outgoing text-typing presence is affected; other native actions remain intact. */
+    public static boolean hideTypingStatus(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("hideTypingStatus", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean quickMassDeleteMyMessages(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("quickMassDeleteMyMessages", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean massBanSelectedMessages(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("massBanSelectedMessages", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean massJoinRequests(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("massJoinRequests", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean searchUserMessagesInChat(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("searchUserMessagesInChat", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean currencyConverter(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("currencyConverter", false); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    /** Currency recognition stays local; formatting is allowed, hidden or semantic entity spans are excluded. */
+    public static java.util.List<CurrencyAmounts.Amount> visibleCurrencyAmounts(org.telegram.messenger.MessageObject message) {
+        if (message == null || message.messageOwner == null || message.messageOwner.message == null)
+            return java.util.Collections.emptyList();
+        String text = message.messageOwner.message;
+        java.util.ArrayList<CurrencyAmounts.Range> excluded = new java.util.ArrayList<>();
+        if (message.messageOwner.entities != null) {
+            for (org.telegram.tgnet.TLRPC.MessageEntity entity : message.messageOwner.entities) {
+                if (entity == null || !HiddenUsers.validEntityRange(text, entity.offset, entity.length))
+                    return java.util.Collections.emptyList();
+                if (entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityBold
+                        || entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityItalic
+                        || entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityUnderline
+                        || entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntityStrike) continue;
+                excluded.add(new CurrencyAmounts.Range(entity.offset, entity.offset + entity.length));
+            }
+        }
+        return CurrencyAmounts.findVisible(text, excluded);
+    }
+
+    public static java.util.List<String> currencyTargets(Context context, long owner) {
+        try {
+            if (context != null && owner > 0)
+                return CurrencyAmounts.targets(prefs(context, owner).getString("currencyConverterTargets", CurrencyAmounts.DEFAULT_TARGETS));
+        } catch (IllegalArgumentException | ClassCastException invalid) {}
+        return CurrencyAmounts.targets(CurrencyAmounts.DEFAULT_TARGETS);
+    }
+
+    public static boolean saveCurrencyTargets(Context context, int account, long owner, java.util.List<String> targets) {
+        if (context == null || owner <= 0 || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner)
+            return false;
+        java.util.List<String> validated = CurrencyAmounts.targets(String.join(",", targets));
+        prefs(context, owner).edit().putString("currencyConverterTargets", String.join(",", validated)).apply();
+        return true;
+    }
+
+    public static boolean increaseMessageSelectLimit(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("increaseMessageSelectLimit", true); }
+        catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean forwardWithoutAuthor(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try { return prefs(context, owner).getBoolean("forwardWithoutAuthor", true); }
+        catch (ClassCastException invalid) { return false; }
     }
 
     public static boolean fullscreenMediaSelection(Context context, long owner) {
@@ -245,8 +470,10 @@ public final class MakuSettings {
         if (owner <= 0) return nativeSubtitle;
         try { if (!prefs(context, owner).getBoolean("showMediaResolution", false)) return nativeSubtitle; }
         catch (ClassCastException invalid) { return nativeSubtitle; }
-        // These are stored source dimensions, not a promise about the outgoing encoded file.
-        String resolution = entry.width + " × " + entry.height;
+        // PhotoViewer applies PhotoEntry.orientation to the displayed photo.
+        // Video dimensions remain stored source dimensions, not encoded output geometry.
+        String resolution = MediaFitPolicy.resolution(entry.width, entry.height,
+                entry.isVideo ? 0 : entry.orientation);
         return android.text.TextUtils.isEmpty(nativeSubtitle) ? resolution : android.text.TextUtils.concat(nativeSubtitle, " · ", resolution);
     }
 
@@ -254,6 +481,40 @@ public final class MakuSettings {
         if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("sendMediaHighQuality", false); }
         catch (ClassCastException invalid) { return false; }
+    }
+
+    public static boolean alwaysZoomMediaToScreen(Context context, long owner) {
+        if (context == null || owner <= 0) return true;
+        try { return prefs(context, owner).getBoolean("alwaysZoomMediaToScreen", true); }
+        catch (ClassCastException invalid) { return true; }
+    }
+
+    /** Preserve native fit when original dimensions are absent or the mode is not supported. */
+    public static float photoFitScale(Context context, int account,
+            org.telegram.messenger.MessageObject message, float bitmapWidth, float bitmapHeight, float nativeFit) {
+        if (context == null || message == null || message.currentAccount != account
+                || !ordinaryViewerMedia(message) || message.type != org.telegram.messenger.MessageObject.TYPE_PHOTO
+                || message.isLivePhoto()) return nativeFit;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        if (alwaysZoomMediaToScreen(context, owner)) return nativeFit;
+        org.telegram.tgnet.TLRPC.PhotoSize size = largestDisplayPhotoSize(message.getPhoto());
+        if (size == null) return nativeFit;
+        int w = size.w, h = size.h;
+        return MediaFitPolicy.cap(nativeFit, bitmapWidth, bitmapHeight, w, h);
+    }
+
+    /** Shared source geometry: stripped/vector/empty placeholders are not image dimensions. */
+    private static org.telegram.tgnet.TLRPC.PhotoSize largestDisplayPhotoSize(org.telegram.tgnet.TLRPC.Photo photo) {
+        if (photo == null || photo.sizes == null) return null;
+        org.telegram.tgnet.TLRPC.PhotoSize best = null;
+        for (org.telegram.tgnet.TLRPC.PhotoSize size : photo.sizes) {
+            if (size == null || size instanceof org.telegram.tgnet.TLRPC.TL_photoSizeEmpty
+                    || size instanceof org.telegram.tgnet.TLRPC.TL_photoStrippedSize
+                    || size instanceof org.telegram.tgnet.TLRPC.TL_photoPathSize) continue;
+            if (MediaFitPolicy.preferDimensions(size.w, size.h, best == null ? 0 : best.w, best == null ? 0 : best.h))
+                best = size;
+        }
+        return best;
     }
 
     public static boolean videoVolumeWheel(Context context, int account) {
@@ -284,14 +545,10 @@ public final class MakuSettings {
                 }
             }
         } else {
-            org.telegram.tgnet.TLRPC.Photo photo = message.getPhoto();
-            if (photo != null && photo.sizes != null) {
-                for (org.telegram.tgnet.TLRPC.PhotoSize size : photo.sizes) {
-                    if (size != null && size.w > 0 && size.h > 0 && (long) size.w * size.h > (long) w * h) {
-                        w = size.w;
-                        h = size.h;
-                    }
-                }
+            org.telegram.tgnet.TLRPC.PhotoSize size = largestDisplayPhotoSize(message.getPhoto());
+            if (size != null) {
+                w = size.w;
+                h = size.h;
             }
         }
         if (w <= 0 || h <= 0) return nativeSubtitle;
@@ -300,13 +557,11 @@ public final class MakuSettings {
     }
 
     public static boolean disableStories(Context context, long owner) {
-        if (owner <= 0) return false;
-        try { return prefs(context, owner).getBoolean("disableStories", false); }
-        catch (ClassCastException invalid) { return false; }
+        return context != null && owner > 0 && StreamerPreferences.storiesHidden(prefs(context, owner));
     }
 
     public static boolean autoRefreshChannelSubscribers(Context context, long owner) {
-        if (owner <= 0) return false;
+        if (context == null || owner <= 0) return false;
         try { return prefs(context, owner).getBoolean("autoRefreshChannelSubscribers", true); }
         catch (ClassCastException invalid) { return false; }
     }
@@ -345,11 +600,31 @@ public final class MakuSettings {
                 spam, message.messageOwner.message);
     }
 
+    /** Immutable cached filter also used as the search settings revision. */
     public static SpamFilter searchFilter(Context context, long userId) {
-        if (userId <= 0) return null;
-        SharedPreferences p = prefs(context, userId);
-        if (!p.getBoolean("filterSpamInSearch", false)) return null;
-        try { return SpamFilter.compile(p.getString("spamKeywords", "")); }
-        catch (IllegalArgumentException e) { return null; }
+        if (context == null || userId <= 0) return null;
+        try {
+            SharedPreferences p = prefs(context, userId);
+            if (!p.getBoolean("filterSpamInSearch", false)) return null;
+            return HISTORY_SPAM_CACHE.read(userId, p.getString("spamKeywords", ""));
+        } catch (ClassCastException invalid) { return null; }
+    }
+
+    /** Ordinary search presentation only; never hide service/security/secret content. */
+    public static boolean hideSearchSpam(SpamFilter filter, int account, org.telegram.messenger.MessageObject message) {
+        if (filter == null || message == null || message.currentAccount != account || message.messageOwner == null
+                || message.isSecretMedia() || message.preview || message.scheduled || message.isSponsored()
+                || message.isStory() || message.isFcmMessage() || message.isOauthPush
+                || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+        long dialog = message.getDialogId(), author = message.getFromChatId();
+        if (dialog == 777000L || dialog == 489000L || dialog == 489001L
+                || author == 777000L || author == 489000L || author == 489001L) return false;
+        // Use already available original/caption/translation text only.
+        // Never request a translation or use synthesized service/media labels.
+        String translation = message.messageOwner.translatedText != null
+                ? message.messageOwner.translatedText.text : null;
+        return filter.shouldHideInSearch(true, message.messageOwner.message,
+                message.caption, translation);
     }
 }

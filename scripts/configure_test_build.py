@@ -5,10 +5,12 @@ import re
 import subprocess
 import sys
 from apply_overlay import once
+from google_repo_first import prioritize_google
 
 PIN = "7606ec2c479e52973bb7f6bee76ce30dfa925370"
-if len(sys.argv) != 2:
-    raise SystemExit("Usage: configure_test_build.py CHECKOUT")
+if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("arm64-v8a", "x86_64")):
+    raise SystemExit("Usage: configure_test_build.py CHECKOUT [arm64-v8a|x86_64]")
+abi = sys.argv[2] if len(sys.argv) == 3 else "arm64-v8a"
 root = pathlib.Path(sys.argv[1]).resolve()
 if subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() != PIN:
     raise SystemExit("Unexpected upstream revision")
@@ -17,6 +19,16 @@ pending = {}
 def edit(path, old, new):
     p = root / path
     pending[p] = once(pending.get(p, p.read_text(encoding="utf-8")), old, new)
+
+# AndroidX artifacts are hosted by Google Maven. Avoid querying Central for them.
+# Keep the upstream repository set and dependency versions unchanged.
+for path, indent in [
+    ("build.gradle", "        "),
+    ("TMessagesProj/build.gradle", "    "),
+    ("TMessagesProj_AppStandalone/build.gradle", "    "),
+]:
+    p = root / path
+    pending[p] = prioritize_google(p.read_text(encoding="utf-8"), indent)
 
 edit("gradle.properties", "APP_PACKAGE=org.telegram.messenger", "APP_PACKAGE=dev.ventry.makugram")
 vars_path = "TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
@@ -33,12 +45,12 @@ for gradle in ["TMessagesProj/build.gradle", "TMessagesProj_AppStandalone/build.
     edit(gradle, "apply plugin: 'com.google.gms.google-services'", "// No Google Services processing in the private test build.")
 edit("TMessagesProj_AppStandalone/build.gradle",
      'abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"',
-     'abiFilters "arm64-v8a"')
+     f'abiFilters "{abi}"')
 # The library owns the externalNativeBuild tasks; the app's filters alone
 # affect packaging, but do not prevent the library from compiling all ABIs.
 edit("TMessagesProj/build.gradle",
      "    defaultConfig {\n        minSdk 23",
-     '    defaultConfig {\n        minSdk 23\n        ndk { abiFilters "arm64-v8a" }')
+     '    defaultConfig {\n        minSdk 23\n        ndk { abiFilters "' + abi + '" }')
 # Use content-addressed compiler results, not cached APKs or CMake build trees.
 for gradle in ["TMessagesProj/build.gradle", "TMessagesProj_AppStandalone/build.gradle"]:
     edit(gradle,
@@ -88,4 +100,4 @@ for module in ("TMessagesProj", "TMessagesProj_AppStandalone"):
     path = root / module / "google-services.json"
     if path.exists():
         path.unlink()
-print("Configured private arm64 test APK: separate package, sample API, no configured Firebase.")
+print(f"Configured isolated {abi} test APK: separate package, sample API, no configured Firebase.")
