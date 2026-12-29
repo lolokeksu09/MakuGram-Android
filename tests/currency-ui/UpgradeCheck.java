@@ -127,7 +127,9 @@ public final class UpgradeCheck extends Activity {
                     watch.stop();
                     HiddenStore.setHiddenUsersEnabled(this, 101, FULL, false);
                     handler.post(() -> {
-                        if (beforeStop == 1 && calls[0] == 1)
+                        if (beforeStop == 1 && calls[0] == 1
+                                && getSharedPreferences("fixture_progress",MODE_PRIVATE).edit()
+                                    .putBoolean("restart_"+code,true).commit())
                             Log.i("MakuUpgrade", "PASS restart version=" + code);
                         else Log.e("MakuUpgrade", "FAIL restart watch delivery " + beforeStop + "/" + calls[0]);
                         finish();
@@ -142,11 +144,16 @@ public final class UpgradeCheck extends Activity {
     }
 
     private void verifyEditor(){
-        QuoteBoard.Layer layer = new QuoteBoard.Layer("Привет", "Я", "Alex", "12:04", true, null);
+        android.graphics.Bitmap avatar=android.graphics.Bitmap.createBitmap(10,10,android.graphics.Bitmap.Config.ARGB_8888);
+        avatar.eraseColor(android.graphics.Color.MAGENTA);
+        QuoteBoard.Layer layer = new QuoteBoard.Layer("Привет", "Я", "Alex", "12:04", true, null, avatar);
         QuoteBoard.Scene scene = new QuoteBoard.Scene(List.of(layer));
         scene.color = QuoteBoard.TRANSPARENT;
         android.graphics.Bitmap first = scene.png();
         check(first.getWidth()==1080 && first.getHeight()==1080 && first.getPixel(0,0)==0, "transparent export");
+        scene.names=true;
+        check(!scene.png().sameAs(first), "opt-in author details");
+        scene.names=false;
         check(scene.select(840,540) && !scene.select(0,0), "select bubble");
         scene.move(-300,0);
         scene.rotate(10);
@@ -160,6 +167,19 @@ public final class UpgradeCheck extends Activity {
         scene.color = QuoteBoard.CUSTOM;
         check(scene.png().getPixel(0,0)==android.graphics.Color.RED, "custom background");
         Log.i("MakuUpgrade", "Verified quote drag, rotation, reset, photo and transparent PNG");
+    }
+
+    // Android may relaunch this activity for a configuration change while am start -W
+    // is waiting. The completed step must now see the saved state, not the factory defaults.
+    private void verifyReopen(String stage,long code) {
+        android.content.SharedPreferences prefs=getSharedPreferences("desktopFixture", MODE_PRIVATE);
+        DesktopOptions.initialize(prefs);
+        check(prefs.getBoolean("quickBanInRequests",false), "default preserved after relaunch");
+        check(prefs.getBoolean("massJoinRequests",false), "choice preserved after relaunch");
+        check(DesktopOptions.mask(prefs)==(code==101?15:14), "visibility preserved after relaunch");
+        check(HiddenStore.hiddenUsers(this,101,MASK).matches(101,555,List.of("Example_A")), "owner after relaunch");
+        check(HiddenStore.hiddenUsers(this,202,MASK).encode().equals(FULL_DATA), "second owner after relaunch");
+        Log.i("MakuUpgrade", "Verified reopened " + stage + " version=" + code);
     }
 
     private void verifyDesktop(String stage) throws Exception {
@@ -183,6 +203,19 @@ public final class UpgradeCheck extends Activity {
                 UpdatePackage.copy(in,out,UpdatePackage.LIMIT);
             }
             check(UpdatePackage.inspect(this,apk)==102,"new signed fixture");
+            try (java.io.InputStream in = getAssets().open("untrusted.apk");
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(apk)) {
+                UpdatePackage.copy(in,out,UpdatePackage.LIMIT);
+            }
+            android.content.pm.PackageInfo untrusted = getPackageManager().getPackageArchiveInfo(apk.getPath(),0);
+            check(untrusted!=null && getPackageName().equals(untrusted.packageName)
+                    && untrusted.getLongVersionCode()==102, "alternate fixture");
+            try {
+                UpdatePackage.inspect(this,apk);
+                throw new AssertionError("different signer accepted");
+            } catch (SecurityException expected) {
+                Log.i("MakuUpgrade", "Verified rejection of a valid APK signed with a different key");
+            }
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(apk)) {
                 out.write(42);
             }
@@ -210,8 +243,15 @@ public final class UpgradeCheck extends Activity {
         super.onCreate(state);
         String stage = getIntent().getStringExtra("stage");
         try {
-            verifyDesktop(stage);
             long code = getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+            android.content.SharedPreferences progress=getSharedPreferences("fixture_progress",MODE_PRIVATE);
+            String key=stage+"_"+code;
+            if (progress.getBoolean(key,false)) {
+                verifyReopen(stage,code);
+                finish();
+                return;
+            }
+            verifyDesktop(stage);
             if ("seed".equals(stage)) {
                 check(code == 101, "first version");
                 seed(101, MASK_DATA, FULL_DATA, true);
@@ -225,6 +265,7 @@ public final class UpgradeCheck extends Activity {
                     return;
                 }
             }
+            check(progress.edit().putBoolean(key,true).commit(), "stage marker");
             Log.i("MakuUpgrade", "PASS " + stage + " version=" + code);
         } catch (Throwable failure) {
             Log.e("MakuUpgrade", "FAIL " + stage, failure);

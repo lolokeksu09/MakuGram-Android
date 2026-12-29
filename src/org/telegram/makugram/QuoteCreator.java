@@ -32,7 +32,9 @@ public final class QuoteCreator {
         final String text, who, name, time;
         final boolean outgoing;
         final int edit;
-        Bitmap image;
+        final TLRPC.FileLocation portrait;
+        final long sender;
+        Bitmap image,avatar;
         Row(MessageObject source,String who) {
             this.source = source;
             this.text = body(source);
@@ -40,6 +42,8 @@ public final class QuoteCreator {
             this.time = new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault())
                     .format(new java.util.Date(source.messageOwner.date*1000L));
             this.name = sender(source,who);
+            this.sender = source.getFromChatId();
+            this.portrait = location(source);
             this.outgoing = source.isOutOwner();
             this.who = who;
         }
@@ -58,7 +62,12 @@ public final class QuoteCreator {
             for (Row r:rows) {
                 if (!chat.messages.contains(r.source) || !usable(chat,r.source)
                         || r.edit!=r.source.messageOwner.edit_date || !r.text.equals(body(r.source))
-                        || !r.name.equals(sender(r.source,r.who))) return false;
+                        || r.sender!=r.source.getFromChatId() || !r.name.equals(sender(r.source,r.who))) return false;
+                if(scene!=null && scene.names && r.avatar!=null){
+                    TLRPC.FileLocation current=location(r.source);
+                    if(current==null || current.volume_id!=r.portrait.volume_id
+                            || current.local_id!=r.portrait.local_id)return false;
+                }
             }
             return !rows.isEmpty();
         }
@@ -68,8 +77,33 @@ public final class QuoteCreator {
         return msg.messageOwner.message==null ? "" : msg.messageOwner.message;
     }
     private static boolean usable(ChatActivity chat,MessageObject msg){
-        return !msg.deleted && !msg.isHiddenSensitive() && LiveWallpaper.readable(chat,msg)
-                && !MakuSettings.isMaskedIncomingMessage(chat.getParentActivity(),msg.currentAccount,msg);
+        if (msg.deleted || msg.isHiddenSensitive() || !LiveWallpaper.readable(chat,msg)
+                || MakuSettings.isMaskedIncomingMessage(chat.getParentActivity(),msg.currentAccount,msg))return false;
+        long sender=msg.getFromChatId();
+        if(MakuDialogs.isSecret(msg.currentAccount,sender))return false;
+        if(sender<=0)return true;
+        TLRPC.User u=MessagesController.getInstance(msg.currentAccount).getUser(sender);
+        return !MakuSettings.isFullyHiddenUser(chat.getParentActivity(),msg.currentAccount,u)
+                && !MakuSettings.isMaskedUser(chat.getParentActivity(),msg.currentAccount,u);
+    }
+    private static TLRPC.FileLocation location(MessageObject msg){
+        MessagesController mc=MessagesController.getInstance(msg.currentAccount);
+        long from=msg.getFromChatId();
+        if(from>0){
+            TLRPC.User user=mc.getUser(from);
+            return user!=null && user.photo!=null?user.photo.photo_small:null;
+        }
+        TLRPC.Chat group=from<0?mc.getChat(-from):null;
+        return group!=null && group.photo!=null?group.photo.photo_small:null;
+    }
+    private static Bitmap portrait(Row row){
+        TLRPC.FileLocation location=row.portrait;
+        if(location==null || location.local_id==0 || location.volume_id==0)return null;
+        try{
+            File path=FileLoader.getInstance(row.source.currentAccount).getPathToAttach(location,true);
+            if(path!=null && path.isFile())return decode(()->new FileInputStream(path),160);
+        }catch(RuntimeException ignored){}
+        return null;
     }
     private static String sender(MessageObject msg,String alias) {
         long id=msg.getFromChatId();
@@ -139,7 +173,10 @@ public final class QuoteCreator {
             rows.add(new Row(msg,name));
         }
         LiveWallpaper.IO.execute(()->{
-            for(Row r:rows)r.image=thumbnail(r.source);
+            for(Row r:rows){
+                r.image=thumbnail(r.source);
+                r.avatar=portrait(r);
+            }
             LiveWallpaper.MAIN.post(()->{
                 if(chat.getParentActivity()!=host||chat.isPaused()||UserConfig.selectedAccount!=chat.getCurrentAccount()
                         || user<=0||Port120.owner(chat.getCurrentAccount())!=user)return;
@@ -182,7 +219,7 @@ public final class QuoteCreator {
         Activity host=chat.getParentActivity();
         if (item.scene==null) {
             ArrayList<QuoteBoard.Layer> layers=new ArrayList<>();
-            for(Row r:item.rows)layers.add(new QuoteBoard.Layer(r.text,r.who,r.name,r.time,r.outgoing,r.image));
+            for(Row r:item.rows)layers.add(new QuoteBoard.Layer(r.text,r.who,r.name,r.time,r.outgoing,r.image,r.avatar));
             try{item.scene=new QuoteBoard.Scene(layers);}
             catch(OutOfMemoryError|IllegalArgumentException bad){
                 toast(host,tr("Выберите меньше сообщений","Select fewer messages"));return;
@@ -232,9 +269,13 @@ public final class QuoteCreator {
                 dialog.dismiss();
             }catch(RuntimeException unavailable){pending.remove(chat);fail(host);}
         });
-        CheckBox names=new CheckBox(host);names.setText(tr("Имена авторов","Sender names"));
+        CheckBox names=new CheckBox(host);names.setText(tr("Имена и аватары авторов","Sender names and photos"));
         names.setChecked(scene.names);
-        names.setOnCheckedChangeListener((v,checked)->{scene.names=checked;board.invalidate();});
+        names.setOnCheckedChangeListener((v,checked)->{
+            scene.names=checked;
+            if(checked && !item.valid(chat)){scene.names=false;dialog.dismiss();return;}
+            board.invalidate();
+        });
         body.addView(names);
         chat.showDialog(dialog);
     }

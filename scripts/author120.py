@@ -190,7 +190,7 @@ def settings(src):
         if (chat.megagroup) {
             synchronized (RECENT_MEMBERS) {
                 joined = RECENT_MEMBERS.resolve(account, owner, chat.id, user.id, now, found, joined);
-                found |= RECENT_MEMBERS.seen(user);
+                found |= RECENT_MEMBERS.seen(user.id);
             }
         }
         if (!found && joined == 0 && NewbiePeriod.estimateById(user.id, message.messageOwner.date, now)

@@ -56,6 +56,7 @@ class RecentHistory(unittest.TestCase):
             self.assertIn(token,src)
         self.assertLess(src.index('previews.execute('),src.index('MessagesStorage.getInstance('))
         self.assertNotIn('.sendRequest(',src)
+        self.assertIn('Math.min(900,raw.codePointCount(0,raw.length()))',src)
 
 
 if __name__ == '__main__':

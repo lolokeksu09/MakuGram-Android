@@ -15,12 +15,33 @@ SRC = ROOT / 'src/org/telegram/makugram'
 class AuthorTest(unittest.TestCase):
     def test_scoped_search_and_dates(self):
         period = author120.period((SRC / 'NewbiePeriod.java').read_text(encoding="utf-8"))
+        settings = author120.settings((SRC / 'MakuSettings.java').read_text(encoding="utf-8"))
+        start = settings.index('        if (chat.megagroup) {', settings.index('// Conflicting records'))
+        cache = settings[start:settings.index('        if (!found && joined == 0', start)]
         java = '''package org.telegram.makugram;
 
 public class AuthorCheck {
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }
 ''' + author120.SCOPE + '''
+    static final class User { long id = 3900000001L; }
+    static final class Chat { boolean megagroup=true; long id=3; }
+    static final NewbiePeriod.Recent RECENT_MEMBERS = new NewbiePeriod.Recent();
+    static boolean hasMembership(User user, Chat chat) {
+        int now=200, account=0, joined=0;
+        long owner=1;
+        boolean found=false;
+''' + cache + '''
+        return found;
+    }
     public static void main(String[] args) {
+        User user=new User();
+        Chat chat=new Chat();
+        RECENT_MEMBERS.reset(0,1,chat.id,200);
+        check(!hasMembership(user,chat));
+        RECENT_MEMBERS.record(user.id,0);
+        check(hasMembership(user,chat));
+        user.id++;
+        check(!hasMembership(user,chat));
         check(makuAuthorScope(false,false,false,false,0,0,0,0));
         check(makuAuthorScope(false,true,false,false,0,0,0,0));
         check(!makuAuthorScope(false,false,true,false,0,0,0,0));

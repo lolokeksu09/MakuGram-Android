@@ -79,8 +79,8 @@ public final class RecentReads {
     private static String preview(MessageObject msg) {
         String raw=msg.messageOwner.message;
         if (raw!=null && !raw.trim().isEmpty()) {
-            int end=raw.offsetByCodePoints(0,Math.min(240,raw.codePointCount(0,raw.length())));
-            return raw.substring(0,end).replace('\r',' ').replace('\n',' ');
+            int end=raw.offsetByCodePoints(0,Math.min(900,raw.codePointCount(0,raw.length())));
+            return raw.substring(0,end).replace('\r',' ').replace('\n',' ')+(end<raw.length()?"…":"");
         }
         if (msg.isVideo()) return Port120.tr("Видео","Video");
         if (msg.isPhoto()) return Port120.tr("Фото","Photo");

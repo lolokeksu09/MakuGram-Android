@@ -587,6 +587,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("menuHide19013",false,"Конвертер валют","Currency converter");
                 instant("menuHide19014",false,"Поиск по автору","Search by author");
                 instant("menuHide19122",false,"Ответить лично","Reply privately");
+                instant("menuHide19123",false,"Выделить сообщение","Select message");
                 instant("menuHide22",false,"Копировать ссылку на сообщение","Copy message link");
                 instant("menuHide23",false,"Пожаловаться","Report");
                 instant("menuHide27",false,"Просмотреть ответы или ветку","View replies or thread");
@@ -618,6 +619,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("format_cut",false,"Вырезать","Cut");
                 instant("format_copy",false,"Копировать","Copy");
                 instant("format_paste",false,"Вставить","Paste");
+                instant("format_delete",false,"Удалить выделенный текст","Delete selected text");
                 instant("format_selectAll",false,"Выделить всё","Select all");
                 label(tr("Форматирование текста","Text formatting"),true);
                 instant("promoteFormattingMenu",false,"Форматирование в начале меню","Formatting at the top");

@@ -51,6 +51,7 @@ def menu(s):
     s = once(s, FLAGS, FOLD)
     a='scrimPopupWindowItems = new ActionBarMenuSubItem[items.size()];'
     s=once(s,a,a+'''
+                final ActionBarMenuSubItem[] makuPopupItems = scrimPopupWindowItems;
                 final LinearLayout makuOtherActions = new LinearLayout(getParentActivity());
                 makuOtherActions.setOrientation(LinearLayout.VERTICAL);''')
     s=once(s, ROW, HIDDEN)
@@ -168,8 +169,121 @@ def attachments(s):
     return once(s, anchor, anchor.replace('todoEnabled', 'todoEnabled && !' + MENU_FLAG % 'Todo'))
 
 
+# Keep these commands local to the standard message popup and the active draft.
+# Other surfaces also call fillMessageMenu() and fillActionModeMenu().
+MENU_ANCHOR = '            if (options.isEmpty() && optionsView == null) {'
+CLICK_ANCHOR = '                        if (selectedObject == null || i >= options.size()) {'
+EDIT_ANCHOR = '        fillActionModeMenu(menu, currentEncryptedChat, true, true);'
+METHOD_ANCHOR = '    private void processSelectedOption(int option) {'
+
+MENU_SELECT = '''            final long makuPopupOwner = getUserConfig().getClientUserId();
+            if (!suggestEdit && optionsView == null && items.size() == options.size() && icons.size() == options.size()
+                    && makuSelectablePopupMessage(v, message, makuPopupOwner)) {
+                items.add(getString(R.string.Select));
+                icons.add(R.drawable.msg_select);
+                options.add(MAKU_SELECT_MESSAGE);
+            }
+'''
+
+SELECT_CLICK = '''                        if (option == MAKU_SELECT_MESSAGE) {
+                            // A late tap must never dismiss a newer popup. Close our own
+                            // popup if the message disappeared while the menu was open.
+                            if (scrimPopupWindowItems != makuPopupItems || scrimPopupWindow == null
+                                    || !scrimPopupWindow.isShowing()) return;
+                            if (!makuSelectablePopupMessage(v, message, makuPopupOwner)) {
+                                if (chatLayoutManager != null) closeMenu();
+                                return;
+                            }
+                            selectedObject = null;
+                            selectedObjectGroup = null;
+                            selectedObjectToEditCaption = null;
+                            forwardingMessage = null;
+                            forwardingMessageGroup = null;
+                            makuBeginMessageSelection(message, false);
+                            return;
+                        }
+'''
+
+MENU_METHODS = '''    private static final int MAKU_SELECT_MESSAGE = 19123;
+    private static final int MAKU_DELETE_DRAFT_SELECTION = 19124;
+
+    private boolean makuMenuActive(long owner) {
+        return owner > 0 && currentAccount == UserConfig.selectedAccount && owner == getUserConfig().getClientUserId()
+                && !isPaused() && getParentActivity() != null && !getParentActivity().isFinishing()
+                && parentLayout != null && parentLayout.getLastFragment() == this
+                && fragmentView != null && fragmentView.isAttachedToWindow()
+                && actionBar != null && !actionBar.isActionModeShowed() && !actionBar.isSearchFieldVisible()
+                && chatMode == MODE_DEFAULT && !inPreviewMode && !isInsideContainer && !isReport() && !isFiltered()
+                && chatActivityEnterView != null && !chatActivityEnterView.isRecordingAudioVideo()
+                && !chatActivityEnterView.isRecordLocked() && !chatActivityEnterView.isEditingMessage()
+                && !(PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible());
+    }
+
+    private boolean makuSelectablePopupMessage(View source, MessageObject message, long owner) {
+        if (!makuMenuActive(owner) || chatListView == null || chatLayoutManager == null
+                || bottomChannelButtonsLayout == null || actionsButtonsLayout == null
+                || currentEncryptedChat != null || isThreadChat() || searching || hasTextSelection()
+                || selectedMessagesIds[0].size() != 0 || selectedMessagesIds[1].size() != 0
+                || !(source instanceof ChatMessageCell) || !source.isAttachedToWindow()
+                || message == null || selectedObject != message || ((ChatMessageCell)source).getMessageObject() != message
+                || message.currentAccount != currentAccount || message.getDialogId() != dialog_id || message.getId() <= 0
+                || messagesDict[0].get(message.getId()) != message || message.deleted || message.messageOwner == null
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty))
+                || (threadMessageObjects != null && threadMessageObjects.contains(message))
+                || message.preview || message.scheduled || message.isSending() || message.isSendError() || message.isSponsored()
+                || message.type == MessageObject.TYPE_JOINED_CHANNEL || message.isEphemeral() || message.isSecretMedia()
+                || message.isHiddenSensitive() || message.isPaidSuggestedPostProtected() || isPeerNoForwards()
+                || message.messageOwner.noforwards || org.telegram.makugram.MakuSettings.hideOrdinaryHistoryMessage(
+                    getContext(), currentAccount, currentChat != null, message)) return false;
+        int type = getMessageType(message);
+        return type >= 2 && type != 20;
+    }
+
+    private boolean makuActiveDraft(EditTextCaption field, long owner, long dialog) {
+        return makuMenuActive(owner) && dialog != 0 && dialog == dialog_id && field != null
+                && chatActivityEnterView.getEditField() == field && getParentActivity().getCurrentFocus() == field
+                && field.isAttachedToWindow() && field.isShown() && field.isEnabled() && field.isFocused()
+                && field.hasWindowFocus() && field.getKeyListener() != null
+                && !org.telegram.makugram.Port120.flag(currentAccount, "format_delete", false);
+    }
+
+    private void makuExtendDraftMenu(Menu menu) {
+        final long owner = getUserConfig().getClientUserId(), dialog = dialog_id;
+        final EditTextCaption field = chatActivityEnterView == null ? null : chatActivityEnterView.getEditField();
+        if (!makuActiveDraft(field, owner, dialog)) return;
+        final android.text.Editable draft = field.getEditableText();
+        final int start = Math.min(field.getSelectionStart(), field.getSelectionEnd());
+        final int end = Math.max(field.getSelectionStart(), field.getSelectionEnd());
+        if (draft == null || start < 0 || start >= end || end > draft.length()) return;
+        final String selection = android.text.TextUtils.substring(draft, start, end);
+        android.view.MenuItem item = menu.findItem(MAKU_DELETE_DRAFT_SELECTION);
+        if (item == null) item = menu.add(Menu.NONE, MAKU_DELETE_DRAFT_SELECTION, 5, getString(R.string.Delete));
+        if (item == null) return;
+        item.setOnMenuItemClickListener(clicked -> {
+            if (!makuActiveDraft(field, owner, dialog) || menu.findItem(MAKU_DELETE_DRAFT_SELECTION) != clicked
+                    || field.getEditableText() != draft || end > draft.length()
+                    || Math.min(field.getSelectionStart(), field.getSelectionEnd()) != start
+                    || Math.max(field.getSelectionStart(), field.getSelectionEnd()) != end
+                    || !selection.contentEquals(draft.subSequence(start, end))) return true;
+            draft.delete(start, end);
+            return true;
+        });
+    }
+
+'''
+
+
+def local_commands(s):
+    guard = 'if (chatActivityEnterView.getSelectionLength() == 0 || menu.findItem(android.R.id.copy) == null) {'
+    s = once(s, guard, guard.replace('if (', 'if (chatActivityEnterView == null || '))
+    s = once(s, METHOD_ANCHOR, MENU_METHODS + METHOD_ANCHOR)
+    s = once(s, MENU_ANCHOR, MENU_SELECT + MENU_ANCHOR)
+    s = once(s, CLICK_ANCHOR, SELECT_CLICK + CLICK_ANCHOR)
+    return once(s, EDIT_ANCHOR, '        makuExtendDraftMenu(menu);\n' + EDIT_ANCHOR)
+
+
 def apply(root):
-    for name, patch in [('ChatActivity', lambda s: extra_actions(currency(menu(s)))),
+    for name, patch in [('ChatActivity', lambda s: local_commands(extra_actions(currency(menu(s))))),
                         ('DialogsActivity', dialog_actions), ('ProfileActivity', profile_actions),
                         ('Components/ChatAttachAlert', attachments)]:
         path = root / JAVA / ('ui/' + name + '.java')

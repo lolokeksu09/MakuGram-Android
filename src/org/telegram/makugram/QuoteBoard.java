@@ -19,13 +19,13 @@ final class QuoteBoard extends View {
     static final class Layer {
         final String text, alias, name, time;
         final boolean outgoing;
-        final Bitmap media;
+        final Bitmap media, avatar;
         private final TextPaint paint=new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private StaticLayout layout;
         private float width,height,mediaHeight,x,y,initialX,initialY,degrees;
-        Layer(String text,String alias,String name,String time,boolean outgoing,Bitmap media){
+        Layer(String text,String alias,String name,String time,boolean outgoing,Bitmap media,Bitmap avatar){
             this.text=text; this.alias=alias; this.name=name; this.time=time;
-            this.outgoing=outgoing; this.media=media;
+            this.outgoing=outgoing; this.media=media; this.avatar=avatar;
         }
 
         @SuppressWarnings("deprecation")
@@ -60,7 +60,17 @@ final class QuoteBoard extends View {
             TextPaint who=new TextPaint(Paint.ANTI_ALIAS_FLAG);
             who.setTextSize(25); who.setTypeface(Typeface.DEFAULT_BOLD);
             who.setColor(light?0xff145178:0xffb6e4ff);
-            c.drawText(TextUtils.ellipsize(names?name:alias,who,width-132,TextUtils.TruncateAt.END).toString(),24,32,who);
+            float left=24;
+            if(names && avatar!=null) {
+                c.save();
+                Path circle=new Path();
+                circle.addCircle(38,23,17,Path.Direction.CW);
+                c.clipPath(circle);
+                c.drawBitmap(avatar,null,new RectF(21,6,55,40),b);
+                c.restore();
+                left=66;
+            }
+            c.drawText(TextUtils.ellipsize(names?name:alias,who,width-left-108,TextUtils.TruncateAt.END).toString(),left,32,who);
             who.setTextSize(21); who.setTypeface(Typeface.DEFAULT);
             c.drawText(time,width-24-who.measureText(time),32,who);
             if(media!=null){
