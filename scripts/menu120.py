@@ -56,9 +56,9 @@ def menu(s):
     s=once(s, ROW, HIDDEN)
     s=once(s, AFTER, PANEL+AFTER)
     s=once(s, 'int order = 6;', '''final boolean makuFormatting = org.telegram.makugram.Port120.flag(UserConfig.selectedAccount,"promoteFormattingMenu",false);
-        int order = makuFormatting ? Menu.CATEGORY_SELECTED_ALTERNATIVE : 6;''')
-    # Android orders categories differently from their integer value. Use the
-    # low ordering bits as well for text editors that flatten categories.
+        int order = makuFormatting ? Menu.NONE : 6;''')
+    # Keep Android's category intact. Start at the first public ordering value
+    # and let the platform decide how many buttons fit in the text toolbar.
     a='menu.add(R.id.menu_groupbolditalic, R.id.menu_regular, order++, LocaleController.getString(R.string.Regular));'
     s=once(s,a,a+'''
         if (makuFormatting) {

@@ -18,12 +18,39 @@ def once(s, old, new):
     return s.replace(old, new, 1)
 
 
+def notification_pause(s):
+    # A muted account must still process an empty queue, sign-out or account switch.
+    clean = '''if (!getUserConfig().isClientActivated() || pushMessages.isEmpty() && storyPushMessages.isEmpty() || !SharedConfig.showNotificationsForAllAccounts && currentAccount != UserConfig.selectedAccount) {
+            dismissNotification();
+            return;
+        }'''
+    return once(s, clean, clean + '''
+        if (org.telegram.makugram.Port120.muted()) {
+            hideNotifications();
+            return;
+        }''')
+
+
 def apply(root):
     def edit(path, fn):
         p = root / JAVA / (path + '.java')
         p.write_text(fn(p.read_text(encoding="utf-8")),encoding="utf-8")
 
     def controller(s):
+        a='getNotificationCenter().addObserver(messagesController, NotificationCenter.fileUploaded);'
+        s=once(s,a,a+'\n            getNotificationCenter().addObserver(messagesController, NotificationCenter.messagesDeleted);')
+        a='public void didReceivedNotification(int id, int account, Object... args) {\n        if (id == NotificationCenter.fileUploaded) {'
+        s=once(s,a,'''public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.messagesDeleted) {
+            if (account == currentAccount && args.length >= 2 && args[0] instanceof java.util.List
+                    && args[1] instanceof Number && (args.length < 3 || !Boolean.TRUE.equals(args[2]))) {
+                org.telegram.makugram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);
+            }
+            return;
+        }
+        if (id == NotificationCenter.fileUploaded) {''')
+        a='public void performLogout(int type) {'
+        s=once(s,a,a+'\n        org.telegram.makugram.RecentReads.clear(getUserConfig().getClientUserId());')
         s=once(s,'if (!ignoreSetOnline &&','if (!'+PORT+'ghost(currentAccount, "ghostHideOnline") && !ignoreSetOnline &&')
         s=once(s,'if (action == 0 && !DialogObject.isEncryptedDialog(dialogId)\n                && org.telegram.makugram.MakuSettings.hideTypingStatus',
             'if (action != 2 && ('+PORT+'ghost(currentAccount, "hideActivity") || (action == 0 && org.telegram.makugram.MakuSettings.hideTypingStatus')
@@ -130,8 +157,7 @@ def apply(root):
         return s.replace("Более 100 подходящих","Более 1000 подходящих").replace("More than 100 eligible loaded","More than 1000 eligible loaded")
 
     def notifications(s):
-        a='private void showOrUpdateNotification(boolean notifyAboutLast) {'
-        s=once(s,a,a+'\n        if ('+PORT+'muted()) return;')
+        s=notification_pause(s)
         s=once(s,'if (!hasCallback && Build.VERSION.SDK_INT < 24', 'if (!'+PORT+'flag(currentAccount,"hideReplyButton",false) && !hasCallback && Build.VERSION.SDK_INT < 24')
         s=once(s,'if ((!isChannel || isSupergroup) && canReply &&', 'if (!'+PORT+'flag(currentAccount,"hideReplyButton",false) && (!isChannel || isSupergroup) && canReply &&')
         # Copy only the preview whose message passed the permissions checks.

@@ -68,9 +68,40 @@ public final class RecentReads {
             } catch (RuntimeException error) { FileLog.e(error); }
         });
     }
-    static void clear(long user){
-        seen.clear();
-        worker.execute(()->{try { db().delete("reads","owner=?",new String[]{""+user}); } catch(RuntimeException e){FileLog.e(e);}});
+    public static void forgetDeleted(int account, long channel, List<?> values) {
+        if (channel <= 0 || values == null || values.isEmpty()) return;
+        long user = Port120.owner(account);
+        if (user <= 0) return;
+        // NotificationCenter owns the original list. Never retain it across threads.
+        ArrayList<Integer> ids = new ArrayList<>();
+        for (Object value : values) {
+            if (!(value instanceof Integer) || (Integer)value <= 0) continue;
+            ids.add((Integer)value);
+            seen.remove(user+"/"+(-channel)+"/"+value);
+        }
+        if (ids.isEmpty()) return;
+        worker.execute(() -> {
+            try {
+                if (!hasDatabase()) return;
+                SQLiteDatabase store = db();
+                store.beginTransaction();
+                try {
+                    for (int id : ids) store.delete("reads","owner=? AND peer=? AND mid=?",
+                            new String[]{""+user,""+(-channel),""+id});
+                    store.setTransactionSuccessful();
+                } finally { store.endTransaction(); }
+            } catch (RuntimeException error) { FileLog.e(error); }
+        });
+    }
+    private static boolean hasDatabase() {
+        return db != null || new java.io.File(ApplicationLoader.applicationContext.getNoBackupFilesDir(),
+                "maku-reads.db").isFile();
+    }
+    public static void clear(long user){
+        if (user <= 0) return;
+        String prefix=user+"/";
+        seen.keySet().removeIf(k -> k.startsWith(prefix));
+        worker.execute(()->{try { if (hasDatabase()) db().delete("reads","owner=?",new String[]{""+user}); } catch(RuntimeException e){FileLog.e(e);}});
     }
     static class Row {
         long peer,date;

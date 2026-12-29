@@ -13,6 +13,8 @@ class NativeOptions(unittest.TestCase):
             'menu.add(R.id.menu_groupbolditalic, R.id.menu_regular, order++, LocaleController.getString(R.string.Regular));',
             m.SELECTION])
         result=m.menu(fixture)
+        self.assertIn('int order = makuFormatting ? Menu.NONE : 6;',result)
+        self.assertNotIn('Menu.CATEGORY_',result)
         for marker in ('makuFolded.contains(option)','makuOtherActions.addView(cell,','getSwipeBack().openForeground(makuPage)',
                        'getSwipeBack().closeForeground()', 'promoteFormattingMenu','SHOW_AS_ACTION_IF_ROOM'):
             self.assertIn(marker,result)

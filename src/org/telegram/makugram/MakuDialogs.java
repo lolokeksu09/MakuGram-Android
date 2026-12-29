@@ -93,8 +93,13 @@ public final class MakuDialogs {
 
     public static boolean option(int account, String key) {
         SharedPreferences p = settings(account);
-        return p != null && p.getBoolean(key, !"archiveShortcut".equals(key) && !"quickSwitch".equals(key)
-                && !"newChannel".equals(key) && !"ghostShortcut".equals(key) && !"streamerShortcut".equals(key));
+        if (p == null) return false;
+        try {
+            return p.getBoolean(key, !"archiveShortcut".equals(key) && !"quickSwitch".equals(key)
+                    && !"newChannel".equals(key) && !"ghostShortcut".equals(key) && !"streamerShortcut".equals(key));
+        } catch (ClassCastException invalid) {
+            return false;
+        }
     }
 
     public static Set<String> secretIds(int account) {
@@ -342,10 +347,25 @@ public final class MakuDialogs {
     }
 
     private void shortcut(LinearLayout list, String key, String title) {
-        boolean on = prefs.getBoolean(key, false);
+        final boolean on;
+        try {
+            on = prefs.getBoolean(key, false);
+        } catch (ClassCastException invalid) {
+            // Only explicit Save on the settings screen may repair a damaged privacy preference.
+            command(list, title + tr(" · проверьте настройки", " · check settings"),
+                    () -> parent.presentFragment(new MakuSettingsActivity(account, owner, this::refresh)));
+            return;
+        }
         command(list, title + (on ? tr(" · вкл.", " · on") : tr(" · выкл.", " · off")), () -> {
-            if (prefs.getBoolean(key, false) != on) return;
+            try {
+                if (prefs.getBoolean(key, false) != on) return;
+            } catch (ClassCastException invalid) {
+                return;
+            }
             prefs.edit().putBoolean(key, !on).apply();
+            if ("streamerMode".equals(key)) {
+                org.telegram.messenger.NotificationsController.getInstance(account).showNotifications();
+            }
             refresh();
             say(title + (!on ? tr(" включён", " enabled") : tr(" выключен", " disabled")));
         });
@@ -833,11 +853,6 @@ public final class MakuDialogs {
         list.addView(info);
         for (String folder : names()) command(list, folder, () -> pin(folder, false));
         command(list, tr("Создать папку", "New folder"), () -> pin(null, true));
-        if (!names().isEmpty()) command(list, tr("Забыли PIN?", "Forgot PIN?"), () -> {
-            ArrayList<String> names = new ArrayList<>(names());
-            show(box(tr("Сброс локальной папки", "Reset local folder")).setItems(names.toArray(new String[0]),
-                    (d,i) -> confirmRemoval(names.get(i))));
-        });
         show(box(tr("Секретные папки", "Secret folders")).setView(scroll(list)));
     }
 
@@ -859,12 +874,18 @@ public final class MakuDialogs {
         name.setSingleLine(true);
         name.setHint(tr("Название", "Name"));
         name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)});
-        if (create) list.addView(name);
+        if (create) {
+            TextView warning = new TextView(host);
+            warning.setText(tr("Запомните PIN. Без него нельзя открыть или убрать эту папку. Восстановить PIN в приложении нельзя.",
+                    "Remember your PIN. You need it to open or remove this folder. The app cannot recover it."));
+            list.addView(warning);
+            list.addView(name);
+        }
         EditText code = pinField(tr("PIN от 6 до 12 цифр", "6–12 digit PIN"));
         EditText confirm = pinField(tr("Повторите PIN", "Confirm PIN"));
         list.addView(code);
         if (create) list.addView(confirm);
-        AlertDialog dialog = show(box(create ? tr("Новая папка", "New folder") : existing).setView(list)
+        AlertDialog dialog = show(box(create ? tr("Новая папка", "New folder") : existing).setView(scroll(list))
                 .setPositiveButton(android.R.string.ok, null));
         if (!dialog.isShowing()) return;
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);

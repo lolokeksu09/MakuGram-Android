@@ -19,6 +19,25 @@ class MediaTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 media120.patch(invalid, media120.CHAT)
 
+    def test_wallpaper_stays_with_background(self):
+        source = '\n'.join(before for before, _ in media120.CHAT
+                           if before not in (media120.TOPICS_PUSH, media120.CLIP))
+        source += '''
+            final float push = child != topicsPanel && !isBackgroundChild(child) && child != chatActivityFadeView && !(child instanceof SimpleActionBarMenuOverlay) ? getTopicsPanelPush() : 0;
+            contentView.backgroundView.setClipBounds(clipBoundsTmp);
+            clipBoundsTmp.offset(0, -chatListView.getTop());'''
+        patched = media120.patch(source, media120.CHAT)
+        push = next(line for line in patched.splitlines() if 'final float push =' in line)
+        self.assertIn('!isBackgroundChild(child)', push)
+        self.assertIn('&& !(child instanceof org.telegram.makugram.LiveBackdrop)', push)
+        self.assertTrue(push.endswith('? getTopicsPanelPush() : 0;'))
+        clip = patched.split(media120.CLIP, 1)[1].split('clipBoundsTmp.offset(', 1)[0]
+        self.assertIn('makuChild instanceof org.telegram.makugram.LiveBackdrop', clip)
+        self.assertEqual(clip.count('makuChild.setClipBounds(clipBoundsTmp);'), 1)
+        for anchor in (media120.TOPICS_PUSH, media120.CLIP):
+            with self.assertRaises(ValueError):
+                media120.patch(source.replace(anchor, ''), media120.CHAT)
+
 
     def test_video_fit_for_main_and_blurred_views(self):
         helper = '        return org.telegram.makugram.MakuSettings.photoFitScale(parentActivity, currentAccount, message, bitmapWidth, bitmapHeight, nativeFit);'

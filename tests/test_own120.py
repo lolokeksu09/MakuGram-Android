@@ -83,6 +83,122 @@ public class OwnLedgerCheck {
         self.assertIn('ChatActivity.MODE_DEFAULT, true)',JAVA)
         self.assertIn('cm.cancelRequest(readToken, true)',JAVA)
 
+    def test_bounded_private_cleanup(self):
+        # Compile and exercise the real overlay against an in-memory Telegram callback/queue.
+        code = '''import java.util.*;
+import java.util.function.Consumer;
+public class BoundedCheck {
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    static class UserConfig { static int selectedAccount = 1; }
+    static class DialogObject { static boolean isUserDialog(long did) { return did > 0; } }
+    static class UserObject { static boolean isService(long did) { return did == 777000; } }
+    static class TLRPC {
+        static class TL_draftMessage {}
+        static class Dialog { int top_message; Object draft; }
+        static class InputPeer { long user_id; }
+        static class TL_inputPeerUser extends InputPeer {}
+        static class TL_messages_deleteHistory { InputPeer peer; boolean just_clear, revoke; int max_id; }
+        static class TL_messages_affectedHistory { int offset, pts, pts_count; }
+    }
+    static class MessageObject { boolean deleted; long getDialogId() { return 7; } }
+    static class NotificationCenter { static int messagesDeleted; }
+    static class AndroidUtilities {
+        static void runOnUIThread(Runnable r) { r.run(); }
+        static void runOnUIThread(Runnable r, long delay) { r.run(); }
+    }
+    static class ConnectionsManager { static int RequestFlagInvokeAfter = 1, RequestFlagFailOnServerErrors = 2; }
+    final Map<Integer, MessageObject> dialogMessagesByIds = new HashMap<>();
+    final ArrayList<Integer> cached = new ArrayList<>(Arrays.asList(-3,0,1,6,9));
+    final TLRPC.Dialog local = new TLRPC.Dialog();
+    int currentAccount = 1, sent, callbacks;
+    boolean enabled = true, success;
+    long owner = 42;
+    Runnable answer;
+    int offset;
+    Object draft, error;
+    BoundedCheck getConnectionsManager() { return this; }
+    BoundedCheck getMessagesStorage() { return this; }
+    BoundedCheck getStorageQueue() { return this; }
+    BoundedCheck getUserConfig() { return this; }
+    BoundedCheck getMediaDataController() { return this; }
+    BoundedCheck getNotificationCenter() { return this; }
+    long getClientUserId() { return owner; }
+    boolean isFrozen() { return false; }
+    TLRPC.Dialog getDialog(long did) { return local; }
+    Object getDraft(long did, long id) { return draft; }
+    TLRPC.InputPeer getInputPeer(long did) { TLRPC.InputPeer p = new TLRPC.TL_inputPeerUser(); p.user_id = did; return p; }
+    void postRunnable(Runnable r) { r.run(); }
+    void processNewDifferenceParams(int a,int b,int c,int d) {}
+    void onDeleteQueryComplete(long id) { check(id == 7); }
+    void deletePushMessages(long id, ArrayList<Integer> ids) { check(id == 7 && ids.stream().allMatch(n -> n > 0 && n <= 9)); }
+    void markMessagesAsDeleted(long id,ArrayList<Integer> ids,boolean a,boolean b,int c,int d) {
+        check(id == 7 && !a && !b);
+        cached.removeAll(ids);
+    }
+    void postNotificationName(Object... args) {}
+    void updateDialogsWithDeletedMessages(long did,long channel,ArrayList<Integer> ids,Object unused) { check(did == 7 && channel == 0); }
+    ArrayList<Integer> getCachedMessagesInRange(long did,int a,int b) { check(did == 7); return cached; }
+    void sendRequest(TLRPC.TL_messages_deleteHistory req, java.util.function.BiConsumer<Object,Object> handler, int flags) {
+        check(req.peer.user_id == 7 && req.max_id == 9 && !req.revoke && !req.just_clear);
+        sent++;
+        answer = () -> {
+            TLRPC.TL_messages_affectedHistory result = new TLRPC.TL_messages_affectedHistory();
+            result.offset = offset;
+            handler.accept(result, error);
+        };
+    }
+''' + own120.BOUNDED_CACHE + own120.BOUNDED_DELETE + '''
+    boolean submit(int top) {
+        return makuDeleteConfirmedDialog(42, 7, top, () -> enabled, ok -> { callbacks++; success = ok; });
+    }
+    public static void main(String[] args) {
+        BoundedCheck t = new BoundedCheck();
+        check(!t.submit(0) && !t.submit(-2) && !t.submit(Integer.MAX_VALUE) && !t.submit(9));
+        t.local.top_message = 10;
+        check(!t.submit(9));
+        t.local.top_message = 9;
+        t.draft = new Object();
+        check(!t.submit(9));
+        t.draft = null;
+        t.owner = 43;
+        check(!t.submit(9));
+        t.owner = 42;
+        check(t.submit(9) && t.sent == 1 && t.callbacks == 0);
+        t.offset = 1;
+        t.answer.run();
+        check(t.sent == 2 && t.callbacks == 0 && t.cached.contains(1));
+        t.cached.add(10);
+        t.local.top_message = 10;
+        t.enabled = false;  // stop cannot retract an acknowledged write
+        t.offset = 0;
+        t.answer.run();
+        check(t.callbacks == 1 && t.success && t.cached.equals(Arrays.asList(-3,0,10)));
+        for (int i=0;i<4;i++) {
+            BoundedCheck u = new BoundedCheck();
+            u.local.top_message = 9;
+            check(u.submit(9));
+            u.offset = 1;
+            if (i==0) u.enabled = false;
+            if (i==1) u.local.top_message = 10;
+            if (i==2) u.error = new Object();
+            if (i==3) u.owner = 43;
+            u.answer.run();
+            check(u.sent == 1 && u.cached.contains(9) && !u.success);
+        }
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as work:
+            path = pathlib.Path(work)/'BoundedCheck.java'
+            path.write_text(code, encoding='utf-8')
+            subprocess.run(['javac','--release','17','-encoding','UTF-8','-d',work,str(path)],check=True)
+            subprocess.run(['java','-cp',work,'BoundedCheck'],check=True)
+        tools = (SRC/'ChannelTools.java').read_text(encoding='utf-8')
+        self.assertNotIn('mc.deleteDialog(',tools)
+        self.assertIn('mc.makuDeleteConfirmedDialog(owner, p.id, p.top,',tools)
+        self.assertIn('token == generation && cleaning && active() && visible(p.id)',tools)
+        self.assertNotIn('.deleteDialog(',own120.BOUNDED_DELETE)
+
     def test_incompatible_overlay_rejected(self):
         with self.assertRaises(ValueError):
             own120.controller('    protected void processNewChannelDifferenceParams(int pts, int pts_count, long channelId) {')

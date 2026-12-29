@@ -44,10 +44,25 @@ public final class Port120 {
     }
     private static SharedPreferences notices(){return app().getSharedPreferences("maku_notification_timer",Context.MODE_PRIVATE);}
     public static boolean muted(){
-        return PortPolicy.muted(notices().getLong("until",0),System.currentTimeMillis());
+        try { return PortPolicy.muted(notices().getLong("until",0),System.currentTimeMillis()); }
+        catch (ClassCastException bad) { return false; }
+    }
+    private static final Runnable refreshNotices = () -> {
+        if (!muted()) updateNotices(false);
+    };
+    private static void updateNotices(boolean silence) {
+        for(int slot=0;slot<UserConfig.MAX_ACCOUNT_COUNT;slot++) {
+            if(!UserConfig.isValidAccount(slot)) continue;
+            NotificationsController ctl=NotificationsController.getInstance(slot);
+            if(silence) ctl.hideNotifications();
+            else ctl.showNotifications();
+        }
     }
     static void mute(boolean enabled){
         notices().edit().putLong("until",enabled?System.currentTimeMillis()+1800000L:0L).apply();
+        AndroidUtilities.cancelRunOnUIThread(refreshNotices);
+        updateNotices(enabled);
+        if(enabled) AndroidUtilities.runOnUIThread(refreshNotices,1800000L);
     }
     private static boolean unlocked(Context c) {
         KeyguardManager keyguard=(KeyguardManager)c.getSystemService(Context.KEYGUARD_SERVICE);

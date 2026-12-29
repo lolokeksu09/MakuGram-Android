@@ -67,3 +67,5 @@ python3 tests/test_own120.py
 python3 tests/test_chat120.py
 python3 tests/test_menu120.py
 python3 tests/test_author120.py
+python3 tests/test_notices120.py
+python3 tests/test_recent120.py

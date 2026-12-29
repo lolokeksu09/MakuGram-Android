@@ -42,11 +42,96 @@ def chat(text):
 ''' + text[end:]
 
 
+BOUNDED_CACHE = '''    static ArrayList<Integer> makuConfirmedCacheIds(ArrayList<Integer> cached, int confirmedTop) {
+        ArrayList<Integer> ids = new ArrayList<>();
+        if (confirmedTop <= 0 || confirmedTop == Integer.MAX_VALUE) return ids;
+        if (cached != null) {
+            for (Integer id : cached) {
+                if (id != null && id > 0 && id < confirmedTop) ids.add(id);
+            }
+        }
+        // The server verified this top even if the dialog was not previously cached.
+        ids.add(confirmedTop);
+        return ids;
+    }
+
+'''
+
+
+BOUNDED_DELETE = '''    /** Confirmed private dialogs only. Keep the same upper bound for every Telegram continuation. */
+    public boolean makuDeleteConfirmedDialog(long owner, long did, int confirmedTop,
+            java.util.function.BooleanSupplier active, Consumer<Boolean> complete) {
+        return makuDeleteConfirmedPage(owner, did, confirmedTop, 0, active, complete);
+    }
+
+    private boolean makuDeleteConfirmedPage(long owner, long did, int confirmedTop, int page,
+            java.util.function.BooleanSupplier active, Consumer<Boolean> complete) {
+        if (owner <= 0 || owner != getUserConfig().getClientUserId() || currentAccount != UserConfig.selectedAccount
+                || !DialogObject.isUserDialog(did) || did == owner || UserObject.isService(did)
+                || confirmedTop <= 0 || confirmedTop == Integer.MAX_VALUE || page >= 100
+                || isFrozen() || !active.getAsBoolean() || getMediaDataController().getDraft(did, 0) != null) return false;
+        TLRPC.Dialog local = getDialog(did);
+        if (local != null && (local.top_message != confirmedTop || local.draft instanceof TLRPC.TL_draftMessage)) return false;
+        TLRPC.InputPeer peer = getInputPeer(did);
+        if (!(peer instanceof TLRPC.TL_inputPeerUser) || peer.user_id != did) return false;
+        TLRPC.TL_messages_deleteHistory req = new TLRPC.TL_messages_deleteHistory();
+        req.peer = peer;
+        req.max_id = confirmedTop;
+        req.just_clear = false;
+        req.revoke = false;
+        getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (owner != getUserConfig().getClientUserId()) return;
+            if (error != null || !(response instanceof TLRPC.TL_messages_affectedHistory)) {
+                AndroidUtilities.runOnUIThread(() -> complete.accept(false));
+                return;
+            }
+            TLRPC.TL_messages_affectedHistory result = (TLRPC.TL_messages_affectedHistory) response;
+            processNewDifferenceParams(-1, result.pts, -1, result.pts_count);
+            if (result.offset > 0) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!makuDeleteConfirmedPage(owner, did, confirmedTop, page + 1, active, complete))
+                        complete.accept(false);
+                }, 800L);
+                return;
+            }
+            // Same storage APIs as deleteMessagesRange. Never clear a whole local dialog or pending sends.
+            getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                if (owner != getUserConfig().getClientUserId()) return;
+                ArrayList<Integer> ids = makuConfirmedCacheIds(
+                        getMessagesStorage().getCachedMessagesInRange(did, 0, Integer.MAX_VALUE), confirmedTop);
+                for (int i = 0; i < ids.size(); i += 512) {
+                    if (owner != getUserConfig().getClientUserId()) return;
+                    ArrayList<Integer> batch = new ArrayList<>(ids.subList(i, Math.min(i + 512, ids.size())));
+                    getMessagesStorage().markMessagesAsDeleted(did, batch, false, false, 0, 0);
+                    getMessagesStorage().deletePushMessages(did, batch);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (owner != getUserConfig().getClientUserId()) return;
+                        for (int id : batch) {
+                            MessageObject object = dialogMessagesByIds.get(id);
+                            if (object != null && object.getDialogId() == did) object.deleted = true;
+                        }
+                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, batch, 0L, false);
+                    });
+                }
+                if (owner != getUserConfig().getClientUserId()) return;
+                getMessagesStorage().updateDialogsWithDeletedMessages(did, 0, ids, null);
+                getMessagesStorage().onDeleteQueryComplete(did);
+                AndroidUtilities.runOnUIThread(() -> complete.accept(true));
+            });
+        }, ConnectionsManager.RequestFlagInvokeAfter | ConnectionsManager.RequestFlagFailOnServerErrors);
+        return true;
+    }
+
+'''
+
+
 def controller(text):
     a = '    protected void processNewChannelDifferenceParams(int pts, int pts_count, long channelId) {'
     if 'if (cacheOnly) {\n            return;\n        }' not in text or 'makuOwnHistoryPts' in text:
         raise ValueError('own120: cache-only or PTS path changed')
-    return once(text, a, '''    /** Same request callback queue as the native channel deletion handler. */
+    if 'getMessagesStorage().getCachedMessagesInRange(dialogId, minDate, maxDate)' not in text:
+        raise ValueError('own120: missing native range cache API')
+    return once(text, a, BOUNDED_CACHE + BOUNDED_DELETE + '''    /** Same request callback queue as the native channel deletion handler. */
     public void makuOwnHistoryPts(long owner, long channelId, TLRPC.TL_messages_affectedMessages result) {
         if (result != null && channelId > 0 && owner > 0 && getUserConfig().getClientUserId() == owner) {
             processNewChannelDifferenceParams(result.pts, result.pts_count, channelId);

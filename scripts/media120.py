@@ -9,6 +9,8 @@ RESUME = '        activityResumeTime = System.currentTimeMillis();'
 REMOVE = '    public void onFragmentDestroy() {'
 PAUSE = '    public void onPause() {'
 INSETS = '            return child != null && (child == backgroundView\n                || child == blurredView || child == searchViewPager'
+TOPICS_PUSH = 'child != topicsPanel && !isBackgroundChild(child) && child != chatActivityFadeView'
+CLIP = '            contentView.backgroundView.setClipBounds(clipBoundsTmp);'
 VISIBLE = '        contentView.backgroundView.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);'
 CHAT = [
     (MENU, '''            if (chatMode == MODE_DEFAULT && !isSecretChat() && !isInPreviewMode()) {
@@ -30,6 +32,15 @@ CHAT = [
     (REMOVE, REMOVE + '\n        org.telegram.makugram.LiveWallpaper.detach(this);'),
     (PAUSE, PAUSE + '\n        org.telegram.makugram.LiveWallpaper.detach(this);'),
     (INSETS, INSETS.replace('== backgroundView', '== backgroundView || child instanceof org.telegram.makugram.LiveBackdrop')),
+    (TOPICS_PUSH, TOPICS_PUSH + ' && !(child instanceof org.telegram.makugram.LiveBackdrop)'),
+    (CLIP, CLIP + '''
+            for (int i = 0; i < contentView.getChildCount(); i++) {
+                View makuChild = contentView.getChildAt(i);
+                if (makuChild instanceof org.telegram.makugram.LiveBackdrop) {
+                    makuChild.setClipBounds(clipBoundsTmp);
+                    break;
+                }
+            }'''),
     (VISIBLE, VISIBLE + '''
         for (int i = 0; i < contentView.getChildCount(); i++) {
             View makuChild = contentView.getChildAt(i);

@@ -260,7 +260,7 @@ public final class ChannelTools extends BaseFragment {
             TextView title = style(new TextView(c));
             title.setText(r.peer.name + "\n" + r.label);
             holder.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-            if (mutable() && !running && r.peer.top > 0) {
+            if (mutable() && !running && r.peer.top > 0 && r.peer.top < Integer.MAX_VALUE) {
                 CheckBox box = new CheckBox(c);
                 box.setMinWidth(dp(48));
                 box.setMinHeight(dp(48));
@@ -407,6 +407,8 @@ public final class ChannelTools extends BaseFragment {
         }));
     }
     private void later(Runnable action) {
+        // Some branches return early after adding a hit. Publish the changed count before yielding to ListView.
+        if (list != null && list.getCount() != rows.size()) adapter.notifyDataSetChanged();
         int token = generation;
         next = () -> { if (token == generation && active()) action.run(); };
         AndroidUtilities.runOnUIThread(next, cleaning ? 800 : 260);
@@ -528,6 +530,7 @@ public final class ChannelTools extends BaseFragment {
             TLRPC.TL_messages_search q = new TLRPC.TL_messages_search();
             q.peer = peer;
             q.q = "";
+            q.saved_reaction = null;
             q.min_date = since;
             q.filter = tool == Tool.PHOTO ? new TLRPC.TL_inputMessagesFilterPhotos() : new TLRPC.TL_inputMessagesFilterVideo();
             q.offset_id = older;
@@ -549,6 +552,10 @@ public final class ChannelTools extends BaseFragment {
     private void scan(Peer p, TLObject result) {
         if (!(result instanceof TLRPC.messages_Messages) || !visible(p.id)) { advance(); return; }
         TLRPC.messages_Messages data = (TLRPC.messages_Messages) result;
+        if (media()) {
+            mc.putUsers(data.users, false);
+            mc.putChats(data.chats, false);
+        }
         int previous = older;
         for (TLRPC.Message m : data.messages) {
             if (m.id <= 0 || previous > 0 && m.id >= previous) continue;
@@ -655,17 +662,18 @@ public final class ChannelTools extends BaseFragment {
         ArrayList<Peer> targets = new ArrayList<>();
         StringBuilder names = new StringBuilder();
         for (Peer p : checked.values()) {
-            if (!visible(p.id)) continue;
+            if (p.top <= 0 || p.top == Integer.MAX_VALUE || !visible(p.id)) continue;
             targets.add(p);
             names.append("\n").append(p.name.replace('\n', ' ')).append(" (").append(p.id).append(")");
+            if (tool != Tool.STALE) names.append(tr(" · по №", " · through #")).append(p.top);
         }
         if (targets.isEmpty()) return;
         boolean leave = tool == Tool.STALE;
         String warning = leave
                 ? tr("Вы выйдете из выбранных каналов. Для возвращения может потребоваться новое приглашение.",
                         "You will leave these channels. Rejoining may require a new invitation.")
-                : tr("Будут удалены выбранные переписки целиком, только у вас. Восстановление не гарантировано.",
-                        "Entire selected chats will be deleted for you only. Recovery is not guaranteed.");
+                : tr("Только у вас будут удалены сообщения по указанный номер включительно. Удаление необратимо. Остановка не отменит отправленный запрос.",
+                        "Messages through each indicated ID will be deleted for you only. This is irreversible. Stopping cannot undo a submitted request.");
         showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
                 .setTitle((leave ? tr("Покинуть каналы", "Leave channels") : tr("Удалить чаты", "Delete chats")) + " (" + targets.size() + ")")
                 .setMessage(warning + "\n" + names)
@@ -690,7 +698,7 @@ public final class ChannelTools extends BaseFragment {
         }
         Peer p = queue.get(index++);
         status.setText(tr("Повторная проверка ", "Rechecking ") + index + "/" + queue.size());
-        if (!visible(p.id)) { skipped++; later(this::verifyNext); return; }
+        if (p.top <= 0 || p.top == Integer.MAX_VALUE || !visible(p.id)) { skipped++; later(this::verifyNext); return; }
         TLRPC.TL_inputDialogPeer lookup = new TLRPC.TL_inputDialogPeer();
         lookup.peer = mc.getInputPeer(p.id);
         if (lookup.peer == null || DialogObject.getPeerDialogId(lookup.peer) != p.id) {
@@ -729,15 +737,17 @@ public final class ChannelTools extends BaseFragment {
                 int token = generation;
                 sent++;
                 // Never cancel an already dispatched write. Process its acknowledgement even if the UI closed.
-                cm.sendRequest(leave, (value, error) -> AndroidUtilities.runOnUIThread(() -> {
+                cm.sendRequest(leave, (value, error) -> {
                     if (owner != UserConfig.getInstance(account).getClientUserId()) return;
                     boolean success = error == null && value instanceof TLRPC.Updates;
                     if (success) mc.processUpdates((TLRPC.Updates) value, false);
-                    if (token != generation || !active()) return;
-                    if (!success) { finish(tr("Не удалось выйти из канала", "Could not leave channel")); return; }
-                    remove(p);
-                    later(this::verifyNext);
-                }));
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (token != generation || !active()) return;
+                        if (!success) { finish(tr("Не удалось выйти из канала", "Could not leave channel")); return; }
+                        remove(p);
+                        later(this::verifyNext);
+                    });
+                });
             } else {
                 TLRPC.User u = mc.getUser(p.id);
                 if (!DialogObject.isUserDialog(p.id) || u == null || UserObject.isUserSelf(u)
@@ -746,11 +756,20 @@ public final class ChannelTools extends BaseFragment {
                         || !(lookup.peer instanceof TLRPC.TL_inputPeerUser)) {
                     skipped++; later(this::verifyNext); return;
                 }
-                // Telegram's normal operation, revoke=false. No server acknowledgement is exposed by this API.
-                mc.deleteDialog(p.id, 0, false);
-                sent++;
-                remove(p);
-                later(this::verifyNext);
+                int token = generation;
+                boolean dispatched = mc.makuDeleteConfirmedDialog(owner, p.id, p.top,
+                        () -> token == generation && cleaning && active() && visible(p.id), success -> {
+                    if (token != generation || !cleaning || !active()) return;
+                    if (!success) {
+                        finish(tr("Операция не завершена. Проверьте переписку перед повтором.",
+                                "Operation incomplete. Review the chat before retrying."));
+                        return;
+                    }
+                    remove(p);
+                    later(this::verifyNext);
+                });
+                if (dispatched) sent++;
+                else { skipped++; later(this::verifyNext); }
             }
         });
     }
@@ -769,7 +788,7 @@ public final class ChannelTools extends BaseFragment {
     private void finish(String caption) {
         stop();
         if (cleaning) {
-            caption += tr(" · запросов отправлено ", " · requests sent ") + sent + "/" + queue.size()
+            caption += tr(" · чатов передано на обработку ", " · chats submitted ") + sent + "/" + queue.size()
                     + tr(". Проверьте результат в Telegram.", ". Verify results in Telegram.");
         } else {
             Collections.sort(rows, (a, b) -> Integer.compare(b.score, a.score));

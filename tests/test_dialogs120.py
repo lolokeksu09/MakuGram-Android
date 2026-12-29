@@ -11,6 +11,75 @@ import dialogs120
 
 
 class LocalFolders(unittest.TestCase):
+    dialogs = (Path(__file__).resolve().parents[1] /
+               'src/org/telegram/makugram/MakuDialogs.java').read_text(encoding='utf-8')
+
+    def test_removal_requires_unlocked_folder(self):
+        source = self.dialogs
+        listing = source[source.index('private void folderList('):source.index('private EditText pinField(')]
+        prompt = source[source.index('private void pin('):source.index('private void unlocked(')]
+        unlocked = source[source.index('private void unlocked('):source.index('private void confirmRemoval(')]
+        self.assertIn('pin(folder, false)', listing)
+        self.assertNotIn('confirmRemoval(', listing)
+        self.assertNotIn('saveMembers(', listing)
+        self.assertIn('Восстановить PIN в приложении нельзя', prompt)
+        self.assertIn('The app cannot recover it', prompt)
+        self.assertLess(prompt.index('if (token.isEmpty())'), prompt.index('else unlocked(folder)'))
+        self.assertIn('confirmRemoval(folder)', unlocked)
+        self.assertEqual(source.count('confirmRemoval('), 2)  # declaration and unlocked command
+        self.assertEqual(source.count('saveMembers(folder, null)'), 1)
+
+    def test_streamer_shortcut(self):
+        method = self.dialogs[self.dialogs.index('    private void shortcut('):self.dialogs.index('    private void side()')]
+        fixture = """
+package org.telegram.messenger;
+class NotificationsController {
+    static int calls;
+    static NotificationsController getInstance(int a) {
+        if (a!=2) throw new AssertionError();
+        return new NotificationsController();
+    }
+    void showNotifications(){calls++;}
+}
+class Shortcut {
+    int account=2, owner=100, refreshes, settings;
+    static class LinearLayout {}
+    static class MakuSettingsActivity {MakuSettingsActivity(int a,long user,Runnable r){}}
+    Shortcut prefs=this, parent=this;
+    Object stored=false;
+    Runnable tap;
+    boolean getBoolean(String key,boolean fallback){return (Boolean)stored;}
+    Shortcut edit(){return this;}
+    Shortcut putBoolean(String key,boolean value){stored=value;return this;}
+    void apply(){}
+    void refresh(){refreshes++;}
+    void say(String text){}
+    void presentFragment(MakuSettingsActivity settingsScreen){settings++;}
+    String tr(String ru,String en){return en;}
+    void command(LinearLayout list,String title,Runnable run){tap=run;}
+""" + method + """
+    public static void main(String[] args) {
+        Shortcut s = new Shortcut();
+        s.shortcut(null,"streamerMode","streamer"); s.tap.run();
+        if(!Boolean.TRUE.equals(s.stored)||NotificationsController.calls!=1)throw new AssertionError();
+        s.tap.run(); // stale command
+        s.shortcut(null,"streamerMode","streamer"); s.tap.run();
+        if(!Boolean.FALSE.equals(s.stored)||NotificationsController.calls!=2)throw new AssertionError();
+        s.shortcut(null,"ghostMode","ghost"); s.tap.run();
+        if(s.refreshes!=3 || NotificationsController.calls!=2)throw new AssertionError();
+        s.shortcut(null,"streamerMode","streamer"); s.stored="bad"; s.tap.run();
+        s.shortcut(null,"streamerMode","streamer"); s.tap.run();
+        if(!"bad".equals(s.stored)||s.settings!=1||s.refreshes!=3||NotificationsController.calls!=2)
+            throw new AssertionError();
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'Shortcut.java'
+            src.write_text(fixture, encoding='utf-8')
+            subprocess.run(['javac', '-d', tmp, str(src)], check=True)
+            subprocess.run(['java', '-cp', tmp, 'org.telegram.messenger.Shortcut'], check=True)
+
     def test_controller_projection(self):
         # Independent reduced controller; compile the actual generated Java guards.
         fixture = '''
