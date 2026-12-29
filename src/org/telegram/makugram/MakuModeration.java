@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier;
 
 /** Explicitly selected, confirmed group moderation; no discovery, message deletion or retries. */
 public final class MakuModeration {
-    public static final int MAX_AUTHORS = 20;
+    public static final int MAX_AUTHORS = 100;
     private MakuModeration() {}
 
     private static String tr(String ru, String en) {

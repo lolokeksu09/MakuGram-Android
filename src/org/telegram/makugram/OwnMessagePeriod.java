@@ -5,7 +5,7 @@ import java.util.Calendar;
 import java.util.TimeZone;
 
 public final class OwnMessagePeriod {
-    public static final int MAX_MESSAGES = 100;
+    public static final int MAX_MESSAGES = 1000;
     private OwnMessagePeriod() {}
 
     public static long start(int period, long now, TimeZone zone) {

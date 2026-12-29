@@ -1104,14 +1104,14 @@ class AboutPageSourceTest(unittest.TestCase):
                     'https://github.com/lolokeksu09/MakuGram-Android/releases',
                     'https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('button(tr('), 7)
+        self.assertEqual(about.count('button(tr('), 8)
         self.assertIn('compatible signing identity', about)
         self.assertIn('Do not uninstall the existing client', about)
         self.assertIn('A CI build is not a release', about)
         for marker in ('getPackageInfo(context.getPackageName(), 0)', 'info.versionName',
                        'info.getLongVersionCode()', 'info.versionCode', 'page != Page.ABOUT',
                        '!accountValid()', 'isPaused()', 'Intent.ACTION_VIEW', 'Intent.CATEGORY_BROWSABLE',
-                       'ActivityNotFoundException | SecurityException', 'Automatic updates are not available yet'):
+                       'ActivityNotFoundException | SecurityException', 'PortUpdater.check(this,true)'):
             self.assertIn(marker, about)
         for forbidden in ('sendRequest(', 'putExtra(', 'DownloadManager', 'ACTION_INSTALL_PACKAGE',
                           'ACTION_SEND', 'http://'):
@@ -1478,7 +1478,7 @@ class SettingsHomeSearchTest(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1]
         source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
-        self.assertEqual(home.count('category(tr('), 10)
+        self.assertEqual(home.count('category(tr('), 17)
         self.assertIn('categorySearch.setSaveEnabled(false)', home)
         self.assertIn('categorySearch.addTextChangedListener', home)
         self.assertIn('ACCESSIBILITY_LIVE_REGION_POLITE', home)

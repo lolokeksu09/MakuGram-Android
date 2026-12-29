@@ -26,7 +26,7 @@ public final class OwnMessagePeriodTest {
         check(!OwnMessagePeriod.eligible(5, -10, 5, -10, 1, now + 1, 0, now), "future");
         check(!OwnMessagePeriod.eligible(0, -10, 0, -10, 1, now, 0, now), "invalid account");
         check(!OwnMessagePeriod.eligible(5, 10, 5, 10, 1, now, 0, now), "private unsupported");
-        check(OwnMessagePeriod.MAX_MESSAGES == 100, "native limit");
+        check(OwnMessagePeriod.MAX_MESSAGES == 1000, "selection limit before 100-id chunks");
         System.out.println("OwnMessagePeriodTest passed");
     }
 }

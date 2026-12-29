@@ -1358,6 +1358,8 @@ def main():
     for source_file in sorted(source_dir.rglob('*')):
         if source_file.is_file():
             additions.append((dest / source_file.relative_to(source_dir), source_file.read_bytes()))
+    import features120, media120, dialogs120, filter120
+    updates, additions = features120.plan(checkout,updates,additions,[media120,dialogs120,filter120])
     apply_write_plan(updates, additions)
     print('Applied MakuGram settings row, account-scoped settings and settings header phone hiding, and copy peer ID in profile menu')
 

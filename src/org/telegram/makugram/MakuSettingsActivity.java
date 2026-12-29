@@ -32,7 +32,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, MODERATION, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, GHOST, STREAMER, ABOUT }
+    private enum Page { HOME, MESSAGES, PRIVACY, MODERATION, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, GHOST, STREAMER, ABOUT, LIVE, FAVORITES, SIDE, CONTEXT, RECENT, NOTICES, TOOLS }
     private final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -91,7 +91,14 @@ public final class MakuSettingsActivity extends BaseFragment {
         return userId > 0 && UserConfig.getInstance(getCurrentAccount()).getClientUserId() == userId;
     }
     private void open(Page next) {
-        if (accountValid()) presentFragment(new MakuSettingsActivity(getCurrentAccount(), userId, onSaved, next));
+        if (!accountValid()) return;
+        switch (next) {
+            case TOOLS: ChannelTools.show(this, getCurrentAccount()); break;
+            case LIVE: LiveWallpaper.show(this, getCurrentAccount()); break;
+            case FAVORITES: MakuDialogs.favorites(this, getCurrentAccount()); break;
+            case SIDE: MakuDialogs.menu(this, getCurrentAccount()); break;
+            default: presentFragment(new MakuSettingsActivity(getCurrentAccount(), userId, onSaved, next));
+        }
     }
     private String hiddenManagerPreferencePrefix() {
         return page == Page.MASK_USERS ? "hiddenUsers" : "fullHiddenUsers";
@@ -205,14 +212,21 @@ public final class MakuSettingsActivity extends BaseFragment {
                 content.setFocusableInTouchMode(true);
                 content.requestFocus();
                 content.addView(categorySearch, new LinearLayout.LayoutParams(-1, -2));
-                // Original desktop category order and menu icon masks (MakuGram v1.1.0).
+                // Desktop v1.2 categories with Android adaptations.
                 category(tr("Сообщения", "Messages"), R.drawable.maku_menu_chats, Page.MESSAGES);
                 category(tr("Приватность и безопасность", "Privacy & Security"), R.drawable.maku_menu_lock, Page.PRIVACY);
                 category(tr("Модерация чатов", "Chat Moderation"), R.drawable.maku_menu_admin, Page.MODERATION);
                 category(tr("Профиль и информация", "Profile & Info"), R.drawable.maku_menu_profile, Page.PROFILE);
                 category(tr("Скрытие пользователей", "Hidden Users"), R.drawable.maku_menu_spoiler_on, Page.HIDDEN_DIALOGS);
                 category(tr("Внешний вид", "Appearance"), R.drawable.maku_menu_colors, Page.APPEARANCE);
+                category(tr("Живые обои", "Live wallpapers"), R.drawable.maku_menu_image, Page.LIVE);
+                category(tr("Любимые каналы и чаты", "Favorite channels and chats"), R.drawable.maku_menu_chats, Page.FAVORITES);
+                category(tr("Боковое меню", "Side menu"), R.drawable.maku_menu_colors, Page.SIDE);
+                category(tr("Контекстное меню", "Context menu"), R.drawable.maku_menu_permissions, Page.CONTEXT);
+                category(tr("Недавно прочитанные посты", "Recently read posts"), R.drawable.maku_menu_info, Page.RECENT);
                 category(tr("Медиа", "Media"), R.drawable.maku_menu_image, Page.MEDIA);
+                category(tr("Уведомления", "Notifications"), R.drawable.maku_menu_spoiler_on, Page.NOTICES);
+                category(tr("Поиск переписок, постов и каналов", "Search chats, posts and channels"), R.drawable.maku_menu_admin, Page.TOOLS);
                 category(tr("Режим невидимки", "Ghost Mode"), R.drawable.maku_menu_stealth, Page.GHOST);
                 category(tr("Режим стримера", "Streamer Mode"), R.drawable.maku_menu_permissions, Page.STREAMER);
                 category(tr("О клиенте", "About MakuGram"), R.drawable.maku_menu_info, Page.ABOUT);
@@ -229,19 +243,20 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case MESSAGES:
+                instant("replyPrivatelyEnabled",false,"Ответить лично из группы","Reply privately from a group");
                 CheckBox unread = toggle(tr("Кнопка непрочитанных чатов", "Unread chats button"), prefs.getBoolean("showUnreadFilterButton", true));
                 label(tr("Кнопка в основном списке переключает все чаты и непрочитанные. Режим MakuGram временный; штатные настройки папок сохраняются.", "A main-list button switches between all chats and unread chats. MakuGram mode is temporary; native folder settings are retained."), false);
                 CheckBox withoutAuthor = toggle(tr("Переслать без автора", "Forward without author"), prefs.getBoolean("forwardWithoutAuthor", true));
-                label(tr("Одиночные сообщения, целые фото/видеоальбомы и выделение до 100 допустимых сообщений. Для пакета выберите один обычный чат: откроется штатный черновик.", "Single messages, complete photo/video albums and selections of up to 100 eligible messages. For a batch, choose one ordinary chat to open the native draft."), false);
+                label(tr("Одиночные сообщения, целые фото/видеоальбомы и выделение до 1000 допустимых сообщений при расширенном выделении. Для пакета выберите один обычный чат: откроется штатный черновик.", "Single messages, complete photo/video albums and selections of up to 1000 eligible messages with expanded selection. For a batch, choose one ordinary chat to open the native draft."), false);
                 label(tr("Добавляет отдельное действие в меню обычного одиночного текста, фото или видео. Штатные запреты пересылки сохраняются.", "Adds a separate action to the menu of ordinary standalone text, photo or video. Native forwarding restrictions are retained."), false);
                 CheckBox expandedSelection = toggle(tr("Выделение до 1000 сообщений", "Select up to 1000 messages"), prefs.getBoolean("increaseMessageSelectLimit", true));
-                label(tr("В обычном чате свыше 100 доступны только пересылка одиночного текста, фото и видео в один чат. Для остальных действий и разделов действует лимит 100.", "Above 100 in ordinary chats, only forwarding standalone text, photos and videos to one chat is available. Other actions and sections keep the limit of 100."), false);
+                label(tr("В обычном чате свыше 100 доступна только пересылка текста, фото, видео, GIF, аудио и файлов в один чат. Для остальных действий и разделов действует лимит 100.", "Above 100 in ordinary chats, only forwarding text, photos, videos, GIFs, audio and files to one chat is available. Other actions and sections keep the limit of 100."), false);
                 CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
                 label(tr("Время отправки обычных сообщений в формате ЧЧ:ММ:СС. Применяется при повторном открытии чата. Особые метки времени сохраняются.", "Ordinary message send times use HH:mm:ss. Reopen the chat to apply. Special timestamp labels are preserved."), false);
                 CheckBox periodDelete = toggle(tr("Удаление моих сообщений за период", "Delete my messages by period"), MakuSettings.quickMassDeleteMyMessages(getContext(), userId));
-                label(tr("В меню обычной супергруппы: сегодня, 7 дней, 30 дней или вся загруженная история. До 100 уже загруженных собственных сообщений за подтверждение. Удаление для всех; восстановление не гарантируется.", "In ordinary supergroup menus: today, 7 days, 30 days or all loaded history. Up to 100 loaded messages of your own per confirmation. Deletes for everyone; recovery is not guaranteed."), false);
+                label(tr("В меню обычной супергруппы: сегодня, 7 дней, 30 дней или вся загруженная история. До 1000 уже загруженных собственных сообщений за подтверждение. Удаление для всех; восстановление не гарантируется.", "In ordinary supergroup menus: today, 7 days, 30 days or all loaded history. Up to 1000 loaded messages of your own per confirmation. Deletes for everyone; recovery is not guaranteed."), false);
                 CheckBox historySpam = toggle(tr("Скрывать спам в истории", "Hide spam in chat history"), prefs.getBoolean("spamFilterEnabled", false));
-                label(tr("Скрывает подходящие входящие одиночные сообщения по правилам ниже. Не удаляет историю. Альбомы и специальные режимы не затрагиваются.", "Hides matching incoming standalone messages using the rules below. Does not delete history. Albums and special modes are unaffected."), false);
+                label(tr("Локальная фильтрация входящих сообщений. Исходная история не удаляется.", "Filter incoming messages locally. Original history is retained."),false);
                 CheckBox enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
                 label(tr("Локальный фильтр текста сообщений. Не удаляет историю и не меняет серверные данные. Применяется при новом поиске.", "Local message text filter. Does not delete history or change server data. Applies to a new search."), false);
                 CheckBox currencies = toggle(tr("Конвертер валют", "Currency converter"), prefs.getBoolean("currencyConverter", false));
@@ -331,6 +346,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case MODERATION:
+                instant("showAdminLogButtonInTopBar",false,"Журнал действий в шапке чата","Admin log in chat header");
                 CheckBox newbieBadge = toggle(tr("Бейдж «Новичок» в чатах", "Newbie badge in chats"), MakuSettings.showNewbieBadge(getContext(), userId));
                 label(tr("Показывает статус рядом с именем, если известна дата вступления. Применяется при повторном открытии чата; неизвестные даты не угадываются.", "Shows a badge next to the name when a join date is available. Reopen the chat to apply; unknown dates are not inferred."), false);
                 EditText newbieDays = field(tr("Период новичка (1–36500 дней)", "Newbie period (1–36500 days)"), Integer.toString(MakuSettings.newbiePeriodDays(getContext(), userId)), 5);
@@ -338,7 +354,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 newbieDays.setSingleLine(true);
                 CheckBox quickBan = toggle(tr("Блокировка заявителя", "Ban applicant"), prefs.getBoolean("quickBanInRequests", false));
                 CheckBox massBan = toggle(tr("Блокировка авторов выделенных сообщений", "Ban selected message authors"), prefs.getBoolean("massBanSelectedMessages", true));
-                label(tr("До 20 уникальных авторов обычных сообщений супергруппы. Требуется подтверждение и проверка прав/статуса на сервере. Сообщения не удаляются.", "Up to 20 unique ordinary-message authors in a supergroup. Requires confirmation and server-side rights/status checks. Messages are not deleted."), false);
+                label(tr("До 100 уникальных авторов обычных сообщений супергруппы. Требуется подтверждение и проверка прав/статуса на сервере. Сообщения не удаляются.", "Up to 100 unique ordinary-message authors in a supergroup. Requires confirmation and server-side rights/status checks. Messages are not deleted."), false);
                 CheckBox massRequests = toggle(tr("Принять всех / Отклонить всех", "Accept all / Decline all"), prefs.getBoolean("massJoinRequests", true));
                 label(tr("Добавляет действия и ручное обновление в полный список заявок канала или супергруппы для администраторов с правом приглашения. Массовое действие требует подтверждения; после успеха список перечитывается.", "Adds actions and manual refresh to the full request list of a channel or supergroup for admins with invite rights. Bulk actions require confirmation; the list refreshes after success."), false);
                 CheckBox authorSearch = toggle(tr("Найти сообщения этого автора", "Find messages from this user"), prefs.getBoolean("searchUserMessagesInChat", true));
@@ -355,8 +371,9 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case PRIVACY:
+                button(tr("Секретные папки в архиве","Secret archive folders"),()->MakuDialogs.folders(this,getCurrentAccount()));
                 CheckBox blocked = toggle(tr("Скрывать сообщения заблокированных в группах и каналах", "Hide blocked users' messages in groups and channels"), prefs.getBoolean("hideMessagesFromBlocked", false));
-                label(tr("Использует известный клиенту список блокировок автора и бота-посредника. Личные чаты, альбомы и специальные режимы не затрагиваются.", "Uses the client's known block list for authors and via-bots. Private chats, albums and special modes are unaffected."), false);
+                label(tr("Использует известный клиенту список блокировок автора и бота-посредника. Личные чаты и специальные режимы не затрагиваются.", "Uses the client's known block list for authors and via-bots. Private chats and special modes are unaffected."), false);
                 CheckBox phone = toggle(tr("Скрывать номер в шапке настроек", "Hide phone in settings header"), prefs.getBoolean("hidePhoneNumberInSettings", false));
                 label(tr("Локальная настройка не меняет видимость номера для других пользователей Telegram.", "This local setting does not change who can see your phone number in Telegram."), false);
                 button(tr("Кто видит мой номер в Telegram", "Who can see my phone number in Telegram"), () -> {
@@ -375,10 +392,13 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case PROFILE:
+                instant("estimateRegistration",false,"Показывать оценку года регистрации рядом с ID","Estimate registration year alongside ID");
+                label(tr("Оценка по диапазону ID приблизительна и может быть ошибочной.","ID ranges provide rough estimates and can be inaccurate."),false);
+                instant("showChannelForwards",true,"Число пересылок на постах","Show forward counts on posts");
                 CheckBox ids = toggle(tr("Показывать числовой ID в профиле", "Show numeric ID in profile"), prefs.getBoolean("showProfileDetails", true));
                 label(tr("Нажмите на ID для копирования. ID чатов отображается во внутреннем формате Telegram Android. Режим стримера скрывает ID.", "Tap the ID to copy. Chat IDs use Telegram Android internal format. Streamer mode hides IDs."), false);
                 CheckBox stories = toggle(tr("Скрывать истории", "Hide stories"), prefs.getBoolean("disableStories", false));
-                label(tr("Скрывает верхнюю панель историй в списке и архиве, а также кольца и открытие историй через аватары обычных диалогов и шапок чатов. Также скрывает кольца и вкладку историй в обычных чужих профилях. Прямые трансляции, сообщества, собственные истории и управление каналом сохраняются. Повторно откройте профиль для обновления.", "Hides the top stories bar in the list and archive, and story rings and avatar story opening in ordinary dialog rows and chat headers. Also hides story rings and the stories tab in ordinary other-user profiles. Live broadcasts, communities, own stories and channel management remain available. Reopen the profile to refresh."), false);
+                label(tr("Скрывает панель и кольца историй в списке, архиве, профилях и чатах. Прямые эфиры и открытые вручную альбомы историй сохраняются.", "Hide story bars and rings in chats, archive and profiles. Live streams and explicitly opened story albums remain available."),false);
                 CheckBox subscribers = toggle(tr("Автообновление подписчиков в канале и профиле", "Auto-refresh subscribers in chat and profile"), prefs.getBoolean("autoRefreshChannelSubscribers", true));
                 label(tr("Работает в открытом канале и его профиле, если вы состоите в канале. Обычный интервал — 10 секунд, при отсутствии нового результата — 60 секунд. При уходе с экрана таймер останавливается.", "Applies to the visible chat and profile of a joined broadcast channel. Normal interval: 10 seconds; without a new result: 60 seconds. Stops when leaving the screen."), false);
                 button(tr("Сохранить", "Save"), () -> {
@@ -465,8 +485,10 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case APPEARANCE:
+                button(tr("Сетка чатов","Chat grid"),()->MakuDialogs.grid(this,getCurrentAccount()));
+                instant("disableReactionNotifications",false,"Скрыть индикаторы непросмотренных реакций","Hide unread reaction indicators");
                 CheckBox compact = toggle(tr("Компактный список чатов", "Compact chat list"), prefs.getBoolean("compactChatList", false));
-                label(tr("Уменьшает высоту обычных строк основного списка, архива и папок, скрывает предпросмотр сообщений. Строки архивной папки, форумы, сообщества и специальные режимы сохраняют обычный вид. При включённых премиум-метках папок компактный режим не применяется. Перезапустите клиент после сохранения.", "Reduces ordinary chat row height in the main list, archive and folders and hides message previews. Archive entry rows, forums, communities and special modes keep their native layout. Compact mode is not applied when premium folder tags are enabled. Restart the client after saving."), false);
+                label(tr("Уменьшает высоту диалогов в списке, папках и архиве, в том числе у форумов и сообществ. После сохранения перезапустите клиент.", "Compact rows in dialogs, folders, archive, forum and community summaries. Restart after saving."), false);
                 CheckBox reactionEffects = toggle(tr("Отключить анимации реакций", "Disable reaction animations"), prefs.getBoolean("disableReactionAnimations", false));
                 label(tr("Отключает большие эмодзи, эффекты частиц и обычные встроенные эффекты реакций в чатах. Реакции отправляются как обычно; эффекты платных реакций, тегов, викторин, кубиков и историй не меняются.", "Disables large emoji, particle overlays and ordinary inline chat reaction effects. Reactions are sent normally; paid reaction, tag, quiz, dice and story effects are unchanged."), false);
                 button(tr("Сохранить", "Save"), () -> {
@@ -496,8 +518,13 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case GHOST:
+                instant("ghostMode",false,"Невидимка · все переключатели ниже","Ghost mode · all options below");
+                instant("ghostMarkRead",false,"Не отмечать обычные сообщения прочитанными","Do not mark regular messages as read");
+                instant("ghostHideOnline",false,"Не отправлять периодический онлайн-статус","Suppress periodic online status");
+                instant("ghostHideStoriesView",false,"Не отправлять отметки просмотра историй","Suppress story view receipts");
+                instant("hideActivity",false,"Скрывать набор, запись и загрузку","Hide typing, recording and upload activity");
                 label(tr("Приватность активности", "Activity privacy"), true);
-                label(tr("Это не полная невидимость. Сетевой статус и истории управляются штатными настройками Telegram; отдельное отключение подтверждений прочтения не реализовано.", "This is not complete invisibility. Online status and stories use Telegram's native controls; disabling read acknowledgements is not implemented."), false);
+                label(tr("Отправка сообщений, другие устройства и сервер могут раскрыть активность. Секретные чаты и исчезающие медиа сохраняют штатные отметки прочтения. При отключении режима чат может стать прочитанным.","Messages, other devices and the server may reveal activity. Secret chats and ephemeral media retain native read handling. Disabling may mark a conversation read."), false);
                 CheckBox hideTyping = toggle(tr("Не показывать набор текста", "Hide typing status"), MakuSettings.hideTypingStatus(context, userId));
                 label(tr("Не отправляет новые сигналы обычного набора текста из этого клиента. Запись аудио, загрузки, секретные чаты и отправка сообщений не меняются.", "Suppresses new ordinary text-typing signals from this client. Recording, uploads, secret chats and message sending are unchanged."), false);
                 button(tr("Сохранить настройку набора", "Save typing preference"), () -> {
@@ -550,6 +577,63 @@ public final class MakuSettingsActivity extends BaseFragment {
                     finishFragment();
                 });
                 break;
+            case CONTEXT:
+                label(tr("Скрыть действия в меню сообщения", "Hide message actions"),true);
+                instant("menuHide8",false,"Ответить","Reply");
+                instant("menuHide3",false,"Копировать","Copy");
+                instant("menuHide2",false,"Переслать","Forward");
+                instant("menuHide19012",false,"Переслать без автора","Forward without author");
+                instant("menuHide12",false,"Редактировать","Edit");
+                instant("menuHide1",false,"Удалить","Delete");
+                instant("menuHide13",false,"Закрепить","Pin");
+                instant("menuHide14",false,"Открепить","Unpin");
+                instant("menuHide4",false,"Сохранить в галерею","Save to gallery");
+                label(tr("Скрыть в меню чата","Hide in chat menu"),true);
+                instant("hideMenuSearch",false,"Поиск","Search");
+                instant("hideMenuReport",false,"Жалоба","Report");
+                instant("hideMenuClear",false,"Очистить историю","Clear history");
+                instant("hideMenuDelete",false,"Удалить чат или выйти","Delete chat or leave");
+                label(tr("Скрыть в форматировании","Hide formatting actions"),true);
+                instant("format_quote",false,"Цитата","Quote");
+                instant("format_spoiler",false,"Спойлер","Spoiler");
+                instant("format_bold",false,"Жирный","Bold");
+                instant("format_italic",false,"Курсив","Italic");
+                instant("format_strike",false,"Зачёркнутый","Strike");
+                instant("format_mono",false,"Моноширинный","Monospace");
+                instant("format_underline",false,"Подчёркнутый","Underline");
+                instant("format_link",false,"Ссылка","Link");
+                button(tr("Вернуть все пункты","Restore all menu items"),()->{
+                    if(!accountValid())return;
+                    SharedPreferences.Editor restore=prefs.edit();
+                    for(String key:prefs.getAll().keySet()) if(key.startsWith("menuHide")||key.startsWith("hideMenu")||key.startsWith("format_"))restore.remove(key);
+                    restore.apply();finishFragment();
+                });
+                label(tr("В меню всегда остаётся хотя бы одно доступное действие.","At least one available action stays visible."),false);
+                break;
+            case NOTICES:
+                instant("muteButton",false,"Кнопка «Тишина 30 минут»","Show mute for 30 minutes");
+                instant("copyButton",false,"Копировать видимый текст уведомления","Copy visible notification text");
+                instant("hideReplyButton",false,"Скрыть быстрый ответ","Hide quick reply");
+                label(tr("Тишина действует на сообщения всех аккаунтов на этом устройстве. Для защищённых чатов, при блокировке и в режиме стримера копирование недоступно.","Mute applies to chat messages for all accounts here. Copy is unavailable for protected chats, while locked or in streamer mode."),false);
+                button(tr("Включить уведомления сейчас","Resume notifications now"),()->{Port120.mute(false);finishFragment();});
+                break;
+            case RECENT:
+                instant("recentReadPostsEnabled",false,"Сохранять историю на устройстве","Save history on device");
+                label(tr("До 2000 постов. Сохраняются ссылки и первые 240 символов. Защищённые каналы пропускаются.","Up to 2,000 posts. Stores references and first 240 characters. Protected channels are skipped."),false);
+                android.widget.RadioGroup period=new android.widget.RadioGroup(context);
+                int retention=PortPolicy.hours(prefs.getInt("recentReadPostsRetentionHours",168));
+                for (int h:new int[]{24,72,168}) {
+                    android.widget.RadioButton item=new android.widget.RadioButton(context);
+                    item.setText(h+tr(" ч"," h"));item.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                    item.setMinHeight(AndroidUtilities.dp(48));item.setChecked(h==retention);period.addView(item);
+                    item.setOnClickListener(v->{if(accountValid())prefs.edit().putInt("recentReadPostsRetentionHours",h).apply();});
+                }
+                content.addView(period);
+                button(tr("Открыть историю","Open history"),()->RecentReads.show(this,getCurrentAccount()));
+                button(tr("Очистить историю","Clear history"),()->showDialog(new android.app.AlertDialog.Builder(context)
+                    .setMessage(tr("Удалить локальную историю прочитанных постов этого аккаунта?","Clear local post history for this account?"))
+                    .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{if(accountValid())RecentReads.clear(userId);}).create()));
+                break;
             case ABOUT:
                 showAbout(context);
                 break;
@@ -561,6 +645,15 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         return fragmentView;
     }
+    private CheckBox instant(String key,boolean fallback,String ruText,String enText) {
+        SharedPreferences p=MakuSettings.prefs(content.getContext(),userId);
+        CheckBox option=toggle(tr(ruText,enText),p.getBoolean(key,fallback));
+        option.setOnCheckedChangeListener((view,checked)->{
+            if(accountValid()) p.edit().putBoolean(key,checked).apply();
+        });
+        return option;
+    }
+
     private void showAbout(Context context) {
         label("MakuGram Android", true);
         label(tr("Независимый Android-порт MakuGram. Не является официальным клиентом Telegram или оригинальным MakuGram.", "Independent Android port of MakuGram. Not the official Telegram client or original MakuGram."), false);
@@ -572,15 +665,17 @@ public final class MakuSettingsActivity extends BaseFragment {
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
             label(tr("Установленная версия недоступна", "Installed version unavailable"), false);
         }
-        label(tr("Источник: MakuGram Desktop 1.1.0; база: Telegram Android 13.4.4.", "Source: MakuGram Desktop 1.1.0; base: Telegram Android 13.4.4."), false);
+        label(tr("Источник: MakuGram Desktop 1.2.0; база: Telegram Android 13.4.4.", "Source: MakuGram Desktop 1.2.0; base: Telegram Android 13.4.4."), false);
         label(tr("Автор оригинала: Mark Adderly. Благодарность за функции и улучшения: pon4ikisdonut (MakuGramR) и участники Telegram. GPLv3.", "Original author: Mark Adderly. Thanks for features and improvements: pon4ikisdonut (MakuGramR) and Telegram contributors. GPLv3."), false);
         button(tr("GitHub оригинала", "Original project on GitHub"), () -> openAboutLink("https://github.com/MarkAdderly/MakuGram"));
         button(tr("Telegram-канал автора", "Author's Telegram channel"), () -> openAboutLink("https://t.me/adderly324"));
         button(tr("YouTube-канал автора", "Author's YouTube channel"), () -> openAboutLink("https://youtube.com/@makuadarii"));
         button(tr("Поддержать автора оригинала", "Support the original author"), () -> openAboutLink("https://boosty.to/adderly"));
         label(tr("Обновления Android-порта", "Android port updates"), true);
-        label(tr("Автоматическое обновление пока недоступно. Установочный файл Windows не подходит для Android.", "Automatic updates are not available yet. The Windows installer is not compatible with Android."), false);
-        button(tr("Проверить обновления Android", "Check Android updates"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
+        instant("autoUpdate",false,"Проверять GitHub раз в сутки","Check GitHub daily");
+        label(tr("Загрузка после подтверждения. Android проверит пакет, версию и подпись.","Downloads require confirmation. Package, version and signature are checked."),false);
+        button(tr("Проверить и установить обновление","Check and install update"),()->PortUpdater.check(this,true));
+        button(tr("Все релизы Android", "All Android releases"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
         button(tr("Проверить тестовые сборки", "Check test builds"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml"));
         label(tr("Откроется GitHub в браузере; может потребоваться вход с доступом к репозиторию. Если релизов нет, обновление не опубликовано. Сборка CI не является релизом.", "GitHub opens in the browser; signing in with repository access may be required. If no releases are listed, no update has been published. A CI build is not a release."), false);
         label(tr("Устанавливайте APK только из доверенного источника с тем же именем пакета и совместимой подписью. Тестовые сборки могут иметь разные ключи. Не удаляйте установленный клиент ради обновления: это может привести к потере локальных данных.", "Install APKs only from a trusted source with the same package name and compatible signing identity. Test builds may use different keys. Do not uninstall the existing client to update: local data may be lost."), false);
@@ -1014,6 +1109,13 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MEDIA: return tr("Медиа", "Media");
             case GHOST: return tr("Режим невидимки", "Ghost Mode");
             case STREAMER: return tr("Режим стримера", "Streamer Mode");
+            case LIVE: return tr("Живые обои", "Live wallpapers");
+            case FAVORITES: return tr("Любимые каналы и чаты", "Favorite channels and chats");
+            case SIDE: return tr("Боковое меню", "Side menu");
+            case CONTEXT: return tr("Контекстное меню", "Context menu");
+            case RECENT: return tr("Недавно прочитанные посты", "Recently read posts");
+            case NOTICES: return tr("Уведомления", "Notifications");
+            case TOOLS: return tr("Поиск переписок, постов и каналов", "Search chats, posts and channels");
             case ABOUT: return tr("О клиенте", "About MakuGram");
             default: return tr("Функции MakuGram", "MakuGram Features");
         }
@@ -1050,6 +1152,13 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MEDIA: return tr("Качество, разрешение, предпросмотр", "Quality, resolution, preview");
             case GHOST: return tr("Штатные параметры приватности", "Native privacy options");
             case STREAMER: return tr("Локальная маскировка данных", "Local data masking");
+            case LIVE: return tr("Видео и GIF", "Video and GIF");
+            case FAVORITES: return tr("Быстрый доступ и порядок", "Quick access and order");
+            case SIDE: return tr("Кнопки и аккаунты", "Shortcuts and accounts");
+            case CONTEXT: return tr("Действия с сообщением", "Message actions");
+            case RECENT: return tr("Локальная история и поиск", "Local history and search");
+            case NOTICES: return tr("Копирование, тишина, ответы", "Copy, mute, replies");
+            case TOOLS: return tr("Медиа, статистика, очистка", "Media, ranking, cleanup");
             case ABOUT: return tr("Версия, исходники, сборки", "Version, source, builds");
             default: return "";
         }

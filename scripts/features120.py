@@ -1,0 +1,187 @@
+"""Plan v1.2 changes against the checked 091 output before writing to the checkout."""
+import hashlib
+import pathlib
+import subprocess
+import tempfile
+
+JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
+PKG = 'org.telegram.makugram.'
+PORT = PKG + 'Port120.'
+EXTRA = {'ui/LaunchActivity.java': '52638cf0e5e6f6b64fccf1ec8540d457feb7a30c','ui/Stories/StoriesController.java': '3e0b6b5bad994b793730e7e1db845c8597730ead',
+         'messenger/NotificationDismissReceiver.java': 'ab7c91db9be5af2e0ed33a07f1d03944488ff3d6'}
+
+
+def once(s, old, new):
+    if s.count(old) != 1:
+        raise ValueError(f'Port 1.2 expected one anchor, got {s.count(old)}: {old[:90]}')
+    return s.replace(old, new, 1)
+
+
+def apply(root):
+    def edit(path, fn):
+        p = root / JAVA / (path + '.java')
+        p.write_text(fn(p.read_text(encoding="utf-8")),encoding="utf-8")
+
+    def controller(s):
+        s=once(s,'if (!ignoreSetOnline &&','if (!'+PORT+'ghost(currentAccount, "ghostHideOnline") && !ignoreSetOnline &&')
+        s=once(s,'if (action == 0 && !DialogObject.isEncryptedDialog(dialogId)\n                && org.telegram.makugram.MakuSettings.hideTypingStatus',
+            'if (action != 2 && ('+PORT+'ghost(currentAccount, "hideActivity") || (action == 0 && org.telegram.makugram.MakuSettings.hideTypingStatus')
+        s=once(s,'getUserConfig().getClientUserId())) {\n            return false;\n        }\n        final long selfId',
+            'getUserConfig().getClientUserId())))) {\n            return false;\n        }\n        final long selfId')
+        for anchor, did in [('public void markDialogAsRead(long dialogId,','dialogId'),
+                             ('public void markMentionsAsRead(long dialogId,','dialogId'),
+                             ('public void markMentionMessageAsRead(int mid,','did'),
+                             ('public void markMessageContentAsRead(MessageObject messageObject)', 'messageObject.getDialogId()')]:
+            line=next(l for l in s.splitlines() if anchor in l)
+            condition='!DialogObject.isEncryptedDialog('+did+')'
+            if 'Content' in anchor:
+                condition+=' && !messageObject.isEphemeral() && !messageObject.isSecretMedia()'
+            s=once(s,line,line+'\n        if ('+PORT+'ghost(currentAccount, "ghostMarkRead") && '+condition+') return;')
+        return s
+
+    def stories(s):
+        for decl in ['public boolean markStoryAsRead(TL_stories.PeerStories userStories, TL_stories.StoryItem storyItem, boolean profile) {','protected boolean markAsRead(int storyId) {\n            if (seenStories.contains(storyId)) return false;']:
+            s=once(s,decl,decl+'\n            if ('+PORT+'ghost(currentAccount, "ghostHideStoriesView")) return false;')
+        return s
+
+    def chat(s):
+        anchor='searchIconItem = menu.addItem(search,'
+        s=once(s,anchor,'''if (chatMode == MODE_DEFAULT && currentChat != null && ChatObject.isChannel(currentChat)
+                    && ChatObject.hasAdminRights(currentChat) && org.telegram.makugram.Port120.flag(currentAccount,"showAdminLogButtonInTopBar",false)) {
+                menu.addItem(19121, R.drawable.msg_log).setContentDescription(getString(R.string.EventLog));
+            }
+            '''+anchor)
+        anchor='} else if (id == search) {'
+        s=once(s,anchor,''' } else if (id == 19121) {
+                    if (currentChat != null && ChatObject.hasAdminRights(currentChat)) presentFragment(new ChannelAdminLogActivity(currentChat));
+                '''+anchor)
+        anchor='if (chatMode != MODE_SCHEDULED && messageObject != null) {'
+        s=once(s,anchor,anchor+'''
+                if (visibleToBeRead && view.getBottom()>0 && view.getTop()<height && chatMode == MODE_DEFAULT && currentChat != null && currentChat.broadcast
+                        && !inPreviewMode && !isPaused() && !isPeerNoForwards()
+                        && org.telegram.makugram.Port120.flag(currentAccount,"recentReadPostsEnabled",false)) {
+                    org.telegram.makugram.RecentReads.record(currentAccount, messageObject);
+                }''')
+        s=once(s,'boolean visible = reactionsMentionCount > 0 &&','boolean visible = !'+PORT+'flag(currentAccount,"disableReactionNotifications",false) && reactionsMentionCount > 0 &&')
+        header='updateScrimSourceBitmap();\n                    headerItem.setSubItemShown(MAKU_PERIOD_DELETE, makuPeriodDeleteAllowed());'
+        header_extra=''
+        for option, name in [('search','Search'),('clear_history','Clear'),('report','Report'),('delete_chat','Delete')]:
+            header_extra+='\n                    if ('+PORT+'flag(currentAccount,"hideMenu'+name+'",false)) headerItem.hideSubItem('+option+');'
+        s=once(s,header,header+header_extra)
+        anchor='menu.add(R.id.menu_groupbolditalic, R.id.menu_regular, order++, LocaleController.getString(R.string.Regular));'
+        extra=''
+        for item in ('quote','spoiler','bold','italic','mono','strike','underline','link'):
+            extra+='\n        if ('+PORT+'flag(UserConfig.selectedAccount,"format_'+item+'",false) && menu.findItem(R.id.menu_'+item+')!=null) menu.findItem(R.id.menu_'+item+').setVisible(false);'
+        s=once(s,anchor,anchor+extra)
+        anchor='case OPTION_REPLY: {'
+        s=once(s,anchor,'''case 19122: {
+                final long peer = org.telegram.makugram.Port120.privateAuthor(currentAccount, selectedObject);
+                if (peer > 0 && currentChat != null && !isPeerNoForwards() && !isPaused()
+                        && currentAccount == UserConfig.selectedAccount) {
+                    final MessageObject original = selectedObject;
+                    Bundle args = new Bundle();
+                    args.putLong("user_id",peer);
+                    if (getMessagesController().checkCanOpenChat(args,this)) {
+                        ChatActivity dest = new ChatActivity(args);
+                        if (presentFragment(dest)) dest.showFieldPanelForReplyQuote(original,null);
+                    }
+                }
+                break;
+            }
+            '''+anchor)
+        anchor='if (showWelcomeMessageRevertOption(primaryMessage)) {'
+        s=once(s,anchor,'''if (items.size()==options.size() && icons.size()==options.size() && chatMode==MODE_DEFAULT) {
+            int after = options.indexOf(OPTION_REPLY)+1;
+            if (after>0 && currentChat!=null && (!ChatObject.isChannel(currentChat)||currentChat.megagroup)
+                    && !isPeerNoForwards() && org.telegram.makugram.Port120.privateAuthor(currentAccount,message)>0) {
+                items.add(after, "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage())?"Ответить лично":"Reply privately");
+                icons.add(after,R.drawable.msg_discussion);
+                options.add(after,19122);
+            }
+            for(int i=options.size()-1;i>=0 && options.size()>1;i--) {
+                int choice=options.get(i);
+                if (org.telegram.makugram.Port120.flag(currentAccount,"menuHide"+choice,false)) {
+                    options.remove(i);
+                    items.remove(i);
+                    icons.remove(i);
+                }
+            }
+        }
+        '''+anchor)
+        # Keep native restrictions for protected and ephemeral content in both selection paths.
+        start=s.index('    private boolean makuForwardItem(')
+        end=s.index('    private ArrayList<MessageObject> makuForwardGroupSnapshot',start)
+        more=''' || message.type == MessageObject.TYPE_FILE
+                    || message.type == MessageObject.TYPE_MUSIC || message.type == MessageObject.TYPE_VOICE
+                    || message.type == MessageObject.TYPE_GIF || message.type == MessageObject.TYPE_ROUND_VIDEO'''
+        s=s[:start]+once(s[start:end],'message.type == MessageObject.TYPE_VIDEO);','message.type == MessageObject.TYPE_VIDEO'+more+');')+s[end:]
+        start=s.index('    private boolean makuEligibleExpandedMessage(')
+        end=s.index('    private boolean makuExpandedSelectionValid',start)
+        s=s[:start]+once(s[start:end],'message.type == MessageObject.TYPE_VIDEO);','message.type == MessageObject.TYPE_VIDEO'+more+');')+s[end:]
+        start=s.index('    private ArrayList<MessageObject> makuSelectedForwardSnapshot(')
+        end=s.index('    private void makuOpenSelectedForward', start)
+        s=s[:start]+once(s[start:end],'if (count < 2 || count > 100) return null;\n        ArrayList<MessageObject> result =','if (count < 2 || count > (makuExpandedSelectionContext() ? MAKU_EXPANDED_SELECTION_LIMIT : MAKU_NATIVE_SELECTION_LIMIT)) return null;\n        ArrayList<MessageObject> result =')+s[end:]
+        s=once(s,'if (makuWithoutAuthor || fragment.isQuote || forwardingMessage != null || !makuExpandedSelectionValid()', 'if (fragment.isQuote || forwardingMessage != null || !makuExpandedSelectionValid()')
+        s=once(s,'// One explicitly confirmed native operation; no custom queue, history wipe or retries.\n                    getMessagesController().deleteMessages(new ArrayList<>(ids), null, null, dialog, 0, true, MODE_DEFAULT);',
+        '''// Telegram accepts at most 100 message ids in a batch.
+                    for (int offset=0; offset<ids.size(); offset+=100) {
+                        ArrayList<Integer> batch=new ArrayList<>(ids.subList(offset,Math.min(ids.size(),offset+100)));
+                        getMessagesController().deleteMessages(batch,null,null,dialog,0,true,MODE_DEFAULT);
+                    }''')
+        return s.replace("Более 100 подходящих","Более 1000 подходящих").replace("More than 100 eligible loaded","More than 1000 eligible loaded")
+
+    def notifications(s):
+        a='private void showOrUpdateNotification(boolean notifyAboutLast) {'
+        s=once(s,a,a+'\n        if ('+PORT+'muted()) return;')
+        s=once(s,'if (!hasCallback && Build.VERSION.SDK_INT < 24', 'if (!'+PORT+'flag(currentAccount,"hideReplyButton",false) && !hasCallback && Build.VERSION.SDK_INT < 24')
+        s=once(s,'if ((!isChannel || isSupergroup) && canReply &&', 'if (!'+PORT+'flag(currentAccount,"hideReplyButton",false) && (!isChannel || isSupergroup) && canReply &&')
+        a='if (dialogKey.dialogId != UserObject.VERIFY && dialogKey.dialogId != UserObject.OAUTH) {'
+        s=once(s,a,a+'''
+                int makuActions = dialogKey.story || waitingForPasscode || copybutton!=null ? 0 :
+                        org.telegram.makugram.Port120.actions(builder,currentAccount,internalId,lastMessageObject,preview[0],text);''')
+        return once(s,'if (!waitingForPasscode && !dialogKey.story && (lastMessageObject == null', 'if (makuActions+(wearReplyAction!=null?1:0)<3 && !waitingForPasscode && !dialogKey.story && (lastMessageObject == null')
+
+    edit("messenger/MessagesController",controller)
+    edit("ui/Stories/StoriesController",stories)
+    edit("ui/ChatActivity",chat)
+    edit("messenger/NotificationsController",notifications)
+    edit("messenger/NotificationDismissReceiver",lambda s:once(s,'long dialogId = intent.getLongExtra','if ('+PORT+'handle(context,intent,currentAccount)) return;\n        long dialogId = intent.getLongExtra'))
+    def streamer_cell(s):
+        s=once(s,'if (makuMaskedDialogUser()) {\n            nameString =',
+            'if (makuMaskedDialogUser() || org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount)) {\n            nameString =')
+        s=once(s,'if (isDialogCell && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && !isTopic\n                && org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), currentAccount, message)) {',
+            'if (org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount) || (isDialogCell && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && !isTopic\n                && org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), currentAccount, message))) {')
+        return s.replace('if (makuMaskedDialogUser()) {','if (makuMaskedDialogUser() || org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount)) {')
+    edit("ui/Cells/DialogCell",streamer_cell)
+    edit("ui/Components/ChatAvatarContainer",lambda s:once(s,'value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);',
+        'if (org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount)) value = org.telegram.makugram.MakuSettings.hiddenUserLabel();\n            value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);'))
+    edit("ui/Cells/DialogCell",lambda s:once(s,'drawReactionMention = reactionMentionCount > 0;', 'drawReactionMention = reactionMentionCount > 0 && !'+PORT+'flag(currentAccount,"disableReactionNotifications",false);'))
+    edit("ui/ProfileActivity",lambda s:once(s,'ru ? "ID · нажмите для копирования" : "ID · tap to copy", true);','(ru ? "ID · нажмите для копирования" : "ID · tap to copy") + '+PORT+'registration(currentAccount,userId), true);'))
+    edit("ui/Cells/ChatMessageCell",lambda s:once(s,'viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));',
+        '''if (messageObject.messageOwner.post && messageObject.messageOwner.forwards > 0
+                    && org.telegram.makugram.Port120.flag(messageObject.currentAccount,"showChannelForwards",true)) {
+                currentViewsString += "  ↗ " + LocaleController.formatShortNumber(messageObject.messageOwner.forwards,null);
+            }
+            viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));'''))
+    edit("ui/DialogsActivity",lambda s:once(s,'public void onResume() {\n        super.onResume();','public void onResume() {\n        super.onResume();\n        if (!onlySelect && folderId==0) org.telegram.makugram.PortUpdater.check(this,false);'))
+
+
+def plan(checkout,updates,additions,extensions):
+    """Apply all extra edits in staging so a bad anchor cannot leave a mixed checkout."""
+    with tempfile.TemporaryDirectory() as tmp:
+        stage=pathlib.Path(tmp)
+        updates=list(updates)
+        for rel,expected in EXTRA.items():
+            dest=checkout/JAVA/rel
+            raw=dest.read_bytes() if dest.exists() else subprocess.check_output(['git','-C',str(checkout),'show','HEAD:'+(JAVA/rel).as_posix()])
+            if hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()!=expected:
+                raise ValueError('Port 1.2 upstream mismatch: '+rel)
+            (updates if dest.exists() else additions).append((dest,raw))
+        for dest,data in updates+additions:
+            f=stage/dest.relative_to(checkout)
+            f.parent.mkdir(parents=True,exist_ok=True)
+            f.write_bytes(data)
+        apply(stage)
+        for module in extensions:
+            module.apply(stage)
+        return tuple([(p,(stage/p.relative_to(checkout)).read_bytes()) for p,_ in group] for group in (updates,additions))
