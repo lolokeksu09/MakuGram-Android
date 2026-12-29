@@ -22,6 +22,11 @@ public final class NewbiePeriodTest {
         check(!NewbiePeriod.isNewbie(joined + 1, joined, joined, 90), "future join");
         check(!NewbiePeriod.isNewbie(joined, joined, joined, 0), "invalid period");
         check(NewbiePeriod.isNewbie(1, 2, 3000000000L, 36500), "long period without integer overflow");
+        check(!NewbiePeriod.estimateById(3900000000L, 10, 10), "strict id boundary");
+        check(NewbiePeriod.estimateById(3900000001L, 10, 10), "desktop estimate");
+        check(!NewbiePeriod.estimateById(4294967296L, 10, 10), "low 32 bits");
+        check(!NewbiePeriod.estimateById(3900000001L, 11, 10), "future date");
+        check(!NewbiePeriod.estimateById(-1, 10, 10), "invalid user");
         System.out.println("NewbiePeriodTest passed");
     }
 }

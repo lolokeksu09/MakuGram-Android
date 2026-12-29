@@ -26,9 +26,13 @@ public final class OwnMessagePeriod {
         }
     }
 
+    public static boolean canRevoke(long now, int messageDate, int limit) {
+        return limit > 0 && messageDate > 0 && now >= messageDate && now - messageDate < limit;
+    }
+
     public static boolean eligible(long owner, long dialog, long author, long actualDialog,
                                    int messageId, long date, long start, long end) {
-        return owner > 0 && dialog < 0 && author == owner && actualDialog == dialog
+        return owner > 0 && dialog != 0 && dialog != owner && author == owner && actualDialog == dialog
                 && messageId > 0 && date > 0 && start >= 0 && end > 0
                 && start <= end && date >= start && date <= end;
     }

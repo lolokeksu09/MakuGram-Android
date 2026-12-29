@@ -141,10 +141,76 @@ public final class UpgradeCheck extends Activity {
         });
     }
 
+    private void verifyEditor(){
+        QuoteBoard.Layer layer = new QuoteBoard.Layer("Привет", "Я", "Alex", "12:04", true, null);
+        QuoteBoard.Scene scene = new QuoteBoard.Scene(List.of(layer));
+        scene.color = QuoteBoard.TRANSPARENT;
+        android.graphics.Bitmap first = scene.png();
+        check(first.getWidth()==1080 && first.getHeight()==1080 && first.getPixel(0,0)==0, "transparent export");
+        check(scene.select(840,540) && !scene.select(0,0), "select bubble");
+        scene.move(-300,0);
+        scene.rotate(10);
+        android.graphics.Bitmap edited = scene.png();
+        check(!edited.sameAs(first), "edited PNG");
+        scene.reset();
+        android.graphics.Bitmap reset = scene.png();
+        check(reset.sameAs(first), "restore geometry");
+        scene.photo = android.graphics.Bitmap.createBitmap(10,8,android.graphics.Bitmap.Config.ARGB_8888);
+        scene.photo.eraseColor(android.graphics.Color.RED);
+        scene.color = QuoteBoard.CUSTOM;
+        check(scene.png().getPixel(0,0)==android.graphics.Color.RED, "custom background");
+        Log.i("MakuUpgrade", "Verified quote drag, rotation, reset, photo and transparent PNG");
+    }
+
+    private void verifyDesktop(String stage) throws Exception {
+        android.content.SharedPreferences prefs = getSharedPreferences("desktopFixture", MODE_PRIVATE);
+        DesktopOptions.initialize(prefs);
+        check(prefs.getBoolean("quickBanInRequests", false), "desktop defaults");
+        if ("seed".equals(stage)) {
+            verifyEditor();
+            check(!prefs.getBoolean("massJoinRequests",true), "batch defaults");
+            for (int length : new int[]{0,3}) {
+                try {
+                    UpdatePackage.copy(new java.io.ByteArrayInputStream(new byte[length]), new java.io.ByteArrayOutputStream(),2);
+                    throw new AssertionError("invalid length accepted");
+                } catch (java.io.IOException expected) {}
+            }
+            DesktopOptions.setMask(prefs, DesktopOptions.ALL);
+            check(prefs.edit().putBoolean("massJoinRequests",true).commit(), "persist selection");
+            java.io.File apk = new java.io.File(getFilesDir(),"fixture.apk");
+            try (java.io.InputStream in = getAssets().open("newer.apk");
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(apk)) {
+                UpdatePackage.copy(in,out,UpdatePackage.LIMIT);
+            }
+            check(UpdatePackage.inspect(this,apk)==102,"new signed fixture");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(apk)) {
+                out.write(42);
+            }
+            try {
+                UpdatePackage.inspect(this,apk);
+                throw new AssertionError("invalid archive accepted");
+            } catch (SecurityException expected) {
+                check(apk.delete(),"fixture cleanup");
+            }
+        } else {
+            check(prefs.getBoolean("massJoinRequests", false), "user choice retained");
+            check(DesktopOptions.mask(prefs)==("upgrade".equals(stage)?15:14),"reloaded ghost state");
+            if ("upgrade".equals(stage)) {
+                DesktopOptions.setMask(prefs,14);
+                check(prefs.edit().putBoolean("flush",true).commit(),"flush ghost toggles");
+            }
+            check(!prefs.getBoolean("ghostMode",true) && !prefs.getBoolean("ghostHideOnline",true)
+                    && prefs.getBoolean("hideTypingStatus",false), "separate toggles");
+        }
+        check(UpdatePackage.inspect(this,new java.io.File(getApplicationInfo().sourceDir))==0,"equal version");
+        Log.i("MakuUpgrade", "Verified desktop settings and APK " + stage);
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         String stage = getIntent().getStringExtra("stage");
         try {
+            verifyDesktop(stage);
             long code = getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
             if ("seed".equals(stage)) {
                 check(code == 101, "first version");

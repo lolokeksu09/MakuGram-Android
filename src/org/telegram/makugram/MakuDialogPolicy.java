@@ -12,6 +12,29 @@ import javax.crypto.spec.PBEKeySpec;
 final class MakuDialogPolicy {
     private MakuDialogPolicy() {}
 
+    /** One fragment instance, one peer and one local folder revision. Never serialize this. */
+    static final class Access {
+        private final long owner, did, version;
+        Access(long owner, long did, long version) {
+            this.owner = owner;
+            this.did = did;
+            this.version = version;
+        }
+        boolean matches(long user, long peer, long currentVersion, boolean streaming) {
+            return !streaming && user > 0 && user == owner && peer != 0 && peer == did && version == currentVersion;
+        }
+    }
+
+    static boolean folderCandidate(long owner, long did, boolean joined, boolean assigned) {
+        return owner > 0 && owner != did && joined && !assigned && canList(did, false, false, false, false);
+    }
+
+    static int comparePeers(int category, int otherCategory, int size, int otherSize, String name, String otherName) {
+        if (category != otherCategory) return Integer.compare(category, otherCategory);
+        if (size != otherSize) return Integer.compare(otherSize, size);
+        return name.compareToIgnoreCase(otherName);
+    }
+
     static ArrayList<Long> decode(String source) {
         LinkedHashSet<Long> peers = new LinkedHashSet<>();
         for (String token : source.split(",")) {

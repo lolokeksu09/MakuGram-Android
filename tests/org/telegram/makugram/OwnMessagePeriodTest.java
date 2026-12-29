@@ -25,7 +25,14 @@ public final class OwnMessagePeriodTest {
         check(!OwnMessagePeriod.eligible(5, -10, 5, -10, 1, now - 2, now - 1, now), "outside period");
         check(!OwnMessagePeriod.eligible(5, -10, 5, -10, 1, now + 1, 0, now), "future");
         check(!OwnMessagePeriod.eligible(0, -10, 0, -10, 1, now, 0, now), "invalid account");
-        check(!OwnMessagePeriod.eligible(5, 10, 5, 10, 1, now, 0, now), "private unsupported");
+        check(OwnMessagePeriod.eligible(5, 10, 5, 10, 1, now, 0, now), "own private message");
+        check(!OwnMessagePeriod.eligible(5, 5, 5, 5, 1, now, 0, now), "saved messages excluded");
+        check(!OwnMessagePeriod.eligible(5, 0, 5, 0, 1, now, 0, now), "missing dialog excluded");
+        check(!OwnMessagePeriod.eligible(5, 10, 10, 10, 1, now, 0, now), "incoming private message");
+        check(OwnMessagePeriod.canRevoke(now, (int) now - 119, 120), "revocation in time");
+        check(!OwnMessagePeriod.canRevoke(now, (int) now - 120, 120), "revocation expired");
+        check(!OwnMessagePeriod.canRevoke(now, (int) now + 1, 120), "future revocation rejected");
+        check(!OwnMessagePeriod.canRevoke(now, (int) now - 20, 0), "revocation disabled");
         check(OwnMessagePeriod.MAX_MESSAGES == 1000, "selection limit before 100-id chunks");
         System.out.println("OwnMessagePeriodTest passed");
     }

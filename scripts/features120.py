@@ -7,7 +7,13 @@ import tempfile
 JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
 PKG = 'org.telegram.makugram.'
 PORT = PKG + 'Port120.'
-EXTRA = {'messenger/SendMessagesHelper.java': '3e5dc560f14e2308fee2fb4e837c68f880313cbe',
+EXTRA = {
+         'ui/TopicsFragment.java': '2be1deee8b8e341bffb33b7768bb7f80e1e27cfb',
+         'ui/Components/ShareAlert.java': '984eafd201d81e9e74c55c31276710d2d0724343',
+         'ui/Adapters/SearchAdapterHelper.java': '33456d25e18a2b229d4c2a14ee5914b317bfb57d',
+         'messenger/ImageReceiver.java': '0a607423503971bc6ac44d97e6fd5c75ea6a77c5',
+         'tgnet/ConnectionsManager.java': '56b762ca4ed672fa51d31ef3cd577f9c028d965e',
+         'messenger/SendMessagesHelper.java': '3e5dc560f14e2308fee2fb4e837c68f880313cbe',
          'ui/LaunchActivity.java': '52638cf0e5e6f6b64fccf1ec8540d457feb7a30c','ui/Stories/StoriesController.java': '3e0b6b5bad994b793730e7e1db845c8597730ead',
          'messenger/NotificationDismissReceiver.java': 'ab7c91db9be5af2e0ed33a07f1d03944488ff3d6'}
 

@@ -4,6 +4,9 @@ package org.telegram.makugram;
 import android.app.Activity;
 import android.app.DatePickerDialog;
 import android.app.Dialog;
+import android.content.Context;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
@@ -89,7 +92,8 @@ public final class OwnHistory {
     private AlertDialog progress;
     private int readToken, submitted;
     private long start, end;
-    private boolean server, stopped;
+    private boolean server, stopped, onlyMedia, forAll, limited;
+    private final boolean channel;
     private Runnable pending;
     private String chatName;
 
@@ -109,6 +113,8 @@ public final class OwnHistory {
         this.account = parent.getCurrentAccount();
         this.mc = MessagesController.getInstance(account);
         this.cm = ConnectionsManager.getInstance(account);
+        this.channel = dialog < 0 && ChatObject.isChannel(mc.getChat(-dialog));
+        this.forAll = channel;
         this.active = active;
         this.eligibility = eligibility;
         this.loaded = loaded;
@@ -120,27 +126,74 @@ public final class OwnHistory {
         return owner > 0 && owner == UserConfig.getInstance(account).getClientUserId();
     }
 
+    public static boolean supports(Context context, int account, long did) {
+        if (context == null || account != UserConfig.selectedAccount || did == 0 || DialogObject.isEncryptedDialog(did)) return false;
+        long userId = UserConfig.getInstance(account).getClientUserId();
+        MessagesController controller = MessagesController.getInstance(account);
+        if (userId <= 0 || did == userId || controller.isFrozen() || controller.isPeerNoForwards(did)
+                || MakuDialogs.isSecret(account, did) || MakuSettings.streamerMode(context, userId)
+                || MakuSettings.hiddenDialogs(context, userId).contains(did)) return false;
+        if (DialogObject.isUserDialog(did)) {
+            TLRPC.User user = controller.getUser(did);
+            return user != null && user.id == did && !user.self && !UserObject.isService(did)
+                    && did != UserObject.VERIFY && did != UserObject.OAUTH && !UserObject.isReplyUser(did)
+                    && !UserObject.isDeleted(user) && !MakuSettings.isFullyHiddenUser(context, account, user)
+                    && !MakuSettings.isMaskedUser(context, account, user)
+                    && controller.getInputPeer(did) instanceof TLRPC.TL_inputPeerUser;
+        }
+        if (!DialogObject.isChatDialog(did)) return false;
+        TLRPC.Chat chat = controller.getChat(-did);
+        return chat != null && chat.id == -did && !chat.broadcast && !ChatObject.isNotInChat(chat)
+                && !ChatObject.isMonoForum(chat) && !chat.noforwards && chat.migrated_to == null
+                && (ChatObject.isChannel(chat) ? chat.megagroup : chat instanceof TLRPC.TL_chat);
+    }
+
+    private String currentName() {
+        if (dialog > 0) return UserObject.getUserName(mc.getUser(dialog));
+        return mc.getChat(-dialog).title;
+    }
+
     private boolean valid() {
-        if (stopped || dialog >= 0 || host == null || host.isDestroyed() || host.isFinishing()
+        if (stopped || host == null || host.isDestroyed() || host.isFinishing()
                 || parent.getParentActivity() != host || parent.getCurrentAccount() != account
                 || account != UserConfig.selectedAccount || !sameAccount() || !active.getAsBoolean()
-                || mc.isFrozen() || MakuDialogs.isSecret(account, dialog) || MakuSettings.streamerMode(host, owner)) return false;
-        TLRPC.Chat chat = mc.getChat(-dialog);
-        return chat != null && chat.id == -dialog && ChatObject.isChannel(chat) && chat.megagroup
-                && !chat.broadcast && !ChatObject.isNotInChat(chat) && !ChatObject.isForum(chat)
-                && !ChatObject.isMonoForum(chat) && !chat.noforwards
-                && (chatName == null || chatName.equals(chat.title));
+                || !supports(host, account, dialog)) return false;
+        return channel == (dialog < 0 && ChatObject.isChannel(mc.getChat(-dialog)))
+                && (chatName == null || chatName.equals(currentName()));
     }
 
     private AlertDialog.Builder box() { return new AlertDialog.Builder(host, parent.getResourceProvider()); }
     private void scope() {
         if (!valid()) return;
-        chatName = mc.getChat(-dialog).title;
+        chatName = currentName();
         parent.showDialog(box().setTitle(tr("Мои сообщения", "My messages"))
                 .setItems(new CharSequence[] {tr("Уже загруженные", "Loaded messages"),
                         tr("Найти на сервере Telegram", "Search Telegram history")}, (d, i) -> {
                     if (i != 0 && i != 1) return;
                     server = i == 1;
+                    AndroidUtilities.runOnUIThread(this::kind);
+                }).setNegativeButton(tr("Отмена", "Cancel"), null).create());
+    }
+
+    private void kind() {
+        if (!valid()) return;
+        parent.showDialog(box().setTitle(tr("Что искать?", "What to find?"))
+                .setItems(new CharSequence[] {tr("Все мои сообщения", "All my messages"),
+                        tr("Только мои медиа и файлы", "Only my media and files")}, (d, i) -> {
+                    if (i != 0 && i != 1) return;
+                    onlyMedia = i == 1;
+                    AndroidUtilities.runOnUIThread(this::audience);
+                }).setNegativeButton(tr("Отмена", "Cancel"), null).create());
+    }
+
+    private void audience() {
+        if (!valid()) return;
+        if (channel || dialog > 0 && mc.getUser(dialog).bot) { period(); return; }
+        parent.showDialog(box().setTitle(tr("У кого удалить?", "Delete for whom?"))
+                .setItems(new CharSequence[] {tr("Только у меня", "Only for me"),
+                        tr("У всех, если доступно", "For everyone where allowed")}, (d, i) -> {
+                    if (i != 0 && i != 1) return;
+                    forAll = i == 1;
                     AndroidUtilities.runOnUIThread(this::period);
                 }).setNegativeButton(tr("Отмена", "Cancel"), null).create());
     }
@@ -152,7 +205,7 @@ public final class OwnHistory {
         labels.add(tr("Последние 7 дней", "Last 7 days"));
         labels.add(tr("Последние 30 дней", "Last 30 days"));
         labels.add(tr("Выбрать даты", "Choose dates"));
-        if (!server) labels.add(tr("Вся загруженная история", "All loaded history"));
+        labels.add(server ? tr("За всё время", "All time") : tr("Вся загруженная история", "All loaded history"));
         parent.showDialog(box().setTitle(server ? tr("Поиск на сервере", "Search Telegram") : tr("Загруженные", "Loaded"))
                 .setItems(labels.toArray(new String[0]), (d, i) -> {
                     if (!valid() || i < 0 || i >= labels.size()) return;
@@ -193,14 +246,20 @@ public final class OwnHistory {
     private boolean allowed(MessageObject message) {
         if (message == null || message.messageOwner == null || !eligibility.test(message, start, end)) return false;
         TLRPC.Message m = message.messageOwner;
-        return m.peer_id instanceof TLRPC.TL_peerChannel && m.peer_id.channel_id == -dialog
-                && m.from_id instanceof TLRPC.TL_peerUser && m.from_id.user_id == owner
+        if (onlyMedia && !(m.media instanceof TLRPC.TL_messageMediaPhoto || m.media instanceof TLRPC.TL_messageMediaDocument)) return false;
+        if (forAll && !channel && !OwnMessagePeriod.canRevoke(cm.getCurrentTime(), m.date,
+                dialog > 0 ? mc.revokeTimePmLimit : mc.revokeTimeLimit)) return false;
+        boolean peerMatches = channel ? m.peer_id instanceof TLRPC.TL_peerChannel && m.peer_id.channel_id == -dialog
+                : dialog > 0 ? m.peer_id instanceof TLRPC.TL_peerUser && m.peer_id.user_id == dialog
+                : m.peer_id instanceof TLRPC.TL_peerChat && m.peer_id.chat_id == -dialog;
+        return peerMatches && m.from_id instanceof TLRPC.TL_peerUser && m.from_id.user_id == owner
+                && !(m.media instanceof TLRPC.TL_messageMediaPaidMedia)
                 && m.out && !m.post && !m.pinned && !m.noforwards && m.grouped_id == 0
-                && m.ttl_period == 0 && message.canDeleteMessage(false, mc.getChat(-dialog));
+                && m.ttl_period == 0 && message.canDeleteMessage(false, dialog > 0 ? null : mc.getChat(-dialog));
     }
 
     private void begin() {
-        if (!valid() || start < 0 || start > end || end <= 0 || server && start == 0) return;
+        if (!valid() || start < 0 || start > end || end <= 0) return;
         if (WRITES.contains(key)) { finish(tr("Уже идёт удаление.", "Deletion already in progress.")); return; }
         if (server) {
             if (showProgress(tr("Поиск своих сообщений…", "Searching your messages…"))) page();
@@ -267,30 +326,50 @@ public final class OwnHistory {
 
     private void page() {
         if (!running()) { stop(); return; }
-        TLRPC.TL_messages_search q = new TLRPC.TL_messages_search();
-        q.peer = mc.getInputPeer(dialog);
-        if (!(q.peer instanceof TLRPC.TL_inputPeerChannel) || q.peer.channel_id != -dialog) { changed(); return; }
-        q.from_id = new TLRPC.TL_inputPeerSelf();
-        q.filter = new TLRPC.TL_inputMessagesFilterEmpty();
-        q.saved_reaction = null;
-        q.q = "";
-        q.min_date = (int) Math.max(0, start - 1);
-        q.max_date = (int) Math.min(Integer.MAX_VALUE, end + 1);
-        q.limit = 100;
-        q.offset_id = ledger.cursor;
-        read(q, result -> {
+        TLRPC.InputPeer peer = mc.getInputPeer(dialog);
+        TLObject query;
+        if (channel) {
+            if (!(peer instanceof TLRPC.TL_inputPeerChannel) || peer.channel_id != -dialog) { changed(); return; }
+            TLRPC.TL_messages_search q = new TLRPC.TL_messages_search();
+            q.peer = peer;
+            q.from_id = new TLRPC.TL_inputPeerSelf();
+            q.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            q.saved_reaction = null;
+            q.q = "";
+            q.min_date = (int) Math.max(0, start - 1);
+            q.max_date = (int) Math.min(Integer.MAX_VALUE, end + 1);
+            q.limit = 100;
+            q.offset_id = ledger.cursor;
+            query = q;
+        } else {
+            if (dialog > 0 ? !(peer instanceof TLRPC.TL_inputPeerUser) || peer.user_id != dialog
+                    : !(peer instanceof TLRPC.TL_inputPeerChat) || peer.chat_id != -dialog) { changed(); return; }
+            TLRPC.TL_messages_getHistory q = new TLRPC.TL_messages_getHistory();
+            q.peer = peer;
+            q.offset_id = ledger.cursor;
+            if (ledger.cursor == 0) q.offset_date = (int) Math.min(Integer.MAX_VALUE, end + 1);
+            q.limit = 100;
+            query = q;
+        }
+        read(query, result -> {
+            boolean beforeStart = false;
             int cursor = Integer.MAX_VALUE;
             for (TLRPC.Message m : result.messages) {
                 if (m.id <= 0) continue;
                 cursor = Math.min(cursor, m.id);
-                if (m instanceof TLRPC.TL_messageEmpty || m.date < start || m.date > end
-                        || !(m.from_id instanceof TLRPC.TL_peerUser) || m.from_id.user_id != owner || !m.out
-                        || !(m.peer_id instanceof TLRPC.TL_peerChannel) || m.peer_id.channel_id != -dialog) continue;
-                if (allowed(new MessageObject(account, m, false, false)) && !add(m)) return;
+                if (m instanceof TLRPC.TL_messageEmpty || m.date <= 0 || m.date > end) continue;
+                if (m.date < start) { beforeStart = true; continue; }
+                if (!(m.from_id instanceof TLRPC.TL_peerUser) || m.from_id.user_id != owner || !m.out
+                        || MessageObject.getDialogId(m) != dialog) continue;
+                if (allowed(new MessageObject(account, m, false, false))) {
+                    if (!add(m)) return;
+                    if (ledger.ordered.size() >= OwnMessagePeriod.MAX_MESSAGES) { limited = true; break; }
+                }
             }
             progress.setMessage(tr("Подходящих сообщений ", "Eligible messages ") + ledger.ordered.size()
                     + tr(" · страниц ", " · pages ") + (ledger.pages + 1));
-            if (result.messages.isEmpty() || result instanceof TLRPC.TL_messages_messages) preview();
+            if (beforeStart || limited || result.messages.isEmpty() || result instanceof TLRPC.TL_messages_messages) preview();
+            else if (ledger.pages >= 100 && !ledger.ordered.isEmpty()) { limited = true; preview(); }
             else if (cursor == Integer.MAX_VALUE || !ledger.advance(cursor)) {
                 finish(tr("Поиск не закончен. Выберите меньший период. Ничего не удалено.",
                         "Incomplete scan. Choose a shorter period. Nothing deleted."));
@@ -308,12 +387,16 @@ public final class OwnHistory {
         DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
         String scope = (server ? tr("Поиск на сервере", "Server search") : tr("Только загруженные", "Loaded only"))
                 + "\n" + ChannelToolsPolicy.safeName(chatName) + " (" + dialog + ")"
-                + "\n" + (start == 0 ? tr("Вся загруженная история", "All loaded history")
+                + (channel && ChatObject.isForum(mc.getChat(-dialog)) ? tr(" · все темы", " · all topics") : "")
+                + "\n" + (start == 0 ? (server ? tr("За всё время", "All time") : tr("Вся загруженная история", "All loaded history"))
                 : dates.format(new Date(start * 1000L)) + " — " + dates.format(new Date(end * 1000L)));
-        parent.showDialog(box().setTitle(tr("Удалить для всех?", "Delete for everyone?"))
-                .setMessage(scope + "\n" + tr("Ваших сообщений ", "Your messages ") + ledger.ordered.size()
-                        + tr("\n\nАльбомы, закреплённые и защищённые сообщения исключены. Удаление необратимо. Остановка не вернёт уже удалённое.",
-                            "\n\nAlbums, pinned and protected messages are excluded. Deletion is irreversible. Stopping cannot undo completed batches."))
+        parent.showDialog(box().setTitle(forAll ? tr("Удалить для всех?", "Delete for everyone?")
+                : tr("Удалить только у вас?", "Delete only for you?"))
+                .setMessage(scope + "\n" + (onlyMedia ? tr("Медиа и файлы ", "Media and files ") : tr("Ваших сообщений ", "Your messages ")) + ledger.ordered.size()
+                        + (limited ? tr("\nДостигнут лимит. Только найденная часть. Для продолжения понадобится новый поиск.",
+                            "\nLimit reached. Only these matches are included. Search again to continue.") : "")
+                        + tr("\n\nАльбомы, закреплённые, платные и защищённые сообщения исключены. Удаление необратимо. Остановка не вернёт уже удалённое.",
+                            "\n\nAlbums, pinned, paid and protected messages are excluded. Deletion is irreversible. Stopping cannot undo completed batches."))
                 .setNegativeButton(tr("Отмена", "Cancel"), null)
                 .setPositiveButton(tr("Удалить", "Delete"), (d, i) -> {
                     if (ledger.sealed || !valid()) return;
@@ -335,11 +418,19 @@ public final class OwnHistory {
         if (!running() || !ledger.sealed || !ownsWrite || inFlight) { stop(); return; }
         ArrayList<Integer> ids = ledger.batch();
         if (ids.isEmpty()) { finish(tr("Очередь завершена.", "Queue completed.")); return; }
-        TLRPC.TL_channels_getMessages lookup = new TLRPC.TL_channels_getMessages();
-        lookup.channel = mc.getInputChannel(-dialog);
-        if (!(lookup.channel instanceof TLRPC.TL_inputChannel) || lookup.channel.channel_id != -dialog) { changed(); return; }
-        lookup.id.addAll(ids);
-        read(lookup, response -> {
+        TLObject request;
+        if (channel) {
+            TLRPC.TL_channels_getMessages lookup = new TLRPC.TL_channels_getMessages();
+            lookup.channel = mc.getInputChannel(-dialog);
+            if (!(lookup.channel instanceof TLRPC.TL_inputChannel) || lookup.channel.channel_id != -dialog) { changed(); return; }
+            lookup.id.addAll(ids);
+            request = lookup;
+        } else {
+            TLRPC.TL_messages_getMessages lookup = new TLRPC.TL_messages_getMessages();
+            lookup.id.addAll(ids);
+            request = lookup;
+        }
+        read(request, response -> {
             HashSet<Integer> pendingIds = new HashSet<>(ids);
             if (response.messages.size() != ids.size()) { changed(); return; }
             for (TLRPC.Message m : response.messages) {
@@ -365,23 +456,34 @@ public final class OwnHistory {
             stop();
             return;
         }
-        TLRPC.TL_channels_deleteMessages request = new TLRPC.TL_channels_deleteMessages();
-        request.channel = mc.getInputChannel(-dialog);
-        if (!(request.channel instanceof TLRPC.TL_inputChannel) || request.channel.channel_id != -dialog) { changed(); return; }
-        request.id.addAll(ids);
+        TLObject mutation;
+        if (channel) {
+            TLRPC.TL_channels_deleteMessages request = new TLRPC.TL_channels_deleteMessages();
+            request.channel = mc.getInputChannel(-dialog);
+            if (!(request.channel instanceof TLRPC.TL_inputChannel) || request.channel.channel_id != -dialog) { changed(); return; }
+            request.id.addAll(ids);
+            mutation = request;
+        } else {
+            TLRPC.TL_messages_deleteMessages request = new TLRPC.TL_messages_deleteMessages();
+            request.revoke = forAll;
+            request.id.addAll(ids);
+            mutation = request;
+        }
         submitted += ids.size();
         inFlight = true;
         // Never repeat or cancel a dispatched mutation. Cache changes follow a server response only.
-        cm.sendRequest(request, (result, error) -> {
+        cm.sendRequest(mutation, (result, error) -> {
             final boolean ok = error == null && result instanceof TLRPC.TL_messages_affectedMessages;
             if (ok && sameAccount()) {
-                mc.makuOwnHistoryPts(owner, -dialog, (TLRPC.TL_messages_affectedMessages) result);
+                TLRPC.TL_messages_affectedMessages affected = (TLRPC.TL_messages_affectedMessages) result;
+                if (channel) mc.makuOwnHistoryPts(owner, -dialog, affected);
+                else mc.processNewDifferenceParams(-1, affected.pts, -1, affected.pts_count);
             }
             AndroidUtilities.runOnUIThread(() -> {
                 inFlight = false;
                 if (ok && sameAccount()) {
                     ledger.ack(ids);
-                    mc.deleteMessages(new ArrayList<>(ids), null, null, dialog, 0, true, ChatActivity.MODE_DEFAULT, true);
+                    mc.deleteMessages(new ArrayList<>(ids), null, null, dialog, 0, forAll, ChatActivity.MODE_DEFAULT, true);
                 }
                 if (!running()) { stop(); return; }
                 if (!ok) {

@@ -6,6 +6,11 @@ public final class NewbiePeriod {
     public static final int DEFAULT_DAYS = 90;
     private NewbiePeriod() {}
 
+    /** Desktop 1.2 fallback. This is a separate, approximate badge, never a membership date. */
+    static boolean estimateById(long user, long messageDate, long now) {
+        return user > 0 && messageDate > 0 && messageDate <= now && (user & 0xffff_ffffL) > 3_900_000_000L;
+    }
+
     public static boolean valid(int days) { return days >= 1 && days <= 36500; }
 
     public static int parse(String value) {

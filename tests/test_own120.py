@@ -82,6 +82,17 @@ public class OwnLedgerCheck {
         self.assertIn('request.id.addAll(ids)',JAVA)
         self.assertIn('ChatActivity.MODE_DEFAULT, true)',JAVA)
         self.assertIn('cm.cancelRequest(readToken, true)',JAVA)
+        self.assertIn('TLRPC.TL_messages_getMessages lookup',JAVA)
+        self.assertIn('TLRPC.TL_messages_deleteMessages request',JAVA)
+        self.assertIn('request.revoke = forAll;',JAVA)
+        self.assertIn('m.peer_id.user_id == dialog',JAVA)
+        self.assertIn('m.peer_id.chat_id == -dialog',JAVA)
+        self.assertIn('if (onlyMedia &&',JAVA)
+        self.assertIn('OwnMessagePeriod.canRevoke',JAVA)
+        self.assertIn('TLRPC.TL_messageMediaPaidMedia',JAVA)
+        self.assertIn('server ? tr("За всё время"',JAVA)
+        self.assertIn('ledger.ordered.size() >= OwnMessagePeriod.MAX_MESSAGES',JAVA)
+        self.assertNotIn('server && start == 0',JAVA)
 
     def test_bounded_private_cleanup(self):
         # Compile and exercise the real overlay against an in-memory Telegram callback/queue.
@@ -198,6 +209,59 @@ public class BoundedCheck {
         self.assertIn('mc.makuDeleteConfirmedDialog(owner, p.id, p.top,',tools)
         self.assertIn('token == generation && cleaning && active() && visible(p.id)',tools)
         self.assertNotIn('.deleteDialog(',own120.BOUNDED_DELETE)
+
+    def test_media_and_keyword_privacy(self):
+        tools = (SRC/'ChannelTools.java').read_text(encoding='utf-8')
+        for guard in ['MakuSettings.rejectSearch(', 'MakuSettings.shouldConcealMessage(',
+                      'MakuSettings.rejectRow(', 'm.noforwards', 'MakuDialogs.isSecret(account, did)',
+                      'TL_messageEntitySpoiler', 'TL_messageMediaPaidMedia', 'shown.isHiddenSensitive()',
+                      'p.preview.clear()', 'p.hits = null', 'if (visualGeneration != token || !active()) return;']:
+            self.assertIn(guard, tools)
+        for hook in ['TL_inputMessagesFilterDocument()', 'item.score < (item.exact ? 74 : 76)',
+                     'getStrippedPhotoBitmap(size.bytes, "")', 'referenceVideo(reader, ms, refs)',
+                     'q.users_only = true;', 'fastSearch.isChecked()', 'incoming.isChecked() && m.out',
+                     'mc.getAllDialogs()', 'q.offset_rate = rate;', 'mc.getChatFull(-id)',
+                     'tool == Tool.BOTS ? 12 : 6', 'ChannelToolsPolicy.staleBot(']:
+            self.assertIn(hook, tools)
+        self.assertNotIn('.uploadFile(', tools)
+        self.assertNotIn('.loadFile(', tools)
+
+    def test_minimized_scan_lifecycle(self):
+        src = (SRC / 'ChannelTools.java').read_text(encoding="utf-8")
+        a = src.index('    static boolean canMinimize(')
+        b = src.index('    private boolean active()', a)
+        code = '''public class ScanLifecycle {
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+''' + src[a:b] + '''
+    public static void main(String[] args) {
+        check(canMinimize(true,false,false,false,false));
+        check(canMinimize(false,false,false,false,true));
+        check(!canMinimize(false,false,false,false,false));
+        check(!canMinimize(true,true,false,false,true));
+        check(!canMinimize(true,false,true,false,true));
+        check(!canMinimize(true,false,false,true,true));
+        check(canContinue(true,false,true,true,true,true));
+        check(canContinue(true,true,false,false,true,true));
+        check(!canContinue(true,true,true,true,true,true));
+        check(!canContinue(true,false,true,false,true,true));
+        check(!canContinue(true,false,true,true,true,false));
+        check(!canContinue(true,false,true,true,false,true));
+        check(!canContinue(false,false,true,true,true,true));
+    }
+}
+'''
+        with tempfile.TemporaryDirectory() as work:
+            path = pathlib.Path(work)/'ScanLifecycle.java'
+            path.write_text(code, encoding='utf-8')
+            subprocess.run(['javac','--release','17','-encoding','UTF-8','-d',work,str(path)],check=True)
+            subprocess.run(['java','-cp',work,'ScanLifecycle'],check=True)
+        for hook in ['task.cover == parent', 'task.owner != owner', 'task.restore()',
+                     'NotificationCenter.appDidLogout', 'getNotificationCenter().removeObserver(logout',
+                     'getParentLayout().getBackgroundFragment() != this', 'cover.finishFragment()',
+                     'if (cover == null || cleaning || closing || !valid())', 'cancelRunOnUIThread(taskTick)',
+                     'watchedSettings.unregisterOnSharedPreferenceChangeListener(privacyChanged)',
+                     'taskProgress.setText(tool.title()', 'if (destroyed || closing) return;']:
+            self.assertIn(hook, src)
 
     def test_incompatible_overlay_rejected(self):
         with self.assertRaises(ValueError):

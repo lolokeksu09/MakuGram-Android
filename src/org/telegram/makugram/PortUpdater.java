@@ -3,7 +3,7 @@ package org.telegram.makugram;
 
 import android.app.*;
 import android.content.*;
-import android.content.pm.*;
+import org.telegram.messenger.UserConfig;
 import android.net.Uri;
 import android.os.Build;
 import android.widget.Toast;
@@ -20,11 +20,14 @@ import org.telegram.ui.ActionBar.BaseFragment;
 public final class PortUpdater {
     private static final String API="https://api.github.com/repos/lolokeksu09/MakuGram-Android/releases/latest";
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
-    private static final long LIMIT=512L*1024*1024;
+    private static final long LIMIT=UpdatePackage.LIMIT;
+    private static final String APK="application/vnd.android.package-archive";
+    private static final int PICK=21817;
+    private static final java.util.WeakHashMap<BaseFragment,Long> pending=new java.util.WeakHashMap<>();
     private static final java.util.concurrent.atomic.AtomicBoolean busy=new java.util.concurrent.atomic.AtomicBoolean();
 
     private static boolean valid(BaseFragment p,long id,Activity host) {
-        return !host.isFinishing() && p.getParentActivity()==host && !p.isPaused() && id==Port120.owner(p.getCurrentAccount());
+        return id>0 && UserConfig.selectedAccount==p.getCurrentAccount() && !host.isFinishing() && p.getParentActivity()==host && !p.isPaused() && id==Port120.owner(p.getCurrentAccount());
     }
     private static long transfer(String address,OutputStream output,long limit) throws IOException {
         URL url=new URL(address);
@@ -42,12 +45,7 @@ public final class PortUpdater {
                 }
                 if(code!=200) throw new IOException("HTTP "+code);
                 try(InputStream in=c.getInputStream()){
-                    byte[] buf=new byte[65536]; int n;long size=0;
-                    while((n=in.read(buf))!=-1) {
-                        size+=n;if(size>limit)throw new IOException("Too large");
-                        output.write(buf,0,n);
-                    }
-                    return size;
+                    return UpdatePackage.copy(in,output,limit);
                 }
             }finally{c.disconnect();}
         }
@@ -58,12 +56,13 @@ public final class PortUpdater {
         Activity host=p.getParentActivity();
         if(host==null||user<=0)return;
         SharedPreferences pref=MakuSettings.prefs(host,user);
-        if(!manual && (!Port120.flag(a,"autoUpdate",false)
-                || System.currentTimeMillis()-pref.getLong("updateCheck",0)<86400000L))return;
+        if (!manual && !Port120.flag(a,"autoUpdate",false)) return;
+        if(!manual && System.currentTimeMillis()-pref.getLong("updateCheck",0)<86400000L)return;
         if(!busy.compareAndSet(false,true)){if(manual)notice(host,"Проверка уже идёт","Update in progress");return;}
         if(manual)notice(host,"Проверяю релизы…","Checking releases…");
         queue.execute(()->{
             try {
+                cleanup(host);
                 ByteArrayOutputStream body=new ByteArrayOutputStream();
                 long bytes=transfer(API,body,1048576);
                 if(bytes<0){if(manual)notice(host,"Релизов для Android пока нет","No Android releases yet");return;}
@@ -95,7 +94,7 @@ public final class PortUpdater {
                             .setPositiveButton(android.R.string.ok,(d,w)->{
                                 if(valid(p,user,host)&&busy.compareAndSet(false,true)){
                                     notice(host,"Загрузка APK…","Downloading APK…");
-                                    queue.execute(()->download(p,user,host,url,size));
+                                    queue.execute(()->prepare(p,user,host,url,size,null));
                                 }
                             }).create());
                 });
@@ -103,33 +102,92 @@ public final class PortUpdater {
             finally{pref.edit().putLong("updateCheck",System.currentTimeMillis()).apply();busy.set(false);}
         });
     }
-    @SuppressWarnings("deprecation")
-    private static void download(BaseFragment p,long user,Activity host,String url,long size){
-        File file=new File(host.getFilesDir(),"cache/maku-update.apk");
-        try{
-            file.getParentFile().mkdirs();
-            try(FileOutputStream output=new FileOutputStream(file)){
-                if(size<=0||transfer(url,output,size)!=size)throw new IOException();
-            }
-            PackageManager pm=host.getPackageManager();
-            PackageInfo old=pm.getPackageInfo(host.getPackageName(),PackageManager.GET_SIGNATURES);
-            PackageInfo fresh=pm.getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
-            if(fresh==null||!PortPolicy.newer(old.packageName,version(old),fresh.packageName,version(fresh))
-                    ||old.signatures==null||old.signatures.length==0||!Arrays.equals(old.signatures,fresh.signatures))throw new SecurityException();
-            AndroidUtilities.runOnUIThread(()->{
-                if(!valid(p,user,host))return;
-                try{
-                    Uri uri=FileProvider.getUriForFile(host,ApplicationLoader.getApplicationId()+".provider",file);
-                    host.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                }catch(RuntimeException e){notice(host,"Установщик Android недоступен","Android installer unavailable");}
-            });
-        }catch(Exception e){
-            file.delete();
-            notice(host,"APK не загружен или не прошёл проверку версии и подписи","Download failed or version/signature check failed");
-        }finally{busy.set(false);}
+    public static void pick(BaseFragment p) {
+        long user=Port120.owner(p.getCurrentAccount());
+        Activity host=p.getParentActivity();
+        if(host==null || !valid(p,user,host))return;
+        pending.put(p,user);
+        try {
+            p.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(APK)
+                    .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),PICK);
+        } catch(RuntimeException e) {
+            pending.remove(p);
+            notice(host,"Выбор APK недоступен","Cannot open package picker");
+        }
     }
-    private static long version(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
+
+    public static boolean result(BaseFragment p,int request,int code,Intent data) {
+        if(request!=PICK)return false;
+        Long user=pending.remove(p);
+        Activity host=p.getParentActivity();
+        if(user==null || code!=Activity.RESULT_OK || host==null || data==null)return true;
+        Uri uri=data.getData();
+        if(uri==null || !"content".equals(uri.getScheme()))return true;
+        host.getWindow().getDecorView().post(()->{
+            if(!valid(p,user,host))return;
+            if(!busy.compareAndSet(false,true)){notice(host,"Проверка уже идёт","Update in progress");return;}
+            notice(host,"Проверяю APK…","Checking package…");
+            queue.execute(()->prepare(p,user,host,null,0,uri));
+        });
+        return true;
+    }
+
+    private static File cleanup(Context c) throws IOException {
+        File dir=new File(c.getFilesDir(),"cache/maku-updates");
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException();
+        File[] entries=dir.listFiles();
+        if(entries!=null)for(File entry:entries)
+            if(entry.isFile() && entry.getName().startsWith("candidate-") && entry.getName().endsWith(".apk")
+                    && System.currentTimeMillis()-entry.lastModified()>86400000L)entry.delete();
+        return dir;
+    }
+
+    private static void prepare(BaseFragment p,long user,Activity host,String url,long size,Uri local){
+        File file=null;
+        try{
+            file=File.createTempFile("candidate-",".apk",cleanup(host));
+            try(FileOutputStream output=new FileOutputStream(file)){
+                if(local!=null){
+                    try(InputStream input=host.getContentResolver().openInputStream(local)){
+                        UpdatePackage.copy(input,output,LIMIT);
+                    }
+                } else if(size<=0||size>LIMIT||transfer(url,output,size)!=size)throw new IOException();
+            }
+            long code=UpdatePackage.inspect(host,file);
+            if(code<=0){
+                notice(host,"Эта сборка уже установлена или устарела","Already installed or out of date");
+                return;
+            }
+            File verified=file;
+            AndroidUtilities.runOnUIThread(()->offer(p,user,host,verified,code));
+            file=null; // The confirmation dialog now owns this private copy.
+        }catch(SecurityException e){
+            notice(host,"Проверьте доступ к APK, имя пакета и подпись. Установка отменена.","Check APK access, package and signing key. Install cancelled.");
+        }catch(Exception e){
+            notice(host,"Не удалось проверить APK","Unable to check APK");
+        }finally{
+            if(file!=null)file.delete();
+            busy.set(false);
+        }
+    }
+
+    private static void offer(BaseFragment p,long user,Activity host,File file,long version) {
+        if(!valid(p,user,host)){file.delete();return;}
+        boolean[] launched={false};
+        AlertDialog confirm=new AlertDialog.Builder(host).setTitle("MakuGram · "+version)
+                .setMessage(Port120.tr("Подпись совпадает. Открыть установщик Android?", "Signing key matches. Open Android installer?"))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(android.R.string.ok,(d,w)->{
+                    if(!valid(p,user,host))return;
+                    try{
+                        Uri uri=FileProvider.getUriForFile(host,ApplicationLoader.getApplicationId()+".provider",file);
+                        host.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,APK)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                        launched[0]=true;
+                    }catch(RuntimeException e){notice(host,"Установщик Android недоступен","Android installer unavailable");}
+                }).create();
+        if(p.showDialog(confirm, d->{if(!launched[0])file.delete();})==null)file.delete();
+    }
     private static void notice(Context c,String ru,String en){
         AndroidUtilities.runOnUIThread(()->Toast.makeText(c,Port120.tr(ru,en),Toast.LENGTH_LONG).show());
     }

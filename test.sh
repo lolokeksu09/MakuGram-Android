@@ -69,3 +69,8 @@ python3 tests/test_menu120.py
 python3 tests/test_author120.py
 python3 tests/test_notices120.py
 python3 tests/test_recent120.py
+python3 tests/test_desktop121.py
+javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/{LiveCrop,WallpaperCache}.java tests/org/telegram/makugram/WallpaperCacheTest.java
+java -cp "$work" org.telegram.makugram.WallpaperCacheTest
+python3 tests/test_privacy121.py
+python3 tests/test_selection121.py

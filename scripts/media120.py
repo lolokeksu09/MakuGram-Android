@@ -15,7 +15,7 @@ VISIBLE = '        contentView.backgroundView.setVisibility(visible ? View.VISIB
 CHAT = [
     (MENU, '''            if (chatMode == MODE_DEFAULT && !isSecretChat() && !isInPreviewMode()) {
                 boolean makuRuMedia = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
-                headerItem.lazilyAddSubItem(21812, android.R.drawable.ic_menu_gallery, makuRuMedia ? "Живые обои" : "Live wallpaper");
+                if (org.telegram.makugram.LiveWallpaper.enabled(currentAccount)) headerItem.lazilyAddSubItem(21812, android.R.drawable.ic_menu_gallery, makuRuMedia ? "Живые обои" : "Live wallpaper");
                 if (!isPeerNoForwards()) {
                     headerItem.lazilyAddSubItem(21813, android.R.drawable.ic_menu_edit, makuRuMedia ? "Создать картинку" : "Create quote image");
                 }
@@ -30,7 +30,7 @@ CHAT = [
     (RESULT, RESULT + '\n        if (org.telegram.makugram.LiveWallpaper.result(this,requestCode,resultCode,data)) return;'),
     (RESUME, RESUME + '\n        if (chatMode == MODE_DEFAULT && !isInPreviewMode()) org.telegram.makugram.LiveWallpaper.attach(this);'),
     (REMOVE, REMOVE + '\n        org.telegram.makugram.LiveWallpaper.detach(this);'),
-    (PAUSE, PAUSE + '\n        org.telegram.makugram.LiveWallpaper.detach(this);'),
+    (PAUSE, PAUSE + '\n        org.telegram.makugram.LiveWallpaper.pause(this);'),
     (INSETS, INSETS.replace('== backgroundView', '== backgroundView || child instanceof org.telegram.makugram.LiveBackdrop')),
     (TOPICS_PUSH, TOPICS_PUSH + ' && !(child instanceof org.telegram.makugram.LiveBackdrop)'),
     (CLIP, CLIP + '''
@@ -52,6 +52,7 @@ CHAT = [
 SET = 'public final class MakuSettingsActivity extends BaseFragment {'
 SETTINGS = [(SET, SET + '''
     @Override public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        if (org.telegram.makugram.PortUpdater.result(this,requestCode,resultCode,data)) return;
         if (!org.telegram.makugram.LiveWallpaper.result(this,requestCode,resultCode,data))
             super.onActivityResultFragment(requestCode,resultCode,data);
     }''')]

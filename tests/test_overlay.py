@@ -1104,7 +1104,8 @@ class AboutPageSourceTest(unittest.TestCase):
                     'https://github.com/lolokeksu09/MakuGram-Android/releases',
                     'https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('button(tr('), 8)
+        self.assertEqual(about.count('button(tr('), 9)
+        self.assertIn('PortUpdater.pick(this)', about)
         self.assertIn('compatible signing identity', about)
         self.assertIn('Do not uninstall the existing client', about)
         self.assertIn('A CI build is not a release', about)

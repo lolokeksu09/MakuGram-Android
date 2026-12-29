@@ -8,7 +8,7 @@ tools="$ANDROID_HOME/build-tools/${CURRENCY_TOOLS:-36.0.0}"
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir "$work/classes" "$work/dex"
 javac --release 17 -encoding UTF-8 -cp "$sdk" -d "$work/classes" \
-  src/org/telegram/makugram/{HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity}.java \
+  src/org/telegram/makugram/{HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity,DesktopOptions,UpdatePackage,PortPolicy,QuoteBoard}.java \
   src/org/telegram/makugram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan}.java \
   tests/org/telegram/makugram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java \
   tests/currency-ui/*.java
@@ -16,8 +16,14 @@ jar cf "$work/classes.jar" -C "$work/classes" .
 "$tools/d8" --min-api 34 --lib "$sdk" --output "$work/dex" "$work/classes.jar"
 keytool -genkeypair -keystore "$work/fixture.jks" -alias fixture -storepass android -keypass android \
   -keyalg RSA -keysize 2048 -validity 2 -dname CN=Fixture
-for version in 101 102; do
+# The old fixture contains the new signed fixture so we can exercise the real archive reader.
+mkdir "$work/assets"
+for version in 102 101; do
   "$tools/aapt2" link --version-code "$version" -I "$sdk" --manifest tests/currency-ui/AndroidManifest.xml -o "$work/ui.apk"
+  if [[ "$version" == 101 ]]; then
+    cp "$work/check-102.apk" "$work/assets/newer.apk"
+    (cd "$work" && zip -q ui.apk assets/newer.apk)
+  fi
   (cd "$work/dex" && zip -q "$work/ui.apk" classes.dex)
   "$tools/zipalign" -f 4 "$work/ui.apk" "$work/aligned.apk"
   "$tools/apksigner" sign --ks "$work/fixture.jks" --ks-pass pass:android --out "$work/check-$version.apk" "$work/aligned.apk"

@@ -64,7 +64,7 @@ def menu(s):
         if (makuFormatting) {
             for (int mi=0; mi<menu.size(); mi++) {
                 android.view.MenuItem m=menu.getItem(mi);
-                if (m.getGroupId()==R.id.menu_groupbolditalic) m.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM);
+                if (m != null && m.getGroupId()==R.id.menu_groupbolditalic) m.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM);
             }
         }''')
     supplement=''.join('                if ('+x+'Item != null && org.telegram.makugram.Port120.flag(currentAccount,"hideSelection'+x.title()+'",false)) '+x+'Item.setVisibility(View.GONE);\n' for x in SELECTION_ITEMS)
@@ -101,6 +101,76 @@ def currency(s):
             }''')
 
 
+TEXT_ITEMS = ('undo', 'redo', 'cut', 'copy', 'paste', 'pasteAsPlainText', 'selectAll')
+FORMATS = ('quote', 'spoiler', 'bold', 'italic', 'mono', 'strike', 'underline', 'link', 'date', 'regular')
+DIALOG_ITEMS = (('read', 'Read'), ('clear', 'ListClear'), ('block', 'Block'), ('addToFolder', 'Folder'))
+MENU_FLAG = 'org.telegram.makugram.Port120.flag(currentAccount,"hideMenu%s",false)'
+
+
+def extra_actions(s):
+    anchor = '                    if (' + MENU_FLAG % 'Delete' + ') headerItem.hideSubItem(delete_chat);'
+    rows = [anchor]
+    for key, action in [('Boost', 'boost_group'), ('Direct', 'open_direct')]:
+        rows.append('                    if (' + MENU_FLAG % key + ') headerItem.hideSubItem(' + action + ');')
+    s = once(s, anchor, '\n'.join(rows))
+
+    # Do not remove platform items. Android still queries the Copy id to resolve
+    # whether the user has selected text and may install formatting actions.
+    anchor = '    public boolean extendActionMode(Menu menu) {'
+    rows = [anchor]
+    for item in TEXT_ITEMS:
+        key = 'paste' if item == 'pasteAsPlainText' else item
+        rows.append(f'''        if (org.telegram.makugram.Port120.flag(currentAccount,"format_{key}",false)) {{
+            android.view.MenuItem makuItem = menu.findItem(android.R.id.{item});
+            if (makuItem != null) makuItem.setVisible(false);
+        }}''')
+    s = once(s, anchor, '\n'.join(rows))
+
+    # The attachment/editor ItemOptions adapter creates views in add(). Hiding
+    # items afterwards does not work there. Bold is no longer a reliable marker
+    # that the menu has already been populated.
+    marker = '''        if (menu.findItem(R.id.menu_bold) != null) {
+            return;
+        }'''
+    ids = ', '.join('R.id.menu_' + action for action in FORMATS)
+    s = once(s, marker, '''        for (int makuId : new int[]{''' + ids + '''}) {
+            if (menu.findItem(makuId) != null) return;
+        }''')
+    for action in FORMATS:
+        anchor = 'menu.add(R.id.menu_groupbolditalic, R.id.menu_' + action + ', order++,'
+        s = once(s, anchor, 'if (!org.telegram.makugram.Port120.flag(UserConfig.selectedAccount,"format_' + action + '",false)) ' + anchor)
+    return s
+
+
+def dialog_actions(s):
+    anchor = '        }\n    }\n\n    private boolean validateSlowModeDialog(long dialogId) {'
+    rows = []
+    for item, key in DIALOG_ITEMS:
+        rows.append('        if (' + item + 'Item != null && ' + MENU_FLAG % key + ') ' + item + 'Item.setVisibility(View.GONE);')
+    s = once(s, anchor, anchor.replace('        }\n', '        }\n' + '\n'.join(rows) + '\n'))
+    anchor = '        boolean hasFolders = communityId == 0 &&'
+    s = once(s, anchor, anchor + ' !' + MENU_FLAG % 'Folder' + ' &&')
+    anchor = '        if (!isCommunityCell) {\n            ActionBarMenuSubItem markAsUnreadItem ='
+    s = once(s, anchor, anchor.replace('!isCommunityCell', '!isCommunityCell && !' + MENU_FLAG % 'Read'))
+    anchor = 'filterOptions.add(R.drawable.msg_stories_archive, LocaleController.getString(R.string.ArchivedStories),'
+    return once(s, anchor, 'if (!' + MENU_FLAG % 'Stories' + ') ' + anchor)
+
+
+def profile_actions(s):
+    anchor = 'otherItem.addSubItem(channel_stories, R.drawable.msg_archive, LocaleController.getString(R.string.OpenChannelArchiveStories));'
+    if s.count(anchor) != 2:
+        raise ValueError('Expected channel story archive entries for both posting and editing permissions')
+    return s.replace(anchor, 'if (!' + MENU_FLAG % 'Stories' + ') ' + anchor)
+
+
+def attachments(s):
+    anchor = '                if (todoEnabled) {\n                    todoButton = buttonsCount++;'
+    return once(s, anchor, anchor.replace('todoEnabled', 'todoEnabled && !' + MENU_FLAG % 'Todo'))
+
+
 def apply(root):
-    path=root / JAVA / 'ui/ChatActivity.java'
-    path.write_text(currency(menu(path.read_text(encoding='utf-8'))), encoding='utf-8')
+    for name, patch in [('ChatActivity', lambda s: extra_actions(currency(menu(s)))),
+                        ('DialogsActivity', dialog_actions), ('ProfileActivity', profile_actions),
+                        ('Components/ChatAttachAlert', attachments)]:
+        path = root / JAVA / ('ui/' + name + '.java')
+        path.write_text(patch(path.read_text(encoding='utf-8')), encoding='utf-8')

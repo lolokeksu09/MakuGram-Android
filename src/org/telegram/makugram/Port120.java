@@ -23,6 +23,19 @@ public final class Port120 {
         catch(ClassCastException bad){return false;}
     }
     public static boolean ghost(int a,String key) {return flag(a,"ghostMode",false)||flag(a,key,false);}
+    static void applyGhost(int account,long user,SharedPreferences prefs,int mask) {
+        if (user<=0 || owner(account)!=user || UserConfig.selectedAccount!=account) return;
+        int before=DesktopOptions.mask(prefs);
+        DesktopOptions.setMask(prefs,mask);
+        if (((before ^ mask)&1)!=0) MessagesController.getInstance(account).makuPresenceChanged(user);
+    }
+    public static void makuAfterSend(int account,long captured) {
+        if (!DesktopOptions.canSignal(captured,owner(account),ghost(account,"ghostHideOnline"))) return;
+        org.telegram.tgnet.tl.TL_account.updateStatus request = new org.telegram.tgnet.tl.TL_account.updateStatus();
+        request.offline=true;
+        org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(request,
+                (response,error)->{});
+    }
     public static String registration(int a,long user){
         if(user<=0 || !flag(a,"estimateRegistration",false) || MakuSettings.streamerForAccount(app(),a)) return "";
         TLRPC.User u=MessagesController.getInstance(a).getUser(user);

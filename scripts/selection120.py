@@ -28,7 +28,7 @@ def chat(text):
         raise ValueError('Viewer selection snapshot missing')
     start = text.index(BATCH_START)
     end = text.index(BATCH_END, start)
-    body = once(text[start:end], BATCH_LIMIT, '''        if (count < 2 || count > MAKU_EXPANDED_SELECTION_LIMIT
+    body = once(text[start:end], BATCH_LIMIT, '''        if (count < 1 || count > MAKU_EXPANDED_SELECTION_LIMIT
                 || (count > MAKU_NATIVE_SELECTION_LIMIT && !makuExpandedSelectionValid())) return null;''')
     return text[:start] + body + '''
     public void makuForwardLargeViewerBatch(MessageObject current, PhotoViewer.PhotoViewerProvider provider,
@@ -52,8 +52,8 @@ def viewer(text):
                         final boolean ruLarge = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
                         showAlertDialog(new AlertDialog.Builder(parentActivity)
                                 .setTitle((ruLarge ? "Выбрано медиа: " : "Media selected: ") + batch.size())
-                                .setMessage(ruLarge ? "Закрыть просмотр и выбрать один чат для пересылки?" :
-                                        "Close the viewer and choose one chat to forward these items?")
+                                .setMessage(ruLarge ? "Закрыть просмотр и выбрать получателей для пересылки?" :
+                                        "Close the viewer and choose recipients for these items?")
                                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                                 .setPositiveButton(LocaleController.getString(R.string.Forward), (di, which) -> {
                                     if (!isVisible || parentChatActivity != origin || currentMessageObject != media
@@ -92,7 +92,8 @@ MEDIA_HELPERS = '''
     private boolean makuLoadedMedia(MessageObject media, boolean deleting) {
         int acc = profileActivity.getCurrentAccount();
         if (media == null || media.messageOwner == null || media.currentAccount != acc || media.deleted
-                || media.getDialogId() != dialog_id || media.getId() <= 0 || media.getGroupId() != 0
+                || media.getDialogId() != dialog_id || media.getId() <= 0
+                || (media.getGroupId() != 0 && !org.telegram.makugram.MakuSettings.ordinaryViewerMedia(media))
                 || media.contentType != 0 || media.preview || media.scheduled || media.isQuickReply()
                 || media.isSecretMedia() || media.isEphemeral() || media.isPaid() || media.isSponsored()
                 || media.isStory() || media.isSending() || media.isEditing() || media.isSendError()
@@ -117,7 +118,7 @@ MEDIA_HELPERS = '''
                 && !org.telegram.makugram.MakuSettings.hideOrdinaryHistoryMessage(getContext(),acc,dialog_id < 0,media);
     }
 
-    private ArrayList<MessageObject> makuSharedSelection(boolean deleting) {
+    private ArrayList<MessageObject> makuSharedSelection(boolean deleting, boolean complete) {
         int count = selectedFiles[0].size();
         if (count < 100 || count > 1000 || !makuMediaScope() || (deleting && cantDeleteMessagesCount != 0)) return null;
         ArrayList<MessageObject> result = new ArrayList<>(count);
@@ -126,18 +127,22 @@ MEDIA_HELPERS = '''
             if (!makuLoadedMedia(media,deleting) || media.getId() != selectedFiles[0].keyAt(i)) return null;
             result.add(media);
         }
+        SharedMediaData photos = sharedMediaData[TAB_PHOTOVIDEO];
+        if (complete && !org.telegram.makugram.SelectionForward.wholeAlbums(result,photos.messages,
+                photos.filterType == FILTER_PHOTOS_AND_VIDEOS && !photos.isFrozen && !photos.loadingAfterFastScroll,
+                photos.startReached,photos.endReached[0])) return null;
         return result;
     }
 
     private boolean makuCanExtendMedia(MessageObject message) {
         int count = selectedFiles[0].size();
         return count >= 100 && count < 1000 && makuMediaScope() && makuLoadedMedia(message,false)
-                && (count > 100 || makuSharedSelection(false) != null);
+                && (count > 100 || makuSharedSelection(false,false) != null);
     }
 
     private boolean makuSameMediaSelection(ArrayList<MessageObject> approved, long owner, boolean deleting) {
         if (approved == null || profileActivity == null || owner != profileActivity.getUserConfig().getClientUserId()) return false;
-        ArrayList<MessageObject> current = makuSharedSelection(deleting);
+        ArrayList<MessageObject> current = makuSharedSelection(deleting,true);
         if (current == null || current.size() != approved.size()) return false;
         for (int i=0;i<approved.size();i++) if (current.get(i) != approved.get(i)) return false;
         return true;
@@ -151,10 +156,10 @@ MEDIA_HELPERS = '''
         if (id == -1) { closeActionMode(); return; }
         boolean deleting = id == delete;
         boolean ru = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
-        final ArrayList<MessageObject> snapshot = makuSharedSelection(deleting);
+        final ArrayList<MessageObject> snapshot = makuSharedSelection(deleting,true);
         if (snapshot == null || (id != forward && !deleting)) {
-            android.widget.Toast.makeText(getContext(),ru ? "Сократите выбор до 100 для этого действия" :
-                    "Reduce selection to 100 for this action", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(getContext(),ru ? "Выберите альбомы целиком или сократите выбор до 100" :
+                    "Select complete albums or reduce selection to 100", android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         final long owner = profileActivity.getUserConfig().getClientUserId();
@@ -163,7 +168,7 @@ MEDIA_HELPERS = '''
                 .setTitle((ru ? "Выбрано сообщений: " : "Selected messages: ") + snapshot.size())
                 .setMessage(deleting ? (ru ? "Перейти к удалению? Удалённые сообщения нельзя восстановить." :
                         "Continue to deletion? Deleted messages cannot be restored.") :
-                        (ru ? "Выберите один чат для черновика пересылки." : "Choose one chat for a forwarding draft."))
+                        (ru ? "Выберите чаты для пересылки." : "Choose chats for forwarding."))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .setPositiveButton(LocaleController.getString(R.string.OK), (dialog,which) -> AndroidUtilities.runOnUIThread(() -> {
                     if (makuSameMediaSelection(snapshot,owner,deleting) && !profileActivity.isPaused())
@@ -199,11 +204,17 @@ def shared(text):
             fragment.setDelegate((fragment1, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
                 if (makuConfirmedSelection != null) {
                     if (!makuSameMediaSelection(makuConfirmedSelection,makuOwner,false)
-                            || dids == null || dids.size() != 1 || dids.get(0) == null
-                            || message != null || !notify || scheduleDate != 0 || scheduleRepeatPeriod != 0
+                            || dids == null || dids.isEmpty() || dids.get(0) == null
                             || fragment1.getCurrentAccount() != profileActivity.getCurrentAccount()) return false;
                     final long destination = dids.get(0).dialogId;
-                    if (destination == 0 || destination == makuOwner || DialogObject.isEncryptedDialog(destination)
+                    if (dids.size() != 1 || destination == makuOwner || message != null
+                            || !notify || scheduleDate != 0 || scheduleRepeatPeriod != 0) {
+                        return org.telegram.makugram.SelectionForward.confirm(fragment1,dids,makuOwner,
+                                makuConfirmedSelection,false,message,notify,scheduleDate,scheduleRepeatPeriod,
+                                () -> makuSameMediaSelection(makuConfirmedSelection,makuOwner,false),
+                                () -> closeActionMode(false));
+                    }
+                    if (destination == 0 || dids.get(0).topicId != 0 || DialogObject.isEncryptedDialog(destination)
                             || profileActivity.getMessagesController().isMonoForum(destination)) return false;
                     if (destination < 0) {
                         TLRPC.Chat target = profileActivity.getMessagesController().getChat(-destination);
@@ -237,7 +248,7 @@ def apply(root):
         path = paths / rel
         pending[path] = operation(path.read_text())
     settings = root / JAVA / 'makugram/MakuSettingsActivity.java'
-    source = once(settings.read_text(), 'Выбор сохраняется в чате. Неполные альбомы', 'При расширенном выделении можно переслать до 1000 отдельных медиа в один чат после подтверждения. Неполные альбомы')
-    pending[settings] = once(source, 'Selection is retained in the chat. Partial albums', 'With expanded selection, confirm up to 1000 standalone media items to forward to one chat. Partial albums')
+    source = once(settings.read_text(), 'Выбор сохраняется в чате. Неполные альбомы', 'Выбор сохраняется в чате. При расширенном выделении можно переслать до 1000 медиа, включая целые альбомы, нескольким получателям. Неполные альбомы')
+    pending[settings] = once(source, 'Selection is retained in the chat. Partial albums', 'Selection is retained in the chat. Expanded selection supports up to 1000 media items including complete albums and multiple recipients. Partial albums')
     for path,content in pending.items():
         path.write_text(content)

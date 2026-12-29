@@ -9,7 +9,9 @@ public final class MakuSettings {
     private MakuSettings() {}
     private static final HistoryFilter.Cache HISTORY_SPAM_CACHE = new HistoryFilter.Cache();
     static SharedPreferences prefs(Context context, long userId) {
-        return HiddenStore.prefs(context, userId);
+        SharedPreferences p=HiddenStore.prefs(context,userId);
+        DesktopOptions.initialize(p);
+        return p;
     }
     public static boolean hiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode) {
         return HiddenStore.hiddenUsersEnabled(context, userId, mode);

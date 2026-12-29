@@ -49,6 +49,10 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 /** A local projection of loaded ordinary peers. Never change Telegram folders or pin order. */
 public final class MakuDialogs {
     private static final String FOLDERS = "localFolders120", SECRET = "localHidden120";
+    private static final String ENABLED = "secretArchiveFoldersEnabled", REVISION = "secretRevision121";
+    // Main-thread only. No UI or PIN is retained by a value. Process recreation always relocks.
+    private static final java.util.WeakHashMap<BaseFragment,MakuDialogPolicy.Access> grants =
+            new java.util.WeakHashMap<>();
     private static final String PINS = "gridPins120";
     private static final String CHATS = "favoriteDialogs120", CHANNELS = "favoriteChannels120";
     private final BaseFragment parent;
@@ -104,7 +108,51 @@ public final class MakuDialogs {
 
     public static Set<String> secretIds(int account) {
         SharedPreferences p = settings(account);
-        return p == null ? Collections.emptySet() : p.getStringSet(SECRET, Collections.emptySet());
+        return p == null || !foldersEnabled(p) ? Collections.emptySet() : p.getStringSet(SECRET, Collections.emptySet());
+    }
+
+    private static boolean foldersEnabled(SharedPreferences p) {
+        try {
+            // Owners who already used 1.2.0 keep their existing local folders protected.
+            return p.getBoolean(ENABLED, p.contains(FOLDERS) || p.contains(SECRET));
+        } catch (ClassCastException invalid) {
+            return true;
+        }
+    }
+
+    public static void lockFolders() {
+        grants.clear();
+    }
+
+    public static boolean canStay(BaseFragment page, int account, long did) {
+        if (!isSecret(account, did)) return true;
+        MakuDialogPolicy.Access access = grants.get(page);
+        SharedPreferences p = settings(account);
+        return p != null && page.getCurrentAccount() == account && account == UserConfig.selectedAccount
+                && access != null && access.matches(UserConfig.getInstance(account).getClientUserId(),
+                did, p.getLong(REVISION, 0), StreamerPreferences.enabled(p));
+    }
+
+    /** A link can request a private peer, never provide an unlock credential or an automatic action. */
+    public static boolean allowOpen(BaseFragment page, int account, long did) {
+        if (canStay(page, account, did)) return true;
+        long owner = UserConfig.getInstance(account).getClientUserId();
+        int message = page instanceof ChatActivity && page.getArguments() != null
+                ? Math.max(0, page.getArguments().getInt("message_id", 0)) : 0;
+        AndroidUtilities.runOnUIThread(() -> {
+            BaseFragment current = LaunchActivity.getLastFragmentIncludeMainTabs();
+            if (current == null || !ready(current,account) || ApplicationLoader.mainInterfacePaused
+                    || UserConfig.getInstance(account).getClientUserId() != owner || !isSecret(account,did)
+                    || current.getVisibleDialog() != null) return;
+            MakuDialogs self = new MakuDialogs(current, account);
+            if (!self.visible()) return;
+            for (String folder : self.names()) {
+                if (!self.members(folder).contains(Long.toString(did))) continue;
+                self.pin(folder, false, () -> self.open(did, folder, message));
+                break;
+            }
+        }, 120);
+        return false;
     }
 
     public static boolean isSecret(int account, long did) {
@@ -126,6 +174,7 @@ public final class MakuDialogs {
     }
 
     public static void switched(int previous, int next) {
+        lockFolders();
         SharedPreferences p = settings(next);
         if (p != null && UserConfig.isValidAccount(previous) && previous != next) {
             p.edit().putLong("previousAccountOwner", UserConfig.getInstance(previous).getClientUserId()).apply();
@@ -454,11 +503,21 @@ public final class MakuDialogs {
     }
 
     private void open(long did, String folder) {
+        open(did, folder, 0);
+    }
+
+    private void open(long did, String folder, int message) {
         if (!valid() || display(did, folder).isEmpty()) return;
         Bundle args = new Bundle();
         args.putLong(did > 0 ? "user_id" : "chat_id", Math.abs(did));
+        if (message > 0) args.putInt("message_id", message);
         parent.dismissCurrentDialog();
-        if (mc.checkCanOpenChat(args, parent)) parent.presentFragment(new ChatActivity(args));
+        if (!mc.checkCanOpenChat(args, parent)) return;
+        ChatActivity target = new ChatActivity(args);
+        if (folder != null && isSecret(account,did) && members(folder).contains(Long.toString(did))) {
+            grants.put(target, new MakuDialogPolicy.Access(owner, did, prefs.getLong(REVISION, 0)));
+        }
+        if (!parent.presentFragment(target)) grants.remove(target);
     }
 
     private View avatar(long did, int size) {
@@ -844,15 +903,47 @@ public final class MakuDialogs {
         return new java.util.TreeSet<>(prefs.getStringSet(FOLDERS, Collections.emptySet()));
     }
 
+    private void updateFolders(boolean enabled) {
+        if (!visible()) return;
+        lockFolders();
+        prefs.edit().putBoolean(ENABLED, enabled).putLong(REVISION, prefs.getLong(REVISION, 0) + 1).apply();
+        org.telegram.messenger.NotificationsController center =
+                org.telegram.messenger.NotificationsController.getInstance(account);
+        center.hideNotifications();
+        center.showNotifications();
+        refresh();
+        folderList();
+    }
+
+    private void confirmDisable(ArrayList<String> folders, int index, long revision) {
+        if (!visible() || prefs.getLong(REVISION, 0) != revision || !foldersEnabled(prefs)) return;
+        if (index == folders.size()) {
+            if (names().equals(new HashSet<>(folders))) updateFolders(false);
+            return;
+        }
+        pin(folders.get(index), false, () -> confirmDisable(folders, index + 1, revision));
+    }
+
     private void folderList() {
         if (!visible()) return;
         LinearLayout list = stack();
         TextView info = new TextView(host);
-        info.setText(tr("PIN скрывает чаты из обычных списков на этом устройстве. Ссылки, звонки, специальные режимы поиска и другие устройства могут показать их. Переписка не шифруется дополнительно.",
-                "PIN hides chats from ordinary lists on this device. Links, calls, special search modes and other devices may still show them. No additional message encryption."));
+        info.setText(tr("Папки скрывают чаты на этом устройстве. Для перехода по ссылке нужен PIN. Звонки, упоминания, отдельные экраны и другие устройства могут раскрыть данные. Дополнительного шифрования нет.",
+                "Folders hide chats locally. Opening a chat link requires its PIN. Calls, mentions, some screens and other devices can still reveal details. No extra encryption."));
         list.addView(info);
-        for (String folder : names()) command(list, folder, () -> pin(folder, false));
-        command(list, tr("Создать папку", "New folder"), () -> pin(null, true));
+        ArrayList<String> folders = new ArrayList<>(names());
+        if (foldersEnabled(prefs)) {
+            for (String folder : folders) command(list, folder + " · " + members(folder).size(), () -> pin(folder, false));
+            command(list, tr("Создать папку", "New folder"), () -> pin(null, true));
+            command(list, tr("Отключить папки", "Disable folders"), () ->
+                    show(box(tr("Вернуть чаты в списки?", "Show chats again?"))
+                    .setMessage(tr("Состав папок сохранится. Для отключения введите PIN каждой папки.",
+                            "Folder membership will be kept. Enter each folder’s PIN to disable protection."))
+                    .setPositiveButton(android.R.string.ok, (d,i) ->
+                            confirmDisable(folders, 0, prefs.getLong(REVISION, 0)))));
+        } else {
+            command(list, tr("Включить секретные папки", "Enable secret folders"), () -> updateFolders(true));
+        }
         show(box(tr("Секретные папки", "Secret folders")).setView(scroll(list)));
     }
 
@@ -860,20 +951,27 @@ public final class MakuDialogs {
         EditText field = new EditText(host);
         field.setHint(hint);
         field.setSingleLine(true);
-        field.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
         field.setSaveEnabled(false);
         if (android.os.Build.VERSION.SDK_INT >= 26) field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         return field;
     }
 
     private void pin(String existing, boolean create) {
-        if (!visible()) return;
+        pin(existing, create, null);
+    }
+
+    private void pin(String existing, boolean create, Runnable accepted) {
+        if (!visible() || !foldersEnabled(prefs)) return;
+        final boolean editing = create && existing != null;
+        final long revision = prefs.getLong(REVISION, 0);
         LinearLayout list = stack();
         EditText name = new EditText(host);
         name.setSingleLine(true);
         name.setHint(tr("Название", "Name"));
         name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)});
+        if (editing) name.setText(existing);
         if (create) {
             TextView warning = new TextView(host);
             warning.setText(tr("Запомните PIN. Без него нельзя открыть или убрать эту папку. Восстановить PIN в приложении нельзя.",
@@ -881,18 +979,19 @@ public final class MakuDialogs {
             list.addView(warning);
             list.addView(name);
         }
-        EditText code = pinField(tr("PIN от 6 до 12 цифр", "6–12 digit PIN"));
+        EditText code = pinField(tr("PIN или пароль, 6–32 символа", "PIN or password, 6–32 characters"));
         EditText confirm = pinField(tr("Повторите PIN", "Confirm PIN"));
         list.addView(code);
         if (create) list.addView(confirm);
-        AlertDialog dialog = show(box(create ? tr("Новая папка", "New folder") : existing).setView(scroll(list))
+        AlertDialog dialog = show(box(editing ? tr("Название и новый пароль", "Name and new password")
+                : create ? tr("Новая папка", "New folder") : existing).setView(scroll(list))
                 .setPositiveButton(android.R.string.ok, null));
         if (!dialog.isShowing()) return;
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         ok.setOnClickListener(v -> {
-            if (!valid()) return;
+            if (!valid() || revision != prefs.getLong(REVISION, 0) || streaming()) return;
             String folder = create ? name.getText().toString().trim() : existing;
-            if (folder.isEmpty() || names().contains(folder) == create) {
+            if (folder.isEmpty() || (create ? !folder.equals(existing) && names().contains(folder) : !names().contains(folder))) {
                 name.setError(tr("Укажите уникальное название", "Enter a unique name")); return;
             }
             if (code.length() < 6 || (create && !TextUtils.equals(code.getText(), confirm.getText()))) {
@@ -903,7 +1002,7 @@ public final class MakuDialogs {
                 code.setError(tr("Повторите через несколько секунд", "Try again in a few seconds"));
                 return;
             }
-            String key = "localPin120." + folder;
+            String key = "localPin120." + (editing ? existing : folder);
             String saved = prefs.getString(key, "");
             char[] chars = new char[code.length()];
             code.getText().getChars(0, chars.length, chars, 0);
@@ -922,7 +1021,8 @@ public final class MakuDialogs {
                 }
                 String token = result;
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (!dialog.isShowing() || !valid() || !prefs.getString(key, "").equals(saved)) return;
+                    if (!dialog.isShowing() || !valid() || streaming() || revision != prefs.getLong(REVISION, 0)
+                            || !prefs.getString(key, "").equals(saved)) return;
                     ok.setEnabled(true);
                     if (token == null) { say(tr("PIN недоступен на этом устройстве", "PIN unsupported on this device")); return; }
                     if (token.isEmpty()) {
@@ -931,10 +1031,23 @@ public final class MakuDialogs {
                         return;
                     }
                     Set<String> current = names();
-                    if (create) current.add(folder);
-                    prefs.edit().putStringSet(FOLDERS, current).putString(key, token).remove(lock).apply();
+                    SharedPreferences.Editor change = prefs.edit().remove(lock);
+                    if (create) {
+                        if (editing && !existing.equals(folder)) {
+                            current.remove(existing);
+                            change.putStringSet("localPeers120." + folder, new HashSet<>(members(existing)));
+                            change.remove("localPeers120." + existing).remove(key).remove("localRetry120." + existing);
+                        }
+                        current.add(folder);
+                        change.putStringSet(FOLDERS, current).putString("localPin120." + folder, token)
+                                .putLong(REVISION, revision + 1);
+                        lockFolders();
+                    }
+                    change.apply();
                     dialog.dismiss();
-                    if (create) chooseMembers(folder); else unlocked(folder);
+                    if (accepted != null) accepted.run();
+                    else if (create && !editing) chooseMembers(folder);
+                    else unlocked(folder);
                 });
             }, "MakuFolderPin").start();
         });
@@ -945,6 +1058,7 @@ public final class MakuDialogs {
         LinearLayout list = stack();
         command(list, tr("Открыть", "Open"), () -> tiles(folder));
         command(list, tr("Выбрать чаты", "Select chats"), () -> chooseMembers(folder));
+        command(list, tr("Изменить название и пароль", "Edit name and password"), () -> pin(folder, true));
         command(list, tr("Убрать папку", "Remove folder"), () -> confirmRemoval(folder));
         show(box(folder).setView(list));
     }
@@ -956,24 +1070,110 @@ public final class MakuDialogs {
                 .setPositiveButton(tr("Вернуть чаты", "Show chats"), (d,i) -> saveMembers(folder, null)));
     }
 
+    private static final class FolderPeer {
+        long id;
+        String name, label, query;
+        int kind, size;
+        boolean archived;
+    }
+
     private void chooseMembers(String folder) {
         if (!visible()) return;
-        ArrayList<String> labels = new ArrayList<>();
-        ArrayList<String> ids = new ArrayList<>();
+        final long revision = prefs.getLong(REVISION, 0);
         Set<String> chosen = new HashSet<>(members(folder));
-        for (long id : allPeers()) {
-            String token = Long.toString(id);
-            String name = display(id, chosen.contains(token) ? folder : null);
-            if (!name.isEmpty()) {
-                labels.add(name);
-                ids.add(token);
-            }
+        Set<Long> archive = new HashSet<>();
+        for (TLRPC.Dialog row : mc.getDialogs(1)) if (row != null) archive.add(row.id);
+        Set<Long> candidates = allPeers();
+        for (String token : chosen) {
+            try { candidates.add(Long.parseLong(token)); } catch (NumberFormatException ignored) {}
         }
-        boolean[] checked = new boolean[ids.size()];
-        for (int i = 0; i < ids.size(); i++) checked[i] = chosen.contains(ids.get(i));
-        show(box(folder).setMultiChoiceItems(labels.toArray(new String[0]), checked, (d,i,on) -> {
-            if (on) chosen.add(ids.get(i)); else chosen.remove(ids.get(i));
-        }).setPositiveButton(android.R.string.ok, (d,i) -> saveMembers(folder, chosen)));
+        ArrayList<FolderPeer> rows = new ArrayList<>();
+        for (long id : candidates) {
+            boolean selected = chosen.contains(Long.toString(id));
+            TLRPC.Chat chat = id < 0 ? mc.getChat(-id) : null;
+            boolean joined = id > 0 || (chat != null && !ChatObject.isNotInChat(chat));
+            if (!selected && !MakuDialogPolicy.folderCandidate(owner, id, joined, isSecret(account,id))) continue;
+            String name = display(id, selected ? folder : null);
+            if (name.isEmpty()) continue;
+            FolderPeer row = new FolderPeer();
+            row.id = id;
+            row.name = name;
+            row.kind = id > 0 ? 2 : CHANNELS.equals(category(id)) ? 0 : 1;
+            row.size = chat == null ? 0 : Math.max(0, chat.participants_count);
+            row.archived = selected || archive.contains(id);
+            String handle = DialogObject.getPublicUsername(mc.getUserOrChat(id));
+            String kind = row.kind == 0 ? tr("Канал", "Channel") : row.kind == 1 ? tr("Группа", "Group") : tr("Чат", "Chat");
+            row.label = name + "\n" + kind + (row.size == 0 ? "" : " · " + row.size)
+                    + (TextUtils.isEmpty(handle) ? "" : " · @" + handle);
+            row.query = row.label.toLowerCase(Locale.ROOT);
+            rows.add(row);
+        }
+        rows.sort((a,b) -> MakuDialogPolicy.comparePeers(a.kind,b.kind,a.size,b.size,a.name,b.name));
+        LinearLayout content = stack();
+        EditText search = new EditText(host);
+        search.setSingleLine(true);
+        search.setHint(tr("Поиск по названию или @имени", "Search by name or @username"));
+        content.addView(search);
+        CheckBox all = new CheckBox(host);
+        all.setText(tr("Включить чаты вне архива", "Include chats outside Archive"));
+        all.setChecked(archive.isEmpty());
+        content.addView(all);
+        TextView count = new TextView(host);
+        content.addView(count);
+        ListView list = new ListView(host);
+        ArrayList<FolderPeer> visibleRows = new ArrayList<>();
+        BaseAdapter adapter = new BaseAdapter() {
+            public int getCount() {return visibleRows.size();}
+            public FolderPeer getItem(int position) {return visibleRows.get(position);}
+            public long getItemId(int position) {return getItem(position).id;}
+            public View getView(int position, View recycled, ViewGroup container) {
+                FolderPeer row = getItem(position);
+                LinearLayout item = new LinearLayout(host);
+                item.setGravity(Gravity.CENTER_VERTICAL);
+                item.setPadding(0, dp(5), 0, dp(5));
+                if (!valid() || streaming()) return item;
+                item.addView(avatar(row.id, 38), dp(38), dp(38));
+                CheckBox box = new CheckBox(host);
+                box.setText(row.label);
+                box.setMaxLines(2);
+                box.setEllipsize(TextUtils.TruncateAt.END);
+                box.setChecked(chosen.contains(Long.toString(row.id)));
+                box.setClickable(false);
+                box.setFocusable(false);
+                item.addView(box, new LinearLayout.LayoutParams(0,-2,1));
+                return item;
+            }
+        };
+        list.setAdapter(adapter);
+        Runnable filter = () -> {
+            String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            visibleRows.clear();
+            for (FolderPeer row : rows) {
+                if ((all.isChecked() || row.archived) && row.query.contains(query)) visibleRows.add(row);
+            }
+            count.setText(tr("Выбрано ", "Selected ") + chosen.size() + tr(" · найдено ", " · found ") + visibleRows.size());
+            adapter.notifyDataSetChanged();
+        };
+        list.setOnItemClickListener((parent, view, index, id) -> {
+            if (!valid() || streaming() || prefs.getLong(REVISION,0) != revision) return;
+            String token = Long.toString(id);
+            if (!chosen.remove(token)) chosen.add(token);
+            filter.run();
+        });
+        all.setOnCheckedChangeListener((button, checked) -> filter.run());
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int a, int b, int c) {}
+            public void onTextChanged(CharSequence value, int a, int b, int c) {}
+            public void afterTextChanged(Editable value) {filter.run();}
+        });
+        filter.run();
+        content.addView(list, new LinearLayout.LayoutParams(-1, Math.min(dp(380),
+                host.getResources().getDisplayMetrics().heightPixels / 2)));
+        AlertDialog chooser = show(box(folder).setView(content).setPositiveButton(android.R.string.ok, (d,i) -> {
+            if (prefs.getLong(REVISION,0) == revision) saveMembers(folder, chosen);
+        }));
+        if (chooser.getWindow() != null) chooser.getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     }
 
     private void saveMembers(String folder, Set<String> chosen) {
@@ -997,7 +1197,9 @@ public final class MakuDialogs {
             }
         }
         Set<String> wasHidden = secretIds(account);
-        edit.putStringSet(FOLDERS, folders).putStringSet(SECRET, total).apply();
+        lockFolders();
+        edit.putStringSet(FOLDERS, folders).putStringSet(SECRET, total)
+                .putLong(REVISION, prefs.getLong(REVISION, 0) + 1).apply();
         if (!wasHidden.containsAll(total)) {
             org.telegram.messenger.NotificationsController center =
                     org.telegram.messenger.NotificationsController.getInstance(account);

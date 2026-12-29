@@ -34,6 +34,29 @@ class RecentHistory(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT count(*) FROM reads WHERE owner=1').fetchone(),(50,))
         self.assertEqual(self.db.execute('SELECT count(*) FROM reads WHERE owner=2').fetchone(),(1,))
 
+    def test_channel_removal_and_same_millisecond_order(self):
+        self.db.executemany("INSERT INTO reads VALUES(?,?,?,77,'preview')",
+                            [(5,-9,10),(5,-9,11),(5,-8,10),(6,-9,10)])
+        query=re.search(r'rawQuery\("(SELECT peer,mid,[^"]+)"',src)[1]
+        self.assertEqual([r[:2] for r in self.db.execute(query,(5,))],[(-8,10),(-9,11),(-9,10)])
+        where=re.search(r'forgetChannel.+?delete\("reads","([^"]+)"',src,re.S)[1]
+        self.db.execute('DELETE FROM reads WHERE '+where,(5,-9))
+        self.assertCountEqual(self.db.execute('SELECT owner,peer,mid FROM reads').fetchall(),
+                              [(5,-8,10),(6,-9,10)])
+
+    def test_previews_and_recording_guards(self):
+        for token in ('ChatObject.getPublicUsername(chat)','msg.isPaid()','msg.hasMediaSpoilers()',
+                      'TL_messageEntitySpoiler','channel(a,user,did)==null','!eligible(a,user,did,post)',
+                      'getValidGroupedMessage(msg)','120000L : 3000L','token==revision(user)',
+                      'avatar.setForUserOrChat(chat,fallback)','bound!=row || !valid.getAsBoolean()',
+                      'MessagesStorage.getInstance(a).getMessage(row.peer,row.id)',
+                      'channel(a,user,row.peer)==null','!eligible(a,user,row.peer,msg)',
+                      'parent.getCurrentAccount()==a','!MakuSettings.streamerForAccount(c,a)',
+                      'thumb.setImageDrawable(null)','source.id!=row.id'):
+            self.assertIn(token,src)
+        self.assertLess(src.index('previews.execute('),src.index('MessagesStorage.getInstance('))
+        self.assertNotIn('.sendRequest(',src)
+
 
 if __name__ == '__main__':
     unittest.main()

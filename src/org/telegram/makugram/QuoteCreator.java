@@ -9,9 +9,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.*;
 import android.net.Uri;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextPaint;
+import org.telegram.tgnet.TLRPC;
 import android.text.TextUtils;
 import android.widget.*;
 import java.io.*;
@@ -23,19 +21,26 @@ import org.telegram.messenger.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 
-/** Square PNGs of eligible plain text. Recheck all selected rows before each export. */
+/** Square PNGs of eligible conversations. Recheck all selected rows before each export. */
 public final class QuoteCreator {
     private static final int SAVE = 21815;
-    private static final int[] COLORS = {0xff20314a,0xff592457,0xff234e48,0xff743e38,
-            0xff244885,0xff46326d,0xff2e3439,0xff141414};
+    private static final int BACKGROUND=21819;
     private static final WeakHashMap<BaseFragment, Pending> pending = new WeakHashMap<>();
 
     private static final class Row {
         final MessageObject source;
-        final String text, who;
+        final String text, who, name, time;
+        final boolean outgoing;
+        final int edit;
+        Bitmap image;
         Row(MessageObject source,String who) {
             this.source = source;
-            this.text = source.messageOwner.message;
+            this.text = body(source);
+            this.edit = source.messageOwner.edit_date;
+            this.time = new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault())
+                    .format(new java.util.Date(source.messageOwner.date*1000L));
+            this.name = sender(source,who);
+            this.outgoing = source.isOutOwner();
             this.who = who;
         }
     }
@@ -43,19 +48,75 @@ public final class QuoteCreator {
     private static final class Pending {
         final ArrayList<Row> rows;
         final long owner;
-        final int color;
-        Pending(ArrayList<Row> rows, long owner, int color) {
-            this.rows=rows; this.owner=owner; this.color=color;
+        QuoteBoard.Scene scene;
+        Pending(ArrayList<Row> rows, long owner) {
+            this.rows=rows; this.owner=owner;
         }
         boolean valid(ChatActivity chat) {
             if (owner<=0 || chat.getParentActivity()==null || UserConfig.selectedAccount!=chat.getCurrentAccount()
                     || UserConfig.getInstance(chat.getCurrentAccount()).getClientUserId()!=owner) return false;
             for (Row r:rows) {
-                if (!chat.messages.contains(r.source) || !LiveWallpaper.readable(chat,r.source)
-                        || !r.text.equals(r.source.messageOwner.message)) return false;
+                if (!chat.messages.contains(r.source) || !usable(chat,r.source)
+                        || r.edit!=r.source.messageOwner.edit_date || !r.text.equals(body(r.source))
+                        || !r.name.equals(sender(r.source,r.who))) return false;
             }
             return !rows.isEmpty();
         }
+    }
+
+    private static String body(MessageObject msg){
+        return msg.messageOwner.message==null ? "" : msg.messageOwner.message;
+    }
+    private static boolean usable(ChatActivity chat,MessageObject msg){
+        return !msg.deleted && !msg.isHiddenSensitive() && LiveWallpaper.readable(chat,msg)
+                && !MakuSettings.isMaskedIncomingMessage(chat.getParentActivity(),msg.currentAccount,msg);
+    }
+    private static String sender(MessageObject msg,String alias) {
+        long id=msg.getFromChatId();
+        MessagesController mc=MessagesController.getInstance(msg.currentAccount);
+        if(id>0){
+            TLRPC.User u=mc.getUser(id);
+            if(u!=null){
+                String full=((u.first_name==null?"":u.first_name)+" "+(u.last_name==null?"":u.last_name)).trim();
+                if(!full.isEmpty())return full;
+            }
+        }else if(id<0){
+            TLRPC.Chat group=mc.getChat(-id);
+            if(group!=null && !TextUtils.isEmpty(group.title))return group.title;
+        }
+        return alias;
+    }
+    private interface Source {InputStream open() throws IOException;}
+    private static Bitmap decode(Source bytes,int edge){
+        try {
+            BitmapFactory.Options opts=new BitmapFactory.Options();
+            opts.inJustDecodeBounds=true;
+            try(InputStream in=bytes.open()){BitmapFactory.decodeStream(in,null,opts);}
+            int side=Math.max(opts.outWidth,opts.outHeight);
+            if(side<=0 || side>32768)return null;
+            opts.inJustDecodeBounds=false;
+            opts.inSampleSize=1;
+            while(side/opts.inSampleSize>edge)opts.inSampleSize*=2;
+            try(InputStream in=bytes.open()){return BitmapFactory.decodeStream(in,null,opts);}
+        }catch(IOException|RuntimeException|OutOfMemoryError bad){return null;}
+    }
+    private static Bitmap thumbnail(MessageObject msg){
+        if(msg.type==MessageObject.TYPE_TEXT)return null;
+        FileLoader loader=FileLoader.getInstance(msg.currentAccount);
+        try {
+            if(msg.type==MessageObject.TYPE_PHOTO){
+                File photo=loader.getPathToMessage(msg.messageOwner);
+                if(photo!=null && photo.isFile())return decode(()->new FileInputStream(photo),768);
+            }
+            if(msg.photoThumbs!=null){
+                TLRPC.PhotoSize size=FileLoader.getClosestPhotoSizeWithSize(msg.photoThumbs,480);
+                if(size!=null)for(boolean cache:new boolean[]{true,false}){
+                    File file=loader.getPathToAttach(size,cache);
+                    if(file!=null && file.isFile())return decode(()->new FileInputStream(file),640);
+                }
+            }
+        }catch(RuntimeException ignored){}
+        return null;
     }
 
     public static void open(ChatActivity chat) {
@@ -69,14 +130,30 @@ public final class QuoteCreator {
         ordered.sort((a,b) -> Integer.compare(b.getId(),a.getId()));
         for (int i=0;i<Math.min(10,ordered.size());i++) {
             MessageObject msg=ordered.get(i);
-            if (msg.type!=MessageObject.TYPE_TEXT || !LiveWallpaper.readable(chat,msg)
-                    || TextUtils.isEmpty(msg.messageOwner.message) || msg.messageOwner.message.trim().isEmpty()) continue;
+            if (!usable(chat,msg)) continue;
+            if (msg.type==MessageObject.TYPE_TEXT) {
+                if (body(msg).trim().isEmpty())continue;
+            } else if(msg.type!=MessageObject.TYPE_PHOTO && msg.type!=MessageObject.TYPE_VIDEO && !msg.isGif())continue;
             String name=msg.isOutOwner() ? tr("Я","Me") : aliases.computeIfAbsent(msg.getFromChatId(),
                     sender -> tr("Собеседник ","Sender ")+(aliases.size()+1));
             rows.add(new Row(msg,name));
         }
+        LiveWallpaper.IO.execute(()->{
+            for(Row r:rows)r.image=thumbnail(r.source);
+            LiveWallpaper.MAIN.post(()->{
+                if(chat.getParentActivity()!=host||chat.isPaused()||UserConfig.selectedAccount!=chat.getCurrentAccount()
+                        || user<=0||Port120.owner(chat.getCurrentAccount())!=user)return;
+                rows.removeIf(r->!usable(chat,r.source)||!chat.messages.contains(r.source)
+                        ||r.edit!=r.source.messageOwner.edit_date || !r.text.equals(body(r.source))
+                        ||(r.image==null && r.text.trim().isEmpty()));
+                choose(chat,host,user,rows);
+            });
+        });
+    }
+
+    private static void choose(ChatActivity chat,Activity host,long user,ArrayList<Row> rows){
         if (rows.isEmpty()) {
-            toast(host,tr("В последних 10 сообщениях нет доступного текста","No usable text in the last ten messages"));
+            toast(host,tr("В последних 10 сообщениях нет доступных реплик","No usable messages in the last ten messages"));
             return;
         }
         Collections.reverse(rows);
@@ -85,7 +162,7 @@ public final class QuoteCreator {
         for (int i=0;i<rows.size();i++) {
             Row row=rows.get(i);
             int chars=row.text.codePointCount(0,row.text.length());
-            preview[i]=row.who+" · "+(chars>90 ? row.text.substring(0,row.text.offsetByCodePoints(0,90))+"…" : row.text);
+            preview[i]=row.who+" · "+row.time+" "+(row.image==null?"":"▣ ")+(chars>90 ? row.text.substring(0,row.text.offsetByCodePoints(0,90))+"…" : row.text);
             chosen[i]=i==rows.size()-1;
         }
         chat.showDialog(new AlertDialog.Builder(host).setTitle(tr("Реплики для картинки","Messages to include"))
@@ -93,7 +170,7 @@ public final class QuoteCreator {
                 .setPositiveButton(tr("Предпросмотр","Preview"),(d,w) -> {
                     ArrayList<Row> selected=new ArrayList<>();
                     for (int i=0;i<chosen.length;i++) if (chosen[i]) selected.add(rows.get(i));
-                    Pending item=new Pending(selected,user,0);
+                    Pending item=new Pending(selected,user);
                     LiveWallpaper.MAIN.post(() -> {
                         if (item.valid(chat)) preview(chat,item);
                         else toast(host,tr("Проверьте выбор сообщений","Check the message selection"));
@@ -103,24 +180,32 @@ public final class QuoteCreator {
 
     private static void preview(ChatActivity chat, Pending item) {
         Activity host=chat.getParentActivity();
-        Bitmap image;
-        try { image=draw(item); }
-        catch (OutOfMemoryError | IllegalArgumentException bad) { image=null; }
-        if (image==null) {
-            toast(host,tr("Текст не помещается. Выберите меньше сообщений.","The text does not fit. Select fewer messages."));
-            return;
+        if (item.scene==null) {
+            ArrayList<QuoteBoard.Layer> layers=new ArrayList<>();
+            for(Row r:item.rows)layers.add(new QuoteBoard.Layer(r.text,r.who,r.name,r.time,r.outgoing,r.image));
+            try{item.scene=new QuoteBoard.Scene(layers);}
+            catch(OutOfMemoryError|IllegalArgumentException bad){
+                toast(host,tr("Выберите меньше сообщений","Select fewer messages"));return;
+            }
         }
-        ImageView view=new ImageView(host);
-        view.setAdjustViewBounds(true);
-        view.setImageBitmap(image);
-        view.setContentDescription(tr("Картинка из переписки","Conversation image"));
-        final Bitmap picture=image;
+        QuoteBoard.Scene scene=item.scene;
+        LinearLayout body=new LinearLayout(host);
+        body.setOrientation(LinearLayout.VERTICAL);
+        QuoteBoard board=new QuoteBoard(host,scene);
+        int height=host.getResources().getDisplayMetrics().heightPixels;
+        int edge=Math.min(AndroidUtilities.dp(460),Math.round(height*.42f));
+        board.setContentDescription(tr("Перетащите реплику для перемещения","Drag a message to move it"));
+        LinearLayout.LayoutParams bounds=new LinearLayout.LayoutParams(-1,edge);
+        bounds.gravity=android.view.Gravity.CENTER_HORIZONTAL;
+        body.addView(board,bounds);
+        TextView hint=new TextView(host);
+        hint.setGravity(android.view.Gravity.CENTER);
+        hint.setText(tr("Перетащите реплику. Нажмите, чтобы поднять её.","Drag to reposition. Tap to bring to front."));
+        body.addView(hint);
+        HorizontalScrollView bar=new HorizontalScrollView(host);
+        LinearLayout buttons=new LinearLayout(host);bar.addView(buttons);body.addView(bar);
         AlertDialog dialog=new AlertDialog.Builder(host)
-                .setTitle(tr("Картинка","Image")+" · "+(item.color+1)+"/8")
-                .setView(view)
-                .setNeutralButton(tr("Другой фон","Next color"),(d,w) -> LiveWallpaper.MAIN.post(() -> {
-                    if (item.valid(chat)) preview(chat,new Pending(item.rows,item.owner,(item.color+1)%COLORS.length));
-                }))
+                .setView(body)
                 .setNegativeButton(tr("Сохранить","Save"),(d,w) -> {
                     if (!item.valid(chat)) return;
                     Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/png")
@@ -130,17 +215,57 @@ public final class QuoteCreator {
                     catch (RuntimeException e) { pending.remove(chat); fail(host); }
                 })
                 .setPositiveButton(tr("Поделиться","Share"),(d,w) -> {
-                    if (item.valid(chat)) write(chat,item,picture,null);
+                    if (item.valid(chat)) write(chat,item,null);
                 }).create();
+        command(buttons,"−10°",()->{scene.rotate(-10);board.invalidate();});
+        command(buttons,"+10°",()->{scene.rotate(10);board.invalidate();});
+        command(buttons,tr("Сброс","Reset"),()->{scene.reset();board.invalidate();});
+        command(buttons,tr("Фон","Background"),()->{
+            scene.color=(scene.color+1)%(QuoteBoard.TRANSPARENT+1);board.invalidate();
+        });
+        command(buttons,tr("Фото","Photo"),()->{
+            if(!item.valid(chat))return;
+            pending.put(chat,item);
+            try{
+                chat.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE),BACKGROUND);
+                dialog.dismiss();
+            }catch(RuntimeException unavailable){pending.remove(chat);fail(host);}
+        });
+        CheckBox names=new CheckBox(host);names.setText(tr("Имена авторов","Sender names"));
+        names.setChecked(scene.names);
+        names.setOnCheckedChangeListener((v,checked)->{scene.names=checked;board.invalidate();});
+        body.addView(names);
         chat.showDialog(dialog);
+    }
+    private static void command(LinearLayout list,String title,Runnable run){
+        Button b=new Button(list.getContext());
+        b.setText(title);b.setAllCaps(false);b.setOnClickListener(v->run.run());list.addView(b);
     }
 
     static boolean result(BaseFragment parent,int request,int code,Intent data) {
+        if(request==BACKGROUND){
+            Pending item=pending.remove(parent);
+            if(item==null || !(parent instanceof ChatActivity) || !item.valid((ChatActivity)parent))return true;
+            Activity host=parent.getParentActivity();
+            Uri uri=code==Activity.RESULT_OK && data!=null ? data.getData():null;
+            LiveWallpaper.IO.execute(()->{
+                Bitmap bg=uri!=null && "content".equals(uri.getScheme())
+                        ? decode(()->host.getContentResolver().openInputStream(uri),1600):null;
+                LiveWallpaper.MAIN.post(()->{
+                    if(parent.getParentActivity()!=host || parent.isPaused() || !item.valid((ChatActivity)parent))return;
+                    if(bg!=null){item.scene.photo=bg;item.scene.color=QuoteBoard.CUSTOM;}
+                    else if(uri!=null)toast(host,tr("Не удалось открыть фото","Cannot open image"));
+                    preview((ChatActivity)parent,item);
+                });
+            });
+            return true;
+        }
         if (request!=SAVE) return false;
         Pending item=pending.remove(parent);
         if (item!=null && code==Activity.RESULT_OK && data!=null && data.getData()!=null
                 && "content".equals(data.getData().getScheme()) && parent instanceof ChatActivity
-                && item.valid((ChatActivity)parent)) write((ChatActivity)parent,item,null,data.getData());
+                && item.valid((ChatActivity)parent)) write((ChatActivity)parent,item,data.getData());
         return true;
     }
 
@@ -148,13 +273,13 @@ public final class QuoteCreator {
         toast(host,tr("Не удалось сохранить PNG","Could not save PNG"));
     }
 
-    private static void write(ChatActivity chat,Pending item,Bitmap bitmap,Uri dest) {
+    private static void write(ChatActivity chat,Pending item,Uri dest) {
         Activity host=chat.getParentActivity();
         LiveWallpaper.IO.execute(() -> {
             File share=dest==null ? LiveWallpaper.outgoing(host,".png") : null;
             try (OutputStream out=dest!=null ? host.getContentResolver().openOutputStream(dest)
                     : new FileOutputStream(share)) {
-                Bitmap png=bitmap==null ? draw(item) : bitmap;
+                Bitmap png=item.scene.png();
                 if (png==null || out==null || !png.compress(Bitmap.CompressFormat.PNG,100,out)) throw new IOException();
             } catch (Exception | OutOfMemoryError bad) {
                 if (share!=null) share.delete();
@@ -167,42 +292,5 @@ public final class QuoteCreator {
                 else share.delete();
             });
         });
-    }
-
-    private static Bitmap draw(Pending item) {
-        TextPaint text=new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        text.setColor(Color.WHITE);
-        Paint name=new Paint(Paint.ANTI_ALIAS_FLAG);
-        name.setColor(0xffabe3ff);
-        name.setTextSize(26);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
-        ArrayList<StaticLayout> blocks=new ArrayList<>();
-        int total=0;
-        for (int size=52;size>=24;size-=2) {
-            blocks.clear();
-            text.setTextSize(size);
-            total=0;
-            for (Row row:item.rows) {
-                @SuppressWarnings("deprecation")
-                StaticLayout layout=new StaticLayout(row.text,text,902, Layout.Alignment.ALIGN_NORMAL,1.08f,0,false);
-                blocks.add(layout);
-                total+=layout.getHeight()+57;
-            }
-            if (total<=948) break;
-        }
-        if (total>948) return null;
-        Bitmap image=Bitmap.createBitmap(1080,1080,Bitmap.Config.ARGB_8888);
-        Canvas c=new Canvas(image);
-        Paint bg=new Paint();
-        bg.setShader(new LinearGradient(0,0,1080,1080,COLORS[item.color],0xff080c16,Shader.TileMode.CLAMP));
-        c.drawRect(0,0,1080,1080,bg);
-        c.translate(89,(1080-total)*.5f);
-        for (int i=0;i<blocks.size();i++) {
-            c.drawText(item.rows.get(i).who,0,25,name);
-            c.translate(0,36);
-            blocks.get(i).draw(c);
-            c.translate(0,blocks.get(i).getHeight()+21);
-        }
-        return image;
     }
 }

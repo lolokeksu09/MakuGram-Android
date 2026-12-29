@@ -9,6 +9,20 @@ public final class MakuDialogPolicyTest {
         if (!good) throw new AssertionError();
     }
     public static void main(String[] args) throws Exception {
+        MakuDialogPolicy.Access grant = new MakuDialogPolicy.Access(41, -18, 7);
+        require(grant.matches(41, -18, 7, false));
+        require(!grant.matches(41, -18, 7, true));
+        require(!grant.matches(42, -18, 7, false));
+        require(!grant.matches(41, 18, 7, false));
+        require(!grant.matches(41, -18, 8, false));
+        require(!MakuDialogPolicy.folderCandidate(11, 11, true, false));
+        require(!MakuDialogPolicy.folderCandidate(11, 777000, true, false));
+        require(!MakuDialogPolicy.folderCandidate(11, -7, true, true));
+        require(!MakuDialogPolicy.folderCandidate(11, -8, false, false));
+        require(MakuDialogPolicy.folderCandidate(11, -7, true, false));
+        require(MakuDialogPolicy.comparePeers(0,1,1,999,"Z","A") < 0);
+        require(MakuDialogPolicy.comparePeers(1,1,101,12,"Z","A") < 0);
+        require(MakuDialogPolicy.comparePeers(2,2,0,0,"an","Bo") < 0);
         ArrayList<Long> peers = MakuDialogPolicy.decode("11,-22,11,0,broken,17");
         require(peers.equals(Arrays.asList(11L, -22L, 17L)));
         require(MakuDialogPolicy.encode(peers).equals("11,-22,17"));

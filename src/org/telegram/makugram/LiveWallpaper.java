@@ -112,7 +112,69 @@ public final class LiveWallpaper {
         if (editor.current()) editor.menu();
     }
 
-    private String key(long id) { return "live.wallpaper." + id; }
+    private String key(long id) { return WallpaperCache.PREFIX + id; }
+
+    public static boolean enabled(int account) {
+        return Port120.flag(account,"liveWallpapersEnabled",true);
+    }
+
+    private boolean keepPlaying() {
+        return Port120.flag(account,"liveWallpapersKeepPlayingMinimized",false);
+    }
+
+    private void updateFlag(String key,boolean on) {
+        if(!current())return;
+        preferences.edit().putBoolean(key,on).apply();
+        if(parent instanceof ChatActivity)attach((ChatActivity)parent);
+        menu();
+    }
+
+    private void manageCache() {
+        final java.util.Map<String,?> before=preferences.getAll();
+        IO.execute(()->{
+            try {
+                WallpaperCache c=WallpaperCache.scan(directory(),before);
+                MAIN.post(()->{
+                    if(!current() || parent.isPaused())return;
+                    String total=android.text.format.Formatter.formatFileSize(host,c.used+c.unused);
+                    String free=android.text.format.Formatter.formatFileSize(host,c.unused);
+                    AlertDialog.Builder b=new AlertDialog.Builder(host)
+                        .setTitle(tr("Кэш живых обоев","Wallpaper cache"))
+                        .setMessage(tr("Всего ","Total ")+total+tr(". Не используется ",". Unused ")+free)
+                        .setNegativeButton(android.R.string.cancel,null);
+                    if(c.unused>0)b.setNeutralButton(tr("Удалить лишнее","Remove unused"),(d,i)->clearCache(c,false,before));
+                    if(c.used>0)b.setPositiveButton(tr("Сбросить все…","Reset all…"),(d,i)->MAIN.post(()->{
+                        if(current() && !parent.isPaused()) parent.showDialog(new AlertDialog.Builder(host)
+                            .setTitle(tr("Сбросить обои во всех чатах аккаунта?","Reset wallpapers in all chats on this account?"))
+                            .setMessage(tr("Локальные копии и кадрирование будут удалены. Для восстановления выберите исходные файлы заново.",
+                                    "Local copies and crops will be removed. Choose the source files again to restore them."))
+                            .setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(tr("Сбросить","Reset"),(v,k)->clearCache(c,true,before)).create());
+                    }));
+                    parent.showDialog(b.create());
+                });
+            }catch(IOException e){MAIN.post(this::error);}
+        });
+    }
+
+    private void clearCache(WallpaperCache c,boolean all,java.util.Map<String,?> before) {
+        if(!current() || parent.isPaused())return;
+        if(all) {
+            java.util.Map<String,?> now=preferences.getAll();
+            SharedPreferences.Editor edit=preferences.edit();
+            for(String key:before.keySet()) if(key.startsWith(WallpaperCache.PREFIX)
+                    && java.util.Objects.equals(before.get(key),now.get(key)))edit.remove(key);
+            edit.apply();
+            if(parent instanceof ChatActivity)attach((ChatActivity)parent);
+        }
+        IO.execute(()->{
+            int failed=c.remove(all,preferences.getAll());
+            MAIN.post(()->{
+                if(current())toast(host,failed==0?tr("Кэш очищен","Cache cleared"):
+                        tr("Часть файлов не удалена","Some files could not be removed"));
+            });
+        });
+    }
     private File directory() { return new File(host.getFilesDir(), "maku-live-" + owner); }
 
     private String saved(long id) {
@@ -130,6 +192,15 @@ public final class LiveWallpaper {
     private void menu() {
         ArrayList<CharSequence> labels = new ArrayList<>();
         ArrayList<Runnable> actions = new ArrayList<>();
+        if(peer==0) {
+            boolean on=enabled(account), play=keepPlaying();
+            labels.add(tr("Живые обои","Live wallpapers")+(on?tr(" · вкл."," · on"):tr(" · выкл."," · off")));
+            actions.add(()->updateFlag("liveWallpapersEnabled",!on));
+            labels.add(tr("Продолжать при сворачивании","Keep playing when minimized")+(play?tr(" · вкл."," · on"):tr(" · выкл."," · off")));
+            actions.add(()->updateFlag("liveWallpapersKeepPlayingMinimized",!play));
+            labels.add(tr("Размер и очистка кэша","Storage and cache cleanup"));
+            actions.add(this::manageCache);
+        }
         labels.add(tr("Выбрать MP4 или GIF", "Pick MP4 or GIF"));
         actions.add(this::pick);
         if (parent instanceof ChatActivity) {
@@ -166,7 +237,9 @@ public final class LiveWallpaper {
     private void save(String value) {
         if (!current()) return;
         String old = saved(peer);
-        preferences.edit().putString(key(peer), value).apply();
+        SharedPreferences.Editor edit=preferences.edit().putString(key(peer), value);
+        if(value!=null)edit.putBoolean("liveWallpapersEnabled",true);
+        edit.apply();
         if (parent instanceof ChatActivity) attach((ChatActivity)parent);
         if (old != null && (value == null || !file(old).equals(file(value)))) {
             File previous = file(old);
@@ -183,15 +256,38 @@ public final class LiveWallpaper {
         }
     }
 
-    public static void attach(ChatActivity chat) {
+    public static void pause(ChatActivity chat) {
+        int account=chat.getCurrentAccount();
+        if (ApplicationLoader.mainInterfacePaused && UserConfig.selectedAccount==account
+                && chat.isLastFragment() && enabled(account)
+                && Port120.flag(account,"liveWallpapersKeepPlayingMinimized",false)
+                && !MakuDialogs.isSecret(account,chat.getDialogId())
+                && !MakuSettings.streamerForAccount(ApplicationLoader.applicationContext,account)) return;
         detach(chat);
+    }
+
+    public static void attach(ChatActivity chat) {
         SizeNotifierFrameLayout root = chat.getContentView();
-        if (root == null || chat.getParentActivity() == null || chat.isSecretChat()) return;
+        if (root == null || chat.getParentActivity() == null || chat.isSecretChat()
+                || !enabled(chat.getCurrentAccount())) {detach(chat);return;}
         LiveWallpaper editor = new LiveWallpaper(chat);
-        if (!editor.current() || editor.peer == 0 || MakuSettings.streamerForAccount(editor.host,editor.account)) return;
+        if (!editor.current() || editor.peer == 0 || MakuSettings.streamerForAccount(editor.host,editor.account)) {
+            detach(chat);
+            return;
+        }
         String saved = editor.active();
-        if (saved == null) return;
+        if (saved == null) {detach(chat);return;}
+        for (int i=0;i<root.getChildCount();i++) {
+            if (!(root.getChildAt(i) instanceof LiveBackdrop)) continue;
+            LiveBackdrop current=(LiveBackdrop)root.getChildAt(i);
+            if(current.matches(editor.file(saved),saved)){
+                current.keepPlayback(editor.keepPlaying());
+                return;
+            }
+        }
+        detach(chat);
         LiveBackdrop view = new LiveBackdrop(editor.host, editor.file(saved), LiveCrop.parse(saved), null);
+        view.keepPlayback(editor.keepPlaying());
         int index = root.backgroundView == null ? 0 : root.indexOfChild(root.backgroundView) + 1;
         root.addView(view,index,new FrameLayout.LayoutParams(-1,-1));
     }

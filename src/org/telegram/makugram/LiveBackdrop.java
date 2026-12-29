@@ -28,6 +28,18 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
     private Surface surface;
     private final Runnable error;
     boolean ready;
+    private boolean keepPlayback;
+    private long clockStarted;
+    private int clockOffset;
+
+    boolean matches(File media, String value) {
+        return file.equals(media) && crop.encode(file.getName()).equals(value) && getVisibility()!=GONE;
+    }
+
+    void keepPlayback(boolean enabled) {
+        keepPlayback=enabled;
+        if(!enabled)clockStarted=0;
+    }
 
     LiveBackdrop(Context context, File file, LiveCrop crop, Runnable error) {
         super(context);
@@ -95,6 +107,14 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
+        if (player!=null && keepPlayback && surface==null) {
+            try {
+                surface=new Surface(texture);
+                player.setSurface(surface);
+                transform();
+                return;
+            } catch (RuntimeException error) { release(); }
+        }
         release();
         try {
             surface = new Surface(texture);
@@ -110,7 +130,12 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
                     w = mp.getVideoWidth(); h = mp.getVideoHeight();
                     if (w <= 0 || h <= 0) { fail(); return; }
                     transform();
+                    if (keepPlayback && clockStarted>0 && mp.getDuration()>0) {
+                        int offset=(int)((android.os.SystemClock.elapsedRealtime()-clockStarted+clockOffset)%mp.getDuration());
+                        if(offset>0)mp.seekTo(offset);
+                    }
                     mp.start();
+                    clockStarted=0;
                     ready = true;
                 } catch (RuntimeException bad) { fail(); }
             });
@@ -125,6 +150,12 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
     }
 
     private void release() {
+        if (player!=null && ready && keepPlayback) {
+            try {
+                clockOffset=Math.max(0,player.getCurrentPosition());
+                clockStarted=android.os.SystemClock.elapsedRealtime();
+            } catch (RuntimeException ignored) { clockStarted=0; }
+        }
         ready = false;
         if (player != null) {
             MediaPlayer p = player;
@@ -146,7 +177,19 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
         }
         super.onDetachedFromWindow();
     }
-    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) { release(); return true; }
+    @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+        if (keepPlayback && isAttachedToWindow() && player!=null && ready) {
+            try {
+                // Android may discard the window surface while the process remains live.
+                player.setSurface(null);
+                if (surface!=null) surface.release();
+                surface=null;
+                return true;
+            } catch (RuntimeException ignored) {}
+        }
+        release();
+        return true;
+    }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) { transform(); }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
 }

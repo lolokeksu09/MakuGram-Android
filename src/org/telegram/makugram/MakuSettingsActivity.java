@@ -349,6 +349,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("showAdminLogButtonInTopBar",false,"Журнал действий в шапке чата","Admin log in chat header");
                 CheckBox newbieBadge = toggle(tr("Бейдж «Новичок» в чатах", "Newbie badge in chats"), MakuSettings.showNewbieBadge(getContext(), userId));
                 label(tr("Показывает статус рядом с именем, если известна дата вступления. Применяется при повторном открытии чата; неизвестные даты не угадываются.", "Shows a badge next to the name when a join date is available. Reopen the chat to apply; unknown dates are not inferred."), false);
+                instant("newbieIdEstimate",false,"«Новичок?» по ID при неизвестной дате","Estimate by ID when join date is unknown");
+                label(tr("Знак вопроса указывает на приблизительную оценку из MakuGram 1.2.0. ID не подтверждает дату вступления.", "A question mark indicates the MakuGram 1.2.0 estimate. An ID cannot establish the date someone joined."),false);
                 EditText newbieDays = field(tr("Период новичка (1–36500 дней)", "Newbie period (1–36500 days)"), Integer.toString(MakuSettings.newbiePeriodDays(getContext(), userId)), 5);
                 newbieDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 newbieDays.setSingleLine(true);
@@ -486,6 +488,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case APPEARANCE:
                 button(tr("Сетка чатов","Chat grid"),()->MakuDialogs.grid(this,getCurrentAccount()));
+                instant("disableNewsFeed",false,"Убрать ленту новостей и команды добавления каналов","Hide the news feed and add-to-feed actions");
                 instant("disableReactionNotifications",false,"Скрыть индикаторы непросмотренных реакций","Hide unread reaction indicators");
                 CheckBox compact = toggle(tr("Компактный список чатов", "Compact chat list"), prefs.getBoolean("compactChatList", false));
                 label(tr("Уменьшает высоту диалогов в списке, папках и архиве, в том числе у форумов и сообществ. После сохранения перезапустите клиент.", "Compact rows in dialogs, folders, archive, forum and community summaries. Restart after saving."), false);
@@ -518,20 +521,10 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case GHOST:
-                instant("ghostMode",false,"Невидимка · все переключатели ниже","Ghost mode · all options below");
-                instant("ghostMarkRead",false,"Не отмечать обычные сообщения прочитанными","Do not mark regular messages as read");
-                instant("ghostHideOnline",false,"Не отправлять периодический онлайн-статус","Suppress periodic online status");
-                instant("ghostHideStoriesView",false,"Не отправлять отметки просмотра историй","Suppress story view receipts");
-                instant("hideActivity",false,"Скрывать набор, запись и загрузку","Hide typing, recording and upload activity");
+                ghostControls(prefs);
+                instant("ghostShortcut",false,"Переключатель невидимки в боковом меню","Ghost mode shortcut in side menu");
                 label(tr("Приватность активности", "Activity privacy"), true);
                 label(tr("Отправка сообщений, другие устройства и сервер могут раскрыть активность. Секретные чаты и исчезающие медиа сохраняют штатные отметки прочтения. При отключении режима чат может стать прочитанным.","Messages, other devices and the server may reveal activity. Secret chats and ephemeral media retain native read handling. Disabling may mark a conversation read."), false);
-                CheckBox hideTyping = toggle(tr("Не показывать набор текста", "Hide typing status"), MakuSettings.hideTypingStatus(context, userId));
-                label(tr("Не отправляет новые сигналы обычного набора текста из этого клиента. Запись аудио, загрузки, секретные чаты и отправка сообщений не меняются.", "Suppresses new ordinary text-typing signals from this client. Recording, uploads, secret chats and message sending are unchanged."), false);
-                button(tr("Сохранить настройку набора", "Save typing preference"), () -> {
-                    if (!accountValid()) return;
-                    prefs.edit().putBoolean("hideTypingStatus", hideTyping.isChecked()).apply();
-                    finishFragment();
-                });
                 label(tr("Последняя активность и время прочтения", "Last seen and read time"), true);
                 label(tr("Откройте настройки Telegram, чтобы выбрать видимость последней активности и доступное скрытие времени прочтения. Это не отключает отметки о прочтении сообщений.", "Open Telegram settings to choose last-seen visibility and available read-time privacy. This does not disable read acknowledgements."), false);
                 button(tr("Настройки приватности Telegram", "Telegram privacy settings"), () -> {
@@ -594,6 +587,10 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("menuHide19013",false,"Конвертер валют","Currency converter");
                 instant("menuHide19014",false,"Поиск по автору","Search by author");
                 instant("menuHide19122",false,"Ответить лично","Reply privately");
+                instant("menuHide22",false,"Копировать ссылку на сообщение","Copy message link");
+                instant("menuHide23",false,"Пожаловаться","Report");
+                instant("menuHide27",false,"Просмотреть ответы или ветку","View replies or thread");
+                instant("menuHide32",false,"Показать в теме","View in topic");
                 label(tr("Скрыть при выделении сообщений","Hide when selecting messages"),true);
                 instant("hideSelectionCopy",false,"Копировать","Copy");
                 instant("hideSelectionShare",false,"Поделиться","Share");
@@ -606,6 +603,23 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("hideMenuReport",false,"Жалоба","Report");
                 instant("hideMenuClear",false,"Очистить историю","Clear history");
                 instant("hideMenuDelete",false,"Удалить чат или выйти","Delete chat or leave");
+                instant("hideMenuBoost",false,"Поддержать группу или канал","Boost group or channel");
+                instant("hideMenuDirect",false,"Личные сообщения канала","Channel direct messages");
+                instant("hideMenuStories",false,"Архив историй","Story archive");
+                instant("hideMenuTodo",false,"Создать список задач во вложениях","Create checklist in attachments");
+                label(tr("Скрыть в списке чатов","Hide in chat list"),true);
+                instant("hideMenuRead",false,"Отметить прочитанным или непрочитанным","Mark as read or unread");
+                instant("hideMenuFolder",false,"Добавить в папку","Add to folder");
+                instant("hideMenuBlock",false,"Заблокировать","Block");
+                instant("hideMenuListClear",false,"Очистить историю или кеш","Clear history or cache");
+                label(tr("Скрыть в меню редактирования текста","Hide in text editor"),true);
+                instant("format_undo",false,"Отменить","Undo");
+                instant("format_redo",false,"Повторить","Redo");
+                instant("format_cut",false,"Вырезать","Cut");
+                instant("format_copy",false,"Копировать","Copy");
+                instant("format_paste",false,"Вставить","Paste");
+                instant("format_selectAll",false,"Выделить всё","Select all");
+                label(tr("Форматирование текста","Text formatting"),true);
                 instant("promoteFormattingMenu",false,"Форматирование в начале меню","Formatting at the top");
                 label(tr("Скрыть в форматировании","Hide formatting actions"),true);
                 instant("format_quote",false,"Цитата","Quote");
@@ -616,6 +630,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("format_mono",false,"Моноширинный","Monospace");
                 instant("format_underline",false,"Подчёркнутый","Underline");
                 instant("format_link",false,"Ссылка","Link");
+                instant("format_date",false,"Дата","Date");
+                instant("format_regular",false,"Очистить форматирование","Clear formatting");
                 button(tr("Вернуть все пункты","Restore all menu items"),()->{
                     if(!accountValid())return;
                     SharedPreferences.Editor restore=prefs.edit();
@@ -659,6 +675,41 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         return fragmentView;
     }
+    private void ghostControls(SharedPreferences p) {
+        String[] labels={tr("Не передавать статус «В сети»","Hide online status"),
+                tr("Не отправлять отметки о прочтении и прослушивании","Hide read and played receipts"),
+                tr("Не отправлять отметки просмотра историй","Hide story views"),
+                tr("Скрывать набор, запись и загрузку","Hide typing, recording and uploads")};
+        CheckBox[] rows=new CheckBox[5];
+        boolean[] updating={false};
+        int mask=DesktopOptions.mask(p);
+        rows[0]=toggle(tr("Включить полную невидимку","Enable all ghost mode options"),mask==DesktopOptions.ALL);
+        for(int i=0;i<labels.length;i++)rows[i+1]=toggle(labels[i],(mask & (1<<i))!=0);
+        final CheckBox hideTyping=toggle(tr("Скрывать только набор текста","Hide plain typing only"),p.getBoolean("hideTypingStatus",false));
+        hideTyping.setEnabled((mask&8)==0);
+        if((mask&8)!=0) hideTyping.setChecked(true);
+        hideTyping.setOnCheckedChangeListener((v,checked)->{
+            if (!updating[0] && accountValid() && hideTyping.isEnabled()) p.edit().putBoolean("hideTypingStatus", hideTyping.isChecked()).apply();
+        });
+        for(int i=0;i<rows.length;i++){
+            int position=i;
+            rows[i].setOnCheckedChangeListener((v,checked)->{
+                if(updating[0] || !accountValid()) return;
+                updating[0]=true;
+                try {
+                    int next=0;
+                    if(position==0) next=checked?DesktopOptions.ALL:0;
+                    else for(int bit=0;bit<4;bit++) if(rows[bit+1].isChecked())next|=1<<bit;
+                    Port120.applyGhost(getCurrentAccount(),userId,p,next);
+                    rows[0].setChecked(next==DesktopOptions.ALL);
+                    for(int bit=0;bit<4;bit++)rows[bit+1].setChecked((next & (1<<bit))!=0);
+                    hideTyping.setEnabled((next&8)==0);
+                    hideTyping.setChecked((next&8)!=0 || p.getBoolean("hideTypingStatus",false));
+                } finally { updating[0]=false; }
+            });
+        }
+    }
+
     private CheckBox instant(String key,boolean fallback,String ruText,String enText) {
         SharedPreferences p=MakuSettings.prefs(content.getContext(),userId);
         CheckBox option=toggle(tr(ruText,enText),p.getBoolean(key,fallback));
@@ -689,6 +740,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         instant("autoUpdate",false,"Проверять GitHub раз в сутки","Check GitHub daily");
         label(tr("Загрузка после подтверждения. Android проверит пакет, версию и подпись.","Downloads require confirmation. Package, version and signature are checked."),false);
         button(tr("Проверить и установить обновление","Check and install update"),()->PortUpdater.check(this,true));
+        button(tr("Проверить APK с устройства","Check APK from device"),()->PortUpdater.pick(this));
         button(tr("Все релизы Android", "All Android releases"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
         button(tr("Проверить тестовые сборки", "Check test builds"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml"));
         label(tr("Откроется GitHub в браузере; может потребоваться вход с доступом к репозиторию. Если релизов нет, обновление не опубликовано. Сборка CI не является релизом.", "GitHub opens in the browser; signing in with repository access may be required. If no releases are listed, no update has been published. A CI build is not a release."), false);

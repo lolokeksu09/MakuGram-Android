@@ -97,6 +97,8 @@ def period(src):
             return result == null ? 0 : result;
         }
 
+        boolean seen(long user) { return dates.containsKey(user); }
+
         int resolve(int account, long owner, long group, long user, long now, boolean found, int nativeDate) {
             int recent = joined(account, owner, group, user, now);
             if (!found) return recent;
@@ -188,7 +190,13 @@ def settings(src):
         if (chat.megagroup) {
             synchronized (RECENT_MEMBERS) {
                 joined = RECENT_MEMBERS.resolve(account, owner, chat.id, user.id, now, found, joined);
+                found |= RECENT_MEMBERS.seen(user);
             }
+        }
+        if (!found && joined == 0 && NewbiePeriod.estimateById(user.id, message.messageOwner.date, now)
+                && Port120.flag(account, "newbieIdEstimate", false)) {
+            return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
+                    ? "Новичок?" : "Newbie?";
         }
 ''' + src[end:]
 

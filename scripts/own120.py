@@ -12,11 +12,21 @@ def once(text, anchor, replacement):
 
 def chat(text):
     # Reuse the native, account-scoped eligibility and lifecycle predicates from the loaded-only action.
-    a = '                && dialog_id == -currentChat.id && !ChatObject.isNotInChat(currentChat)'
-    text = once(text, a, a + '''
-                && !currentChat.noforwards && !getMessagesController().isFrozen()
-                && !org.telegram.makugram.MakuDialogs.isSecret(currentAccount, dialog_id)
-                && !org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)''')
+    begin = text.index('    private boolean makuPeriodDeleteAllowed() {')
+    end = text.index('    private boolean makuPeriodDeleteActive(long owner, long dialog) {', begin)
+    if 'currentChat.megagroup' not in text[begin:end] or 'quickMassDeleteMyMessages' not in text[begin:end]:
+        raise ValueError('own120: missing native scope')
+    text = text[:begin] + '''    private boolean makuPeriodDeleteAllowed() {
+        return getContext() != null && currentEncryptedChat == null && chatMode == MODE_DEFAULT
+                && !isReport() && !isFiltered() && !inPreviewMode && !isInsideContainer
+                && !isThreadChat() && !isTopic && threadMessageId == 0 && !isPeerNoForwards()
+                && ((currentChat != null && dialog_id == -currentChat.id)
+                    || (currentUser != null && dialog_id == currentUser.id))
+                && org.telegram.makugram.OwnHistory.supports(getContext(), currentAccount, dialog_id)
+                && org.telegram.makugram.MakuSettings.quickMassDeleteMyMessages(getContext(), getUserConfig().getClientUserId());
+    }
+
+''' + text[end:]
     start = text.index('    private void makuPeriodDeleteNotice(String message) {')
     end = text.index('    private void createDeleteMessagesAlert(final MessageObject finalSelectedObject, final MessageObject.GroupedMessages finalSelectedGroup) {', start)
     old = text[start:end]
@@ -146,8 +156,8 @@ def settings(text):
     matches = [line for line in text.splitlines() if line.startswith(a)]
     if len(matches) != 1:
         raise ValueError('own120: ambiguous settings label')
-    return once(text, matches[0], '''                label(tr("В обычной супергруппе можно выбрать загруженные сообщения или поиск на сервере за период. До 1000 своих сообщений за подтверждение. Альбомы, закреплённые и защищённые сообщения исключены. Удаление для всех необратимо.",
-                        "In an ordinary supergroup, choose loaded messages or search Telegram by date. Up to 1000 of your messages per confirmation. Albums, pinned and protected messages are excluded. Deletion for everyone is irreversible."), false);''')
+    return once(text, matches[0], '''                label(tr("В личной переписке или группе можно выбрать загруженные сообщения или поиск на сервере, период и режим «Только медиа». До 1000 своих сообщений за подтверждение. Альбомы, закреплённые и защищённые сообщения исключены. Удаление необратимо.",
+                        "In a private chat or group, choose loaded messages or search Telegram by date. You can limit the search to media and files. Up to 1000 of your messages per confirmation. Albums, pinned and protected messages are excluded. Deletion is irreversible."), false);''')
 
 
 def apply(root):
