@@ -81,13 +81,77 @@ def fit_video(text):
     return text
 
 
+# The gallery and the preview use the same inset-adjusted anchor. Leave the
+# camera, permission request, and compact/occluded sheets at the native height.
+GRID_ANCHOR = '''        paddingTop += insetsTop;
+        paddingTop -= dp(52);
+        paddingTop += listAdditionalH;'''
+GRID = [(GRID_ANCHOR, '''        if (!cameraOpened && !noGalleryPermissions && parentAlert.makuExpandMediaSendDialog()) {
+            int freeHeight = Math.min(availableHeight, parentAlert.makuMediaAvailableHeight(parentAlert.getWindowHeight()));
+            paddingTop = org.telegram.makugram.MediaSendLayoutPolicy.previewPadding(
+                    paddingTop, availableWidth, availableHeight, freeHeight, parentAlert.isLandscapeSheet(),
+                    dp(420), dp(600));
+        }
+''' + GRID_ANCHOR)]
+
+# Video selection through the grid can skip PhotoViewer entirely. Capture the
+# per-account default while creating the native send request, not in the worker.
+QUALITY = '    private static VideoEditedInfo createCompressionSettings(String videoPath, long videoOffset) {'
+VIDEO = 'videoEditedInfo = info.videoEditedInfo != null ? info.videoEditedInfo : createCompressionSettings(info.path, info.livePhotoVideoOffset);'
+COMPRESSION = 'int selectedCompression = Math.round(DownloadController.getInstance(UserConfig.selectedAccount).getMaxVideoBitrate() / (100f / compressionsCount));'
+SENDER = [
+    ('        public boolean highQuality;', '        public boolean highQuality;\n        public boolean makuBestVideoPreset;'),
+    (QUALITY, QUALITY + '''
+        return createCompressionSettings(videoPath,videoOffset,false);
+    }
+
+    private static VideoEditedInfo createCompressionSettings(String videoPath, long videoOffset, boolean makuBestVideoPreset) {'''),
+    (VIDEO,VIDEO.replace('info.livePhotoVideoOffset);','info.livePhotoVideoOffset, info.makuBestVideoPreset);')),
+    (COMPRESSION,COMPRESSION.replace('= Math.round(', '= makuBestVideoPreset ? compressionsCount : Math.round(')),
+]
+
+ATTACH = '                                    info.highQuality = !isStickerMode && photoEntry.isHighQuality();'
+GROUP = '                info.highQuality = entry.isHighQuality();'
+ENTRY = [
+    (ATTACH, ATTACH + '''
+                                    info.makuBestVideoPreset = isVideo && !isStickerMode && !info.isLivePhoto
+                                            && !forceDocument && button != 4 && editingMessageObject == null
+                                            && chatMode == MODE_DEFAULT && currentEncryptedChat == null
+                                            && info.videoEditedInfo == null && info.ttl == 0 && info.stars == 0
+                                            && photoEntry.path != null && !photoEntry.isFiltered && !photoEntry.isCropped && !photoEntry.isPainted
+                                            && org.telegram.makugram.MakuSettings.sendMediaHighQuality(getContext(),getUserConfig().getClientUserId());'''),
+    (GROUP, GROUP + '''
+                if (!forceDocument && chatMode == MODE_DEFAULT && currentEncryptedChat == null && editingMessageObject == null
+                        && entry.editedInfo == null && !info.isLivePhoto && entry.path != null && entry.ttl == 0
+                        && !entry.isFiltered && !entry.isPainted && !entry.isCropped
+                        && org.telegram.makugram.MakuSettings.sendMediaHighQuality(getContext(),getUserConfig().getClientUserId())) {
+                    if (entry.isVideo) info.makuBestVideoPreset = true;
+                    else if (entry.highQuality == null) info.highQuality = true;
+                }'''),
+]
+
+
+SETTINGS.extend([
+    ('Расширяет предпросмотр и поле подписи', 'Расширяет галерею, предпросмотр и поле подписи'),
+    ('Expands the preview and caption', 'Expands the gallery, preview and caption'),
+    ('для нового обычного видео в предпросмотре чата', 'для обычного видео из галереи и предпросмотра чата'),
+    ('for a new ordinary video in chat preview', 'for ordinary video from the gallery and chat preview'),
+])
+
+
 def apply(root):
     chat = root / JAVA / 'ui/ChatActivity.java'
     settings = root / JAVA / 'makugram/MakuSettingsActivity.java'
-    chat_text = patch(chat.read_text(), CHAT)
+    chat_text = patch(chat.read_text(), CHAT + ENTRY)
     settings_text = patch(settings.read_text(), SETTINGS)
     viewer = root / JAVA / 'ui/PhotoViewer.java'
     viewer_text = fit_video(viewer.read_text())
+    sender = root / JAVA / 'messenger/SendMessagesHelper.java'
+    sender_text = patch(sender.read_text(), SENDER)
+    gallery = root / JAVA / 'ui/Components/ChatAttachAlertPhotoLayout.java'
+    gallery_text = patch(gallery.read_text(), GRID)
+    sender.write_text(sender_text)
+    gallery.write_text(gallery_text)
     viewer.write_text(viewer_text)
     chat.write_text(chat_text)
     settings.write_text(settings_text)

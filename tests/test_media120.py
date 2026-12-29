@@ -44,5 +44,22 @@ class MediaTest(unittest.TestCase):
         self.assertIn('super.onActivityResultFragment(', hooked)
 
 
+    def test_quality_defaults(self):
+        for operations in (media120.GRID,media120.SENDER,media120.ENTRY):
+            fixture = '\n'.join(before for before,after in operations)
+            updated = media120.patch(fixture,operations)
+            with self.assertRaises(ValueError):
+                media120.patch(fixture+fixture,operations)
+            self.assertNotEqual(updated,fixture)
+        sender = '\n'.join(after for _,after in media120.SENDER)
+        self.assertIn('info.videoEditedInfo != null ? info.videoEditedInfo',sender)
+        self.assertIn('return createCompressionSettings(videoPath,videoOffset,false)',sender)
+        self.assertIn('makuBestVideoPreset ? compressionsCount :',sender)
+        entry = '\n'.join(after for _,after in media120.ENTRY)
+        self.assertIn('entry.highQuality == null',entry)
+        self.assertIn('entry.editedInfo == null',entry)
+        self.assertIn('!isStickerMode',entry)
+        self.assertIn('!forceDocument',entry)
+
 if __name__ == '__main__':
     unittest.main()

@@ -3,6 +3,19 @@ package org.telegram.makugram;
 
 public final class PortPolicy {
     private PortPolicy() {}
+    // A snapshot of ordered, positive Telegram IDs. Out-of-scope requests stay native.
+    public static java.util.List<java.util.ArrayList<Integer>> deleteBatches(java.util.List<Integer> ids) {
+        if (ids == null || ids.size() <= 100 || ids.size() > 1000) return java.util.Collections.emptyList();
+        java.util.List<java.util.ArrayList<Integer>> result = new java.util.ArrayList<>();
+        java.util.HashSet<Integer> unique = new java.util.HashSet<>();
+        for (Integer id : ids) {
+            if (id == null || id <= 0 || !unique.add(id)) return java.util.Collections.emptyList();
+            if ((unique.size()-1) % 100 == 0) result.add(new java.util.ArrayList<>(100));
+            result.get(result.size()-1).add(id);
+        }
+        return result;
+    }
+
     public static String year(long id) {
         if (id <= 0) return "";
         long[] limits = {50,150,300,500,800,1100,1500,2000,2400,2800,3300,3800};

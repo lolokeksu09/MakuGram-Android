@@ -7,7 +7,8 @@ import tempfile
 JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
 PKG = 'org.telegram.makugram.'
 PORT = PKG + 'Port120.'
-EXTRA = {'ui/LaunchActivity.java': '52638cf0e5e6f6b64fccf1ec8540d457feb7a30c','ui/Stories/StoriesController.java': '3e0b6b5bad994b793730e7e1db845c8597730ead',
+EXTRA = {'messenger/SendMessagesHelper.java': '3e5dc560f14e2308fee2fb4e837c68f880313cbe',
+         'ui/LaunchActivity.java': '52638cf0e5e6f6b64fccf1ec8540d457feb7a30c','ui/Stories/StoriesController.java': '3e0b6b5bad994b793730e7e1db845c8597730ead',
          'messenger/NotificationDismissReceiver.java': 'ab7c91db9be5af2e0ed33a07f1d03944488ff3d6'}
 
 
@@ -37,6 +38,12 @@ def apply(root):
             if 'Content' in anchor:
                 condition+=' && !messageObject.isEphemeral() && !messageObject.isSecretMedia()'
             s=once(s,line,line+'\n        if ('+PORT+'ghost(currentAccount, "ghostMarkRead") && '+condition+') return;')
+        # Telegram may queue a read for later. Recheck the account preference at dispatch.
+        for anchor, did in [('private void completeReadTask(ReadTask task) {','task.dialogId'),
+                            ('public void markAllTopicsAsRead(long did) {','did'),
+                            ('public void markReactionsAsRead(long dialogId, long topicId) {','dialogId'),
+                            ('public void markPollVotesAsRead(long dialogId, long topicId) {','dialogId')]:
+            s=once(s,anchor,anchor+'\n        if ('+PORT+'ghost(currentAccount, "ghostMarkRead") && !DialogObject.isEncryptedDialog('+did+')) return;')
         return s
 
     def stories(s):
@@ -98,14 +105,6 @@ def apply(root):
                 icons.add(after,R.drawable.msg_discussion);
                 options.add(after,19122);
             }
-            for(int i=options.size()-1;i>=0 && options.size()>1;i--) {
-                int choice=options.get(i);
-                if (org.telegram.makugram.Port120.flag(currentAccount,"menuHide"+choice,false)) {
-                    options.remove(i);
-                    items.remove(i);
-                    icons.remove(i);
-                }
-            }
         }
         '''+anchor)
         # Keep native restrictions for protected and ephemeral content in both selection paths.
@@ -135,10 +134,15 @@ def apply(root):
         s=once(s,a,a+'\n        if ('+PORT+'muted()) return;')
         s=once(s,'if (!hasCallback && Build.VERSION.SDK_INT < 24', 'if (!'+PORT+'flag(currentAccount,"hideReplyButton",false) && !hasCallback && Build.VERSION.SDK_INT < 24')
         s=once(s,'if ((!isChannel || isSupergroup) && canReply &&', 'if (!'+PORT+'flag(currentAccount,"hideReplyButton",false) && (!isChannel || isSupergroup) && canReply &&')
+        # Copy only the preview whose message passed the permissions checks.
+        a='boolean[] preview = new boolean[1];'
+        s=once(s,a,a+'\n            String makuCopyPreview = null;')
+        a='String message = getShortStringForMessage(messageObject, senderName, preview);'
+        s=once(s,a,a+'\n                    if (messageObject == lastMessageObject && preview[0]) makuCopyPreview = message;')
         a='if (dialogKey.dialogId != UserObject.VERIFY && dialogKey.dialogId != UserObject.OAUTH) {'
         s=once(s,a,a+'''
                 int makuActions = dialogKey.story || waitingForPasscode || copybutton!=null ? 0 :
-                        org.telegram.makugram.Port120.actions(builder,currentAccount,internalId,lastMessageObject,preview[0],text);''')
+                        org.telegram.makugram.Port120.actions(builder,currentAccount,internalId,lastMessageObject,makuCopyPreview!=null,makuCopyPreview);''')
         return once(s,'if (!waitingForPasscode && !dialogKey.story && (lastMessageObject == null', 'if (makuActions+(wearReplyAction!=null?1:0)<3 && !waitingForPasscode && !dialogKey.story && (lastMessageObject == null')
 
     edit("messenger/MessagesController",controller)

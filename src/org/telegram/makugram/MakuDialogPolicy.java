@@ -36,6 +36,15 @@ final class MakuDialogPolicy {
         return Math.max(2, Math.min(6, Math.min(requested, widthDp / 62)));
     }
 
+    static boolean showGrid(boolean preference, boolean temporaryList, boolean streaming,
+                            boolean mainScope, boolean busy, boolean sameOwner) {
+        return preference && !temporaryList && !streaming && mainScope && !busy && sameOwner;
+    }
+
+    static boolean hideStoryRing(long owner, long peer, boolean managed, boolean live) {
+        return owner > 0 && peer != 0 && owner != peer && !managed && !live;
+    }
+
     static int previousAccount(int selected, long preferred, long[] owners) {
         if (selected < 0 || selected >= owners.length || owners[selected] <= 0) return -1;
         int other = -1;

@@ -100,9 +100,209 @@ class Controller {
             subprocess.run(['javac', '-d', tmp, str(f)], check=True)
             subprocess.run(['java', '-cp', tmp, 'org.telegram.makugram.Controller'], check=True)
 
+    def test_grid_lifecycle(self):
+        # Exercise the generated hooks in a deterministic tab/fragment harness.
+        fixture = """
+package org.telegram.makugram;
+class MakuDialogs {
+    static boolean enabled;
+    static class Dock {
+        ViewPage page;
+        int type, tab, position;
+        boolean closed;
+        Runnable exit;
+        void close() {closed=true;}
+        boolean matches(ViewPage p,int t,int slot) {return page==p && type==t && tab==slot && !closed;}
+        int position() {return position;}
+        void refresh() {}
+    }
+    static boolean wantsGrid(Screen s,int account,boolean useList,boolean scope,boolean busy) {
+        return enabled && scope && !useList && !busy;
+    }
+    static Dock install(Screen s,int account,ViewPage p,Object list,int type,int tab,int pos,
+                       java.util.function.Supplier<Object> rows,Runnable exit) {
+        Dock d=new Dock();
+        d.page=p; d.type=type; d.tab=tab; d.position=pos; d.exit=exit;
+        return d;
+    }
+}
+class ViewPage {
+    int selectedType,dialogsType;
+    Object listView=new Object();
+    boolean isDefaultDialogType(){return dialogsType==0 || dialogsType==7;}
+}
+class AndroidUtilities {
+    static Runnable callback;
+    static void cancelRunOnUIThread(Runnable r){if(callback==r) callback=null;}
+    static void runOnUIThread(Runnable r,int delay){callback=r;}
+    static void frame(){if(callback!=null){Runnable r=callback;callback=null;r.run();}}
+}
+class ScreenBase {
+    public void onResume(){}
+    public void onBecomeFullyVisible(){}
+}
+class Screen extends ScreenBase {
+    int currentAccount,folderId;
+    ViewPage[] viewPages={new ViewPage()};
+    boolean searching,searchIsShowed,inPreviewMode,startedTracking,tabsAnimationInProgress;
+    String searchString;
+    static class View {static int VISIBLE=0;}
+    static class Context {}
+    static class Bar {
+        boolean isEditing(){return false;}
+        boolean isActionModeShowed(){return false;}
+        boolean isAnimatingIndicator(){return false;}
+        boolean isFirstTabSelected(){return true;}
+        int getVisibility(){return 0;}
+    }
+    Bar actionBar=new Bar(),filterTabsView=new Bar();
+    boolean makuMainUnreadScope(){return true;}
+    boolean isPaused(){return false;}
+    Object getDialogsArray(int account,int type,int folder,boolean frozen){return new Object();}
+    static class Watch {
+        void start(Object context,long id,Runnable r){}
+        void stop(){}
+    }
+    Watch makuHiddenWatch=new Watch();
+    Screen getUserConfig(){return this;}
+    Object getContext(){return this;}
+    long getClientUserId(){return 1;}
+    private void updateMakuUnreadButton() {
+    }
+    public void onResume() {
+        super.onResume();
+        makuHiddenWatch.start(getContext(), getUserConfig().getClientUserId(), () -> {
+        });
+    }
+    public void onPause() {
+        makuHiddenWatch.stop();
+    }
+    public void onFragmentDestroy() {
+        makuHiddenWatch.stop();
+    }
+    public void onBecomeFullyVisible() {
+        super.onBecomeFullyVisible();
+    }
+    public View createView(final Context context) {
+        return null;
+    }
+    public boolean onBackPressed(boolean invoked) {
+        if (false) {
+        } else if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && !tabsAnimationInProgress && !filterTabsView.isAnimatingIndicator() && !startedTracking && !filterTabsView.isFirstTabSelected()) {
+            return false;
+        }
+        return true;
+    }
+    static void require(boolean good){if(!good)throw new AssertionError();}
+    public static void main(String[] args) {
+        Screen s=new Screen();
+        s.onResume(); AndroidUtilities.frame();
+        require(s.makuGrid==null);
+        MakuDialogs.enabled=true;
+        s.updateMakuUnreadButton(); AndroidUtilities.frame();
+        MakuDialogs.Dock initial=s.makuGrid;
+        initial.position=32;
+        ViewPage original=s.viewPages[0];
+        s.viewPages[0]=new ViewPage(); s.viewPages[0].selectedType=3; s.viewPages[0].dialogsType=7;
+        s.updateMakuUnreadButton(); AndroidUtilities.frame();
+        require(initial.closed && s.makuGrid.tab==3 && s.makuGrid.position()==0);
+        s.viewPages[0]=original; s.updateMakuUnreadButton(); AndroidUtilities.frame();
+        require(s.makuGrid.position()==32);
+        s.searching=true; s.updateMakuUnreadButton(); AndroidUtilities.frame();
+        require(s.makuGrid==null);
+        s.searching=false; s.updateMakuUnreadButton(); AndroidUtilities.frame();
+        require(!s.onBackPressed(false) && s.makuGrid!=null);
+        require(!s.onBackPressed(true) && s.makuGrid==null && s.onBackPressed(true));
+        s.updateMakuUnreadButton(); AndroidUtilities.frame();
+        require(s.makuGrid==null && MakuDialogs.enabled);
+        s.onPause();s.onResume();AndroidUtilities.frame();
+        require(s.makuGrid.position()==32);
+        s.updateMakuUnreadButton();s.onPause();AndroidUtilities.frame();
+        require(s.makuGrid==null && AndroidUtilities.callback==null);
+        s.onResume();s.onFragmentDestroy();AndroidUtilities.frame();
+        require(s.makuGrid==null && s.makuGridPosition.isEmpty());
+    }
+}
+"""
+        result = dialogs120._grid_lifecycle(fixture).replace('android.util.SparseIntArray', 'java.util.HashMap<Integer,Integer>')
+        result = result.replace('makuGridPosition.get(makuGridTab,0)', 'makuGridPosition.getOrDefault(makuGridTab,0)')
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'Screen.java'
+            src.write_text(result, encoding='utf-8')
+            subprocess.run(['javac', '-d', tmp, str(src)], check=True)
+            subprocess.run(['java', '-cp', tmp, 'org.telegram.makugram.Screen'], check=True)
+
+    def test_compact_archive_and_forum_heights(self):
+        import apply_overlay
+        header = apply_overlay.COMPACT_ADAPTER_REPLACEMENTS[0][1].split('    public int fixScrollGap')[0]
+        fixture = """
+package org.telegram.makugram;
+class MakuSettings {
+    static boolean enabled;
+    static boolean compactChatList(Object ctx, long owner){return enabled;}
+}
+class Adapter {
+    static class AndroidUtilities {static int dp(int d){return d;}}
+    static class SharedConfig {static boolean useThreeLinesLayout;}
+    static class UserConfig {
+        static UserConfig getInstance(int account){return new UserConfig();}
+        long getClientUserId(){return 1;}
+    }
+    static class TLRPC { static class TL_dialogFolder {} }
+    static class ItemInternal {Object dialog; int viewType; boolean isFolder,isForumCell;}
+    static class DialogsActivity {
+        static final int DIALOGS_TYPE_DEFAULT=0, DIALOGS_TYPE_FOLDER1=7, DIALOGS_TYPE_FOLDER2=8;
+    }
+    java.util.List<ItemInternal> itemInternals=new java.util.ArrayList<>();
+    boolean isOnlySelect, collapsedView, isTransitionSupport;
+    int dialogsType,folderId,currentAccount;
+    static final int VIEW_TYPE_DIALOG=1;
+    Object mContext;
+""" + header + """
+    int probe(int position, boolean hasArchive, boolean hasHiddenArchive) {
+        int i=position, top=0, cellHeight=70;
+        int archiveHeight = (hasArchive ? cellHeight + 1 : 0);
+        if (hasHiddenArchive) {
+            top += cellHeight;
+        }
+        if (itemInternals.get(i).isForumCell && !collapsedView) {return 91;}
+        if (itemInternals.get(position).isForumCell && !collapsedView) {return 91;}
+        return hasHiddenArchive ? top : archiveHeight;
+    }
+    static void require(boolean good){if(!good)throw new AssertionError();}
+    public static void main(String[] args) {
+        Adapter a = new Adapter();
+        ItemInternal item = new ItemInternal();
+        a.itemInternals.add(item);
+        item.dialog=new TLRPC.TL_dialogFolder(); item.isFolder=true; item.viewType=1;
+        require(!a.makuCompactFor(item) && a.probe(0,true,false)==71);
+        MakuSettings.enabled=true;
+        require(a.makuCompactFor(item) && a.probe(0,true,false)==61 && a.probe(0,true,true)==60);
+        item.isFolder=false; item.isForumCell=true; item.dialog=new Object();
+        require(a.makuCompactFor(item) && a.probe(0,true,false)==61);
+        SharedConfig.useThreeLinesLayout=true;
+        require(a.makuRowHeight()==66);
+        a.folderId=1; require(a.makuCompactFor(item));
+        a.folderId=0; a.dialogsType=7; require(a.makuCompactFor(item));
+        a.isOnlySelect=true; require(!a.makuCompactFor(item) && a.makuRowHeight()==76);
+        a.isOnlySelect=false; a.isTransitionSupport=true; require(!a.makuCompactFor(item));
+        a.isTransitionSupport=false; a.collapsedView=true; require(!a.makuCompactFor(item));
+        a.collapsedView=false; a.dialogsType=2; require(!a.makuCompactFor(item));
+    }
+}
+"""
+        result = dialogs120._compact_adapter(fixture)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'Adapter.java'
+            src.write_text(result, encoding='utf-8')
+            policy = apply_overlay.ROOT / 'src/org/telegram/makugram/CompactDialogPolicy.java'
+            subprocess.run(['javac', '-d', tmp, str(src), str(policy)], check=True)
+            subprocess.run(['java', '-cp', tmp, 'org.telegram.makugram.Adapter'], check=True)
+
     def test_unrecognized_anchor_is_rejected(self):
         for fn in (dialogs120._adapter, dialogs120._dialogs, dialogs120._search,
-                   dialogs120._notifications, dialogs120._launch, dialogs120._profile, dialogs120._cell):
+                   dialogs120._notifications, dialogs120._launch, dialogs120._profile, dialogs120._cell,
+                   dialogs120._profile_search, dialogs120._contact, dialogs120._chat_header):
             with self.assertRaises(ValueError):
                 fn('unknown revision')
 

@@ -12,6 +12,17 @@ def _replace(source, original, replacement):
 
 
 def _dialogs(text):
+    # Match the pull threshold to the measured archive and the offset to its new row height.
+    text = _replace(text, 'dp(SharedConfig.useThreeLinesLayout ? 76 : 70) * PullForegroundDrawable.SNAP_HEIGHT',
+                    'Math.max(1, view.getMeasuredHeight() - 1) * PullForegroundDrawable.SNAP_HEIGHT')
+    text = _replace(text, 'parentPage.listView.smoothScrollBy(0, -dp(SharedConfig.useThreeLinesLayout ? 76 : 70));',
+                    'parentPage.listView.smoothScrollBy(0, -parentPage.dialogsAdapter.makuRowHeight());')
+    # Keep Telegram's self-only strip when it provides access to one's own stories.
+    text = _replace(text, '''            onlySelfStories = false;
+            newVisibility = false;
+        } else if (communityId != 0) {''', '''            onlySelfStories = onlySelfStories && communityId == 0;
+            newVisibility = false;
+        } else if (communityId != 0) {''')
     text = _replace(text, '    private ActionBarMenuItem makuUnreadItem;', '''
     private ActionBarMenuItem makuArchiveItem;
     private ActionBarMenuItem makuUnreadItem;''')
@@ -63,7 +74,7 @@ def _dialogs(text):
         ('nativeWallet', 'io.add(R.drawable.ic_gram, LocaleController.getString(R.string.WalletAttachMoney)'),
     ):
         text = _replace(text, anchor, f'if (!makuPanel || {CLASS}.option(currentAccount, "{key}")) ' + anchor)
-    return text
+    return _temporary_menu(_grid_lifecycle(text))
 
 
 def _adapter(source):
@@ -104,6 +115,8 @@ def apply(root):
     changed = {}
     for name, patch in [('DialogsActivity.java', _dialogs), ('Adapters/DialogsAdapter.java', _adapter),
                         ('LaunchActivity.java', _launch), ('Cells/DialogCell.java', _cell),
+                        ('Cells/ProfileSearchCell.java', _profile_search), ('Cells/UserCell.java', _contact),
+                        ('Components/ChatAvatarContainer.java', _chat_header),
                         ('ProfileActivity.java', _profile), ('Adapters/DialogsSearchAdapter.java', _search),
                         ('../messenger/NotificationsController.java', _notifications)]:
         path = ui / name
@@ -120,10 +133,33 @@ def _compact_adapter(source):
     begin = source.index('        MessagesController controller = MessagesController.getInstance(currentAccount);',
                          source.index('private boolean makuCompactFor('))
     end = source.index('        return org.telegram.makugram.CompactDialogPolicy.eligible',begin)
-    source = source[:begin] + '''        // Forum and community summaries use the same compact height as peers.
-        boolean special = item.isFolder || item.dialog instanceof TLRPC.TL_dialogFolder;
+    source = source[:begin] + '''        // Archive, forum and community summaries use the same compact height as peers.
+        boolean special = item.isFolder && !(item.dialog instanceof TLRPC.TL_dialogFolder);
 ''' + source[end:]
-    source = _replace(source, 'boolean ordinaryList = communityId == 0 && !isOnlySelect', 'boolean ordinaryList = !isOnlySelect')
+    source = _replace(source, '''    private boolean makuCompactFor(ItemInternal item) {
+        if (item.dialog == null || item.viewType != VIEW_TYPE_DIALOG) return false;
+        boolean ordinaryList = communityId == 0 && !isOnlySelect''', '''    public int makuRowHeight() {
+        int dp = makuCompactList() ? org.telegram.makugram.CompactDialogPolicy.heightDp(SharedConfig.useThreeLinesLayout)
+                : (SharedConfig.useThreeLinesLayout ? 76 : 70);
+        return AndroidUtilities.dp(dp);
+    }
+
+    private boolean makuCompactList() {
+        boolean ordinaryList = !isOnlySelect''')
+    source = _replace(source, '''        if (!ordinaryList) return false;
+        if (!org.telegram.makugram.MakuSettings.compactChatList(mContext,
+                UserConfig.getInstance(currentAccount).getClientUserId())) return false;''',
+        '''        return ordinaryList && org.telegram.makugram.MakuSettings.compactChatList(mContext,
+                UserConfig.getInstance(currentAccount).getClientUserId());
+    }
+
+    private boolean makuCompactFor(ItemInternal item) {
+        if (item.dialog == null || item.viewType != VIEW_TYPE_DIALOG) return false;
+        boolean ordinaryList = makuCompactList();''')
+    source = _replace(source, 'int archiveHeight = (hasArchive ? cellHeight + 1 : 0);',
+                      'int archiveHeight = (hasArchive ? makuRowHeight() + 1 : 0);')
+    source = _replace(source, 'if (hasHiddenArchive) {\n            top += cellHeight;',
+                      'if (hasHiddenArchive) {\n            top += makuRowHeight();')
     for idx in ('i', 'position'):
         marker = f'if (itemInternals.get({idx}).isForumCell && !collapsedView) {{'
         source = _replace(source, marker,
@@ -135,7 +171,7 @@ def _cell(source):
     source = _replace(source, '''                && currentDialogFolderId == 0 && currentDialogCommunityId == 0
                 && !isTopic && !isForumCell() && !isTransitionSupport && !inPreviewMode
                 && !collapsed && !hasTags() && !insideCommunityList && !insideCommunityListNoDialog''',
-        '''                && currentDialogFolderId == 0 && !isTopic && !isTransitionSupport && !inPreviewMode
+        '''                && !isTopic && !isTransitionSupport && !inPreviewMode
                 && !collapsed && !insideCommunityListNoDialog''')
     source = _replace(source, '    private int computeHeight() {',
                       '    private int computeHeight() {\n        if (makuCompactLayout) return getCollapsedHeight();')
@@ -144,6 +180,21 @@ def _cell(source):
                       'if (!makuCompactLayout && buttonLayout != null) {\n                canvas.save();')
     source = _replace(source, 'if (lastTopicMessageUnread && canvasButton != null && buttonLayout != null',
                       'if (!makuCompactLayout && lastTopicMessageUnread && canvasButton != null && buttonLayout != null')
+    # Reuse Telegram's typing layout and animated status without drawing message previews.
+    source = _replace(source, '            if (!makuCompactLayout && messageLayout != null) {',
+        '''            boolean makuTyping = makuCompactLayout && !hasTags() && typingLayout != null
+                    && updateHelper.typingProgres > 0 && !makuMaskedDialogUser()
+                    && !org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount);
+            if ((!makuCompactLayout || makuTyping) && messageLayout != null) {''')
+    source = _replace(source, '                float typingAnimationOffset = dp(14);',
+                      '                float typingAnimationOffset = makuCompactLayout ? 0 : dp(14);')
+    source = _replace(source, '                if (updateHelper.typingProgres != 1f) {\n                    canvas.save();',
+                      '                if (!makuCompactLayout && updateHelper.typingProgres != 1f) {\n                    canvas.save();')
+    source = _replace(source, '        if (twoLinesForName) {\n            messageTop += dp(20);\n        }',
+                      '''        if (twoLinesForName) {
+            messageTop += dp(20);
+        }
+        if (makuCompactLayout) messageTop = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 36 : 34);''')
     # Archive preview and top message may otherwise expose folder member names.
     for marker in ('ArrayList<TLRPC.Dialog> dialogs = messagesController.getDialogs(currentDialogFolderId);',
                    'ArrayList<TLRPC.Dialog> dialogs = messagesController.getDialogsByCommunity(-currentDialogId);',
@@ -161,19 +212,64 @@ def _cell(source):
                 || (chat != null && chat.linked_community_id != 0)) return false;''',
         '''        if (!isDialogCell || customDialog != null || isTopic || isShareToStoryCell || useFromUserAsAvatar
                 || currentDialogId == 0) return false;''')
+    source = _replace(source, '''        return org.telegram.makugram.MakuSettings.disableStories(getContext(),
+                org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId())
+                && !MessagesController.getInstance(currentAccount).getStoriesController().hasLiveStory(currentDialogId);''',
+        f'        return {CLASS}.hideStoryRing(currentAccount, currentDialogId);')
     marker='if (MessagesController.getInstance(currentAccount).storiesController.getTotalStoriesCount(true) > 0) {'
     return _replace(source,marker,'if (!makuHideStoryRing() && MessagesController.getInstance(currentAccount).storiesController.getTotalStoriesCount(true) > 0) {')
 
 
 def _profile(source):
-    source = _replace(source, 'if (owner <= 0 || did == 0 || did == owner || myProfile || isTopic || initialStoryAlbum >= 0',
-        'if (owner <= 0 || did == 0 || isTopic || initialStoryAlbum >= 0')
-    return _replace(source, '''        if (did < 0) {
+    return _replace(source, '''        long owner = getUserConfig().getClientUserId();
+        long did = getDialogId();
+        if (owner <= 0 || did == 0 || did == owner || myProfile || isTopic || initialStoryAlbum >= 0
+                || !org.telegram.makugram.MakuSettings.disableStories(getContext(), owner)) return false;
+        if (did < 0) {
             TLRPC.Chat chat = getMessagesController().getChat(-did);
             if (chat == null || chat.creator || ChatObject.hasAdminRights(chat)) return false;
         }
         return !getMessagesController().getStoriesController().hasLiveStory(did);''',
-        '''        return !getMessagesController().getStoriesController().hasLiveStory(did);''')
+        f'''        return !myProfile && !isTopic && initialStoryAlbum < 0
+                && {CLASS}.hideStoryRing(currentAccount, getDialogId());''')
+
+
+def _chat_header(source):
+    return _replace(source, '''                return dialogId != 0 && org.telegram.makugram.MakuSettings.disableStories(getContext(),
+                        org.telegram.messenger.UserConfig.getInstance(account).getClientUserId())
+                        && !org.telegram.messenger.MessagesController.getInstance(account).getStoriesController().hasLiveStory(dialogId);''',
+        f'                return {CLASS}.hideStoryRing(account, dialogId);')
+
+
+def _contact(source):
+    source = _replace(source, '''                if (storiable) {
+                    storyParams.originalAvatarRect.set''',
+        f'''                if (storiable && !{CLASS}.hideStoryRing(currentAccount, dialogId)) {{
+                    storyParams.originalAvatarRect.set''')
+    return _replace(source,'if (storyParams.checkOnTouchEvent(event, this)) {',
+        f'''if ((event.getActionMasked() == MotionEvent.ACTION_CANCEL
+                        || !{CLASS}.hideStoryRing(currentAccount, dialogId))
+                        && storyParams.checkOnTouchEvent(event, this)) {{''')
+
+
+def _profile_search(source):
+    marker = '    public StoriesUtilities.AvatarStoryParams avatarStoryParams = new StoriesUtilities.AvatarStoryParams(false);'
+    source = _replace(source, marker, f'''    private boolean makuHideStoryRing() {{
+        return {CLASS}.hideStoryRing(currentAccount, user != null ? user.id : chat != null ? -chat.id : 0);
+    }}
+
+{marker}''')
+    for peer in ('user.id', '-chat.id'):
+        marker = f'StoriesUtilities.drawAvatarWithStory({peer}, canvas, avatarImage, avatarStoryParams);'
+        source = _replace(source, marker, '''if (makuHideStoryRing()) {
+                avatarImage.setImageCoords(avatarStoryParams.originalAvatarRect);
+                avatarImage.draw(canvas);
+            } else {
+                '''+marker+'''
+            }''')
+    return _replace(source, 'if ((user != null || chat != null) && avatarStoryParams.checkOnTouchEvent(event, this)) {',
+        '''if ((user != null || chat != null) && (event.getActionMasked() == MotionEvent.ACTION_CANCEL
+                || !makuHideStoryRing()) && avatarStoryParams.checkOnTouchEvent(event, this)) {''')
 
 
 def _search(source):
@@ -260,3 +356,109 @@ def _notifications(source):
 ''' + marker)
     marker = '    private Pair<Integer, Boolean> parseStoryPushes(ArrayList<String> names, ArrayList<Object> avatars) {'
     return _replace(source, marker, marker + '\n        final ArrayList<StoryNotification> storyPushMessages = makuPublicStories();')
+
+
+def _grid_lifecycle(source):
+    # The native recycler stays mounted with its scroll state. Only the active ViewPage gets a grid.
+    marker = '    private void updateMakuUnreadButton() {'
+    code = '''
+    private org.telegram.makugram.MakuDialogs.Dock makuGrid;
+    private boolean makuUseList;
+    private boolean makuGridResumed;
+    private final android.util.SparseIntArray makuGridPosition = new android.util.SparseIntArray();
+    private int makuGridTab;
+    private final Runnable makuGridUpdate = this::makuSyncGrid;
+
+    private void makuScheduleGrid() {
+        AndroidUtilities.cancelRunOnUIThread(makuGridUpdate);
+        if (makuGridResumed && makuMainUnreadScope() && searchString == null) {
+            AndroidUtilities.runOnUIThread(makuGridUpdate, 16);
+        }
+    }
+
+    private void makuCloseGrid() {
+        AndroidUtilities.cancelRunOnUIThread(makuGridUpdate);
+        if (makuGrid != null) {
+            makuGridPosition.put(makuGridTab, makuGrid.position());
+            makuGrid.close();
+            makuGrid = null;
+        }
+    }
+
+    private void makuListForNow() {
+        makuUseList = true;
+        makuCloseGrid();
+    }
+
+    private void makuSyncGrid() {
+        final ViewPage page = viewPages != null && viewPages.length > 0 ? viewPages[0] : null;
+        final boolean scope = makuGridResumed && page != null && page.listView != null && page.isDefaultDialogType()
+                && makuMainUnreadScope() && searchString == null && !inPreviewMode;
+        final boolean busy = searching || searchIsShowed || isPaused() || actionBar == null
+                || actionBar.isActionModeShowed() || (filterTabsView != null && filterTabsView.isEditing());
+        if (!org.telegram.makugram.MakuDialogs.wantsGrid(this, currentAccount, makuUseList, scope, busy)) {
+            makuCloseGrid();
+            return;
+        }
+        if (makuGrid != null && makuGrid.matches(page,page.dialogsType,page.selectedType)) {
+            makuGrid.refresh();
+            return;
+        }
+        makuCloseGrid();
+        makuGridTab = page.selectedType;
+        makuGrid = org.telegram.makugram.MakuDialogs.install(this,currentAccount,page,page.listView,
+                page.dialogsType, makuGridTab, makuGridPosition.get(makuGridTab,0),
+                () -> getDialogsArray(currentAccount, page.dialogsType, folderId, false),
+                this::makuListForNow);
+    }
+
+'''
+    source = _replace(source, marker, code+marker+'\n        makuScheduleGrid();')
+    for anchor, extra in [
+        ('    public void onResume() {\n        super.onResume();',
+         'makuGridResumed = true; makuUseList = false; makuScheduleGrid();'),
+        ('    public void onPause() {\n        makuHiddenWatch.stop();',
+         'makuGridResumed = false; makuCloseGrid();'),
+        ('    public void onFragmentDestroy() {\n        makuHiddenWatch.stop();',
+         'makuGridResumed = false; makuCloseGrid(); makuGridPosition.clear();'),
+        ('    public void onBecomeFullyVisible() {\n        super.onBecomeFullyVisible();','makuScheduleGrid();'),
+        ('    public View createView(final Context context) {','makuCloseGrid();'),
+        ('        makuHiddenWatch.start(getContext(), getUserConfig().getClientUserId(), () -> {','    makuScheduleGrid();'),
+    ]:
+        source = _replace(source, anchor, anchor+'\n        '+extra)
+    marker = '        } else if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && !tabsAnimationInProgress && !filterTabsView.isAnimatingIndicator() && !startedTracking && !filterTabsView.isFirstTabSelected()) {'
+    return _replace(source, marker, '''        } else if (makuGrid != null) {
+            if (invoked) makuListForNow();
+            return false;
+''' + marker)
+
+
+def _temporary_menu(source):
+    source = _replace(source,'    private void showItemOptions() {','''    private void showItemOptions() {
+        showItemOptions(false);
+    }
+
+    private void showItemOptions(boolean makuShowAll) {''')
+    source = _replace(source,'                showItemOptions();\n                return true;',
+                      '                showItemOptions(true);\n                return true;')
+    source = _replace(source, 'final boolean makuPanel = makuMainUnreadScope() && searchString == null;',
+        'final boolean makuPanel = !makuShowAll && makuMainUnreadScope() && searchString == null;')
+    marker = '''            io.add(R.drawable.msg_folders, org.telegram.makugram.MakuDialogs.tr("Плитки чатов", "Chat grid"),
+                    () -> org.telegram.makugram.MakuDialogs.grid(this,currentAccount));'''
+    return _replace(source,marker,'''            io.add(R.drawable.msg_folders, makuGrid == null
+                    ? org.telegram.makugram.MakuDialogs.tr("Плитки чатов", "Chat grid")
+                    : org.telegram.makugram.MakuDialogs.tr("Вернуться к списку", "Show list"), () -> {
+                if (makuGrid != null) {
+                    makuListForNow();
+                } else if (org.telegram.makugram.MakuDialogs.wantsGrid(this,currentAccount,false,true,false)) {
+                    makuUseList = false;
+                    makuScheduleGrid();
+                } else {
+                    org.telegram.makugram.MakuDialogs.grid(this,currentAccount);
+                }
+            });
+            io.add(R.drawable.ic_ab_other, org.telegram.makugram.MakuDialogs.tr("Полное меню на один раз", "Show full menu once"),
+                    () -> AndroidUtilities.runOnUIThread(() -> {
+                        if (!isPaused() && optionsItem != null && optionsItem.isShown()
+                                && currentAccount == UserConfig.selectedAccount) showItemOptions(true);
+                    }, 180));''')

@@ -250,7 +250,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Одиночные сообщения, целые фото/видеоальбомы и выделение до 1000 допустимых сообщений при расширенном выделении. Для пакета выберите один обычный чат: откроется штатный черновик.", "Single messages, complete photo/video albums and selections of up to 1000 eligible messages with expanded selection. For a batch, choose one ordinary chat to open the native draft."), false);
                 label(tr("Добавляет отдельное действие в меню обычного одиночного текста, фото или видео. Штатные запреты пересылки сохраняются.", "Adds a separate action to the menu of ordinary standalone text, photo or video. Native forwarding restrictions are retained."), false);
                 CheckBox expandedSelection = toggle(tr("Выделение до 1000 сообщений", "Select up to 1000 messages"), prefs.getBoolean("increaseMessageSelectLimit", true));
-                label(tr("В обычном чате свыше 100 доступна только пересылка текста, фото, видео, GIF, аудио и файлов в один чат. Для остальных действий и разделов действует лимит 100.", "Above 100 in ordinary chats, only forwarding text, photos, videos, GIFs, audio and files to one chat is available. Other actions and sections keep the limit of 100."), false);
+                label(tr("В обычном чате можно переслать до 1000 отдельных сообщений в один чат или удалить их с подтверждением, если есть права. Для некоторых действий остаётся лимит 100.", "Forward up to 1000 individual messages to one chat or delete them with confirmation and permission. Some actions keep the limit of 100."), false);
                 CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
                 label(tr("Время отправки обычных сообщений в формате ЧЧ:ММ:СС. Применяется при повторном открытии чата. Особые метки времени сохраняются.", "Ordinary message send times use HH:mm:ss. Reopen the chat to apply. Special timestamp labels are preserved."), false);
                 CheckBox periodDelete = toggle(tr("Удаление моих сообщений за период", "Delete my messages by period"), MakuSettings.quickMassDeleteMyMessages(getContext(), userId));
@@ -398,7 +398,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 CheckBox ids = toggle(tr("Показывать числовой ID в профиле", "Show numeric ID in profile"), prefs.getBoolean("showProfileDetails", true));
                 label(tr("Нажмите на ID для копирования. ID чатов отображается во внутреннем формате Telegram Android. Режим стримера скрывает ID.", "Tap the ID to copy. Chat IDs use Telegram Android internal format. Streamer mode hides IDs."), false);
                 CheckBox stories = toggle(tr("Скрывать истории", "Hide stories"), prefs.getBoolean("disableStories", false));
-                label(tr("Скрывает панель и кольца историй в списке, архиве, профилях и чатах. Прямые эфиры и открытые вручную альбомы историй сохраняются.", "Hide story bars and rings in chats, archive and profiles. Live streams and explicitly opened story albums remain available."),false);
+                label(tr("Скрывает панель и кольца в чатах, архиве, поиске, контактах и профилях. Остаются свои истории, управление каналом, эфиры и открытые вручную альбомы.", "Hide story bars and rings in chats, archive, search, contacts and profiles. Keep your own stories, channel management, live streams and explicitly opened albums."),false);
                 CheckBox subscribers = toggle(tr("Автообновление подписчиков в канале и профиле", "Auto-refresh subscribers in chat and profile"), prefs.getBoolean("autoRefreshChannelSubscribers", true));
                 label(tr("Работает в открытом канале и его профиле, если вы состоите в канале. Обычный интервал — 10 секунд, при отсутствии нового результата — 60 секунд. При уходе с экрана таймер останавливается.", "Applies to the visible chat and profile of a joined broadcast channel. Normal interval: 10 seconds; without a new result: 60 seconds. Stops when leaving the screen."), false);
                 button(tr("Сохранить", "Save"), () -> {
@@ -588,11 +588,25 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("menuHide13",false,"Закрепить","Pin");
                 instant("menuHide14",false,"Открепить","Unpin");
                 instant("menuHide4",false,"Сохранить в галерею","Save to gallery");
+                instant("menuHide7",false,"Сохранить медиа в галерею","Save media to gallery");
+                instant("menuHide10",false,"Сохранить в загрузки или музыку","Save to downloads or music");
+                instant("menuHide6",false,"Поделиться","Share");
+                instant("menuHide19013",false,"Конвертер валют","Currency converter");
+                instant("menuHide19014",false,"Поиск по автору","Search by author");
+                instant("menuHide19122",false,"Ответить лично","Reply privately");
+                label(tr("Скрыть при выделении сообщений","Hide when selecting messages"),true);
+                instant("hideSelectionCopy",false,"Копировать","Copy");
+                instant("hideSelectionShare",false,"Поделиться","Share");
+                instant("hideSelectionDelete",false,"Удалить","Delete");
+                instant("hideSelectionSave",false,"Сохранить","Save");
+                instant("hideSelectionStar",false,"Добавить в избранное","Add to favorites");
+                instant("hideSelectionEdit",false,"Редактировать","Edit");
                 label(tr("Скрыть в меню чата","Hide in chat menu"),true);
                 instant("hideMenuSearch",false,"Поиск","Search");
                 instant("hideMenuReport",false,"Жалоба","Report");
                 instant("hideMenuClear",false,"Очистить историю","Clear history");
                 instant("hideMenuDelete",false,"Удалить чат или выйти","Delete chat or leave");
+                instant("promoteFormattingMenu",false,"Форматирование в начале меню","Formatting at the top");
                 label(tr("Скрыть в форматировании","Hide formatting actions"),true);
                 instant("format_quote",false,"Цитата","Quote");
                 instant("format_spoiler",false,"Спойлер","Spoiler");
@@ -605,10 +619,10 @@ public final class MakuSettingsActivity extends BaseFragment {
                 button(tr("Вернуть все пункты","Restore all menu items"),()->{
                     if(!accountValid())return;
                     SharedPreferences.Editor restore=prefs.edit();
-                    for(String key:prefs.getAll().keySet()) if(key.startsWith("menuHide")||key.startsWith("hideMenu")||key.startsWith("format_"))restore.remove(key);
+                    for(String key:prefs.getAll().keySet()) if(key.startsWith("menuHide")||key.startsWith("hideMenu")||key.startsWith("format_")||key.startsWith("hideSelection")||key.equals("promoteFormattingMenu"))restore.remove(key);
                     restore.apply();finishFragment();
                 });
-                label(tr("В меню всегда остаётся хотя бы одно доступное действие.","At least one available action stays visible."),false);
+                label(tr("В меню сообщения нажмите «Скрытые действия», чтобы разово открыть остальные доступные пункты.","Tap Hidden actions in the message menu to access the remaining available commands once."),false);
                 break;
             case NOTICES:
                 instant("muteButton",false,"Кнопка «Тишина 30 минут»","Show mute for 30 minutes");
@@ -1150,7 +1164,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case HIDDEN_DIALOGS: return tr("MASK, FULL, фильтр диалогов", "MASK, FULL, dialog filter");
             case APPEARANCE: return tr("Список чатов и анимации", "Chat list and animations");
             case MEDIA: return tr("Качество, разрешение, предпросмотр", "Quality, resolution, preview");
-            case GHOST: return tr("Штатные параметры приватности", "Native privacy options");
+            case GHOST: return tr("Онлайн, прочтение, истории и набор", "Presence, reads, stories and typing");
             case STREAMER: return tr("Локальная маскировка данных", "Local data masking");
             case LIVE: return tr("Видео и GIF", "Video and GIF");
             case FAVORITES: return tr("Быстрый доступ и порядок", "Quick access and order");

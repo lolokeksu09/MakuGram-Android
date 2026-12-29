@@ -22,6 +22,16 @@ public final class MakuDialogPolicyTest {
         require(!MakuDialogPolicy.move(peers, 22L, 11L));
         require(!MakuDialogPolicy.move(peers, 11L, 11L));
         require(MakuDialogPolicy.encode(peers).equals("11,-22,17"));
+        for (int i = 0; i < 64; i++) {
+            require(MakuDialogPolicy.showGrid((i&1)!=0, (i&2)!=0, (i&4)!=0, (i&8)!=0, (i&16)!=0, (i&32)!=0)
+                    == (i == (1|8|32)));
+        }
+        for (long did : new long[]{0, 7, 9, -17}) {
+            require(MakuDialogPolicy.hideStoryRing(7, did, false, false) == (did == 9 || did == -17));
+            require(!MakuDialogPolicy.hideStoryRing(7, did, false, true));
+            require(!MakuDialogPolicy.hideStoryRing(7, did, true, false));
+            require(!MakuDialogPolicy.hideStoryRing(0, did, false, false));
+        }
         long[] accounts = {14, 0, 76, 80};
         require(MakuDialogPolicy.previousAccount(0, 80, accounts) == 3);
         require(MakuDialogPolicy.previousAccount(3, 14, accounts) == 0);

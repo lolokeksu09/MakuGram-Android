@@ -37,6 +37,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -56,6 +57,8 @@ public final class MakuDialogs {
     private final Activity host;
     private final SharedPreferences prefs;
     private final MessagesController mc;
+
+    private Dock dock;
 
     private MakuDialogs(BaseFragment parent, int account) {
         this.parent = parent;
@@ -103,6 +106,20 @@ public final class MakuDialogs {
         return did != 0 && secretIds(account).contains(Long.toString(did));
     }
 
+    /** Keep story ownership, moderation and live streams reachable from their avatars. */
+    public static boolean hideStoryRing(int account, long did) {
+        if (did == 0 || !UserConfig.isValidAccount(account)) return false;
+        long owner = UserConfig.getInstance(account).getClientUserId();
+        if (!MakuSettings.disableStories(ApplicationLoader.applicationContext, owner)) return false;
+        MessagesController controller = MessagesController.getInstance(account);
+        boolean managed = false;
+        if (DialogObject.isChatDialog(did)) {
+            TLRPC.Chat chat = controller.getChat(-did);
+            managed = chat == null || chat.creator || ChatObject.hasAdminRights(chat);
+        }
+        return MakuDialogPolicy.hideStoryRing(owner, did, managed, controller.getStoriesController().hasLiveStory(did));
+    }
+
     public static void switched(int previous, int next) {
         SharedPreferences p = settings(next);
         if (p != null && UserConfig.isValidAccount(previous) && previous != next) {
@@ -135,6 +152,93 @@ public final class MakuDialogs {
         Bundle args = new Bundle();
         args.putInt("folderId", 1);
         parent.presentFragment(new DialogsActivity(args));
+    }
+
+    public static boolean wantsGrid(BaseFragment parent, int account, boolean temporaryList,
+                                    boolean mainScope, boolean busy) {
+        if (!mainScope || busy || !ready(parent, account)) return false;
+        SharedPreferences p = settings(account);
+        return p != null && MakuDialogPolicy.showGrid(p.getBoolean("gridDefault120", false),
+                temporaryList, StreamerPreferences.enabled(p), mainScope, busy, parent.getCurrentAccount() == account);
+    }
+
+    /** The fragment owns this view. No static references to a tab, activity or adapter. */
+    public static final class Dock {
+        private final FrameLayout page;
+        private final View list;
+        private final int oldVisibility;
+        private final int type;
+        private final int tab;
+        private final Runnable exit;
+        private final java.util.function.Supplier<ArrayList<TLRPC.Dialog>> source;
+        private LinearLayout surface;
+        private GridView grid;
+        private Runnable reload;
+        private Runnable ticker;
+        private boolean closed;
+        private final View.OnLayoutChangeListener listener = (v,l,t,r,b,ol,ot,or,ob) -> insets();
+
+        private Dock(FrameLayout page, View list, int type, int tab,
+                     java.util.function.Supplier<ArrayList<TLRPC.Dialog>> source, Runnable exit) {
+            this.page = page;
+            this.list = list;
+            this.type = type;
+            this.tab = tab;
+            this.source = source;
+            this.exit = exit;
+            this.oldVisibility = list.getVisibility();
+        }
+
+        public boolean matches(FrameLayout current, int currentType, int currentTab) {
+            return !closed && page == current && type == currentType && tab == currentTab;
+        }
+
+        private void insets() {
+            if (closed || surface == null) return;
+            int top = Math.max(0, list.getPaddingTop());
+            int bottom = Math.max(dp(8), list.getPaddingBottom());
+            if (surface.getPaddingTop()!=top || surface.getPaddingBottom()!=bottom)
+                surface.setPadding(dp(8),top,dp(8),bottom);
+        }
+
+        public void refresh() {
+            if (closed || grid == null || reload == null) return;
+            insets();
+            grid.removeCallbacks(reload);
+            grid.postDelayed(reload, 70);
+        }
+
+        public int position() {return grid == null ? 0 : Math.max(0,grid.getFirstVisiblePosition());}
+
+        public void close() {
+            if (closed) return;
+            closed = true;
+            list.removeOnLayoutChangeListener(listener);
+            if (grid != null) {
+                if (reload != null) grid.removeCallbacks(reload);
+                if (ticker != null) grid.removeCallbacks(ticker);
+                grid.setOnScrollListener(null);
+                grid.setAdapter(null);
+            }
+            if (surface != null && surface.getParent() == page) page.removeView(surface);
+            list.setVisibility(oldVisibility);
+        }
+    }
+
+    public static Dock install(BaseFragment parent,int account,FrameLayout page,View list,int type,int tab,
+                               int position,java.util.function.Supplier<ArrayList<TLRPC.Dialog>> source,Runnable exit) {
+        if (!ready(parent,account) || list.getParent()!=page || list.getVisibility()!=View.VISIBLE) return null;
+        MakuDialogs instance = new MakuDialogs(parent,account);
+        if (!instance.valid() || instance.streaming()) return null;
+        Dock d = instance.dock = new Dock(page,list,type,tab,source,exit);
+        instance.tiles(null);
+        if (d.surface == null) return null;
+        d.insets();
+        page.addView(d.surface, new FrameLayout.LayoutParams(-1,-1));
+        list.addOnLayoutChangeListener(d.listener);
+        list.setVisibility(View.INVISIBLE);
+        if (position > 0) d.grid.setSelection(Math.min(position,Math.max(0,d.grid.getCount()-1)));
+        return d;
     }
 
     public static void grid(BaseFragment parent, int account) {
@@ -214,8 +318,11 @@ public final class MakuDialogs {
 
     private void customize() {
         LinearLayout list = stack();
+        defaultGridOption(list);
         check(list, "archiveShortcut", tr("Архив над чатами", "Archive above chats"));
         check(list, "quickSwitch", tr("Смена аккаунта", "Switch account"));
+        check(list, "panelProfile", tr("Мой профиль", "My profile"));
+        check(list, "panelAddAccount", tr("Добавить аккаунт", "Add account"));
         check(list, "panelSettings", tr("Настройки MakuGram", "MakuGram settings"));
         check(list, "panelProxy", tr("Прокси", "Proxy"));
         check(list, "panelRecent", tr("Недавно прочитанные", "Recently read"));
@@ -246,6 +353,24 @@ public final class MakuDialogs {
 
     private void side() {
         LinearLayout list = stack();
+        if (option(account, "panelProfile") && !streaming()) command(list, tr("Мой профиль", "My profile"), () -> {
+            if (!visible()) return;
+            Bundle args = new Bundle();
+            args.putLong("user_id", owner);
+            args.putBoolean("my_profile", true);
+            parent.presentFragment(new org.telegram.ui.ProfileActivity(args));
+        });
+        if (option(account, "panelAddAccount") && !streaming()) command(list, tr("Добавить аккаунт", "Add account"), () -> {
+            if (!visible()) return;
+            if (UserConfig.getActivatedAccountsCount() < UserConfig.getMaxAccountCount()) {
+                for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+                    if (UserConfig.getInstance(i).isClientActivated()) continue;
+                    parent.presentFragment(new org.telegram.ui.LoginActivity(i));
+                    return;
+                }
+            }
+            say(tr("Достигнут лимит аккаунтов", "Account limit reached"));
+        });
         if (option(account, "panelSettings")) command(list, tr("Настройки MakuGram", "MakuGram settings"),
                 () -> parent.presentFragment(new MakuSettingsActivity(account, owner, this::refresh)));
         if (option(account, "panelProxy")) command(list, tr("Прокси", "Proxy"),
@@ -397,7 +522,24 @@ public final class MakuDialogs {
         }));
     }
 
+    private void defaultGridOption(LinearLayout list) {
+        CheckBox option = new CheckBox(host);
+        option.setMinHeight(dp(48));
+        option.setText(tr("Открывать чаты плитками", "Use grid as default chat view"));
+        option.setChecked(prefs.getBoolean("gridDefault120",false));
+        option.setOnCheckedChangeListener((button, on) -> {
+            if (!valid()) return;
+            prefs.edit().putBoolean("gridDefault120",on).apply();
+            refresh();
+        });
+        list.addView(option);
+    }
+
     private void tiles(String folder) {
+        if (dock != null && dock.surface != null) {
+            if (!dock.closed) dock.refresh();
+            return;
+        }
         if (!visible()) return;
         LinearLayout layout = stack();
         EditText search = new EditText(host);
@@ -405,7 +547,7 @@ public final class MakuDialogs {
         search.setHint(tr("Поиск по названию", "Search by name"));
         search.setFocusableInTouchMode(true);
         layout.setFocusableInTouchMode(true);
-        layout.addView(search);
+        if (dock == null) layout.addView(search);
         GridView grid = new GridView(host);
         int width = Math.min(540, Math.round(host.getResources().getDisplayMetrics().widthPixels /
                 host.getResources().getDisplayMetrics().density) - 72);
@@ -418,20 +560,34 @@ public final class MakuDialogs {
         final ArrayList<Long> peers = new ArrayList<>();
         final LinkedHashSet<Long> pinned = new LinkedHashSet<>();
         final java.util.LinkedHashMap<Long,String> names = new java.util.LinkedHashMap<>();
-        LinkedHashSet<Long> ordered = new LinkedHashSet<>();
-        if (folder == null) {
-            pinned.addAll(favorites(PINS));
-            ordered.addAll(pinned);
-            for (TLRPC.Dialog dialog : mc.getDialogs(0)) if (dialog != null) ordered.add(dialog.id);
-        } else {
-            for (String token : members(folder)) {
-                try { ordered.add(Long.parseLong(token)); } catch (NumberFormatException ignored) {}
+        Runnable collect = () -> {
+            names.clear();
+            pinned.clear();
+            LinkedHashSet<Long> ordered = new LinkedHashSet<>();
+            if (folder == null) {
+                if (dock == null) {
+                    pinned.addAll(favorites(PINS));
+                    ordered.addAll(pinned);
+                    for (TLRPC.Dialog dialog : mc.getDialogs(0)) if (dialog != null) ordered.add(dialog.id);
+                } else {
+                    ArrayList<TLRPC.Dialog> rows = dock.source.get();
+                    LinkedHashSet<Long> ids = new LinkedHashSet<>();
+                    if (rows != null) for (TLRPC.Dialog row : rows) if (row != null) ids.add(row.id);
+                    for (long id : favorites(PINS)) if (ids.contains(id)) pinned.add(id);
+                    ordered.addAll(pinned);
+                    ordered.addAll(ids);
+                }
+            } else {
+                for (String token : members(folder)) {
+                    try { ordered.add(Long.parseLong(token)); } catch (NumberFormatException ignored) {}
+                }
             }
-        }
-        for (long did : ordered) {
-            String name = display(did, folder);
-            if (!name.isEmpty()) names.put(did, name);
-        }
+            for (long did : ordered) {
+                String name = display(did, folder);
+                if (!name.isEmpty()) names.put(did, name);
+            }
+        };
+        collect.run();
         BaseAdapter adapter = new BaseAdapter() {
             @Override public int getCount() { return peers.size(); }
             @Override public Long getItem(int position) { return peers.get(position); }
@@ -464,6 +620,7 @@ public final class MakuDialogs {
                 }
                 item.addView(image, dp(54), dp(50));
                 TextView label = new TextView(host);
+                if (dock != null) label.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
                 label.setSingleLine(true);
                 label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setGravity(Gravity.CENTER);
@@ -516,7 +673,7 @@ public final class MakuDialogs {
                     return true;
                 }
                 ArrayList<Long> before = favorites(PINS);
-                if (display(dest, null).isEmpty() || !before.equals(new ArrayList<>(pinned))
+                if (display(dest, null).isEmpty() || !pinned.contains(source)
                         || !MakuDialogPolicy.move(before, source, dest)) return false;
                 prefs.edit().putString(PINS, MakuDialogPolicy.encode(before)).apply();
                 grid.post(() -> tiles(null));
@@ -533,6 +690,82 @@ public final class MakuDialogs {
                 editFavorite(id, PINS, pinned.contains(id), false);
                 return true;
             });
+        }
+        if (dock != null) {
+            dock.surface = layout;
+            dock.grid = grid;
+            layout.setClickable(true);
+            layout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+            LinearLayout actions = new LinearLayout(host);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            for (int action=0; action<3; action++) {
+                Button b = new Button(host,null,android.R.attr.borderlessButtonStyle);
+                b.setAllCaps(false);
+                b.setTextSize(14);
+                b.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
+                b.setMinWidth(0);
+                b.setMinimumWidth(0);
+                b.setMinHeight(dp(48));
+                b.setPadding(dp(2),0,dp(2),0);
+                b.setText(action==0 ? tr("Список","List") : action==1 ? tr("Архив","Archive") : tr("Вид","Layout"));
+                final int choice = action;
+                b.setOnClickListener(v -> {
+                    if (dock.closed || !valid()) return;
+                    if (choice==0) dock.exit.run();
+                    else if (choice==1) archive(parent,account);
+                    else gridSettings();
+                });
+                actions.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            layout.addView(actions);
+            hint.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+            hint.setVisibility(peers.isEmpty() ? View.VISIBLE : View.GONE);
+            layout.addView(hint);
+            layout.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+            grid.setOnScrollListener(new AbsListView.OnScrollListener() {
+                public void onScroll(AbsListView v,int first,int count,int total) {}
+                public void onScrollStateChanged(AbsListView v,int state) {
+                    if (state!=SCROLL_STATE_IDLE || !valid() || dock.closed || grid.getLastVisiblePosition()<peers.size()-8) return;
+                    boolean cache = !mc.isDialogsEndReached(0);
+                    if (cache || !mc.isServerDialogsEndReached(0)) mc.loadDialogs(0,-1,100,cache);
+                }
+            });
+            dock.reload = () -> {
+                if (dock.closed || !valid() || streaming()) return;
+                if (dragging[0]!=0) {dock.refresh();return;}
+                int first = dock.position();
+                long firstId = first<peers.size() ? peers.get(first) : 0;
+                int top = grid.getChildCount() == 0 ? 0 : grid.getChildAt(0).getTop();
+                collect.run();
+                int actual = Math.round(grid.getWidth()/host.getResources().getDisplayMetrics().density);
+                int cols = MakuDialogPolicy.columns(prefs.getInt("gridColumns",4),actual>0 ? actual : width);
+                if (cols!=grid.getNumColumns()) grid.setNumColumns(cols);
+                filter.run();
+                int next = peers.indexOf(firstId);
+                if (first>0 && next>=0) grid.setSelectionFromTop(next,top);
+                hint.setVisibility(peers.isEmpty() ? View.VISIBLE : View.GONE);
+            };
+            dock.ticker = new Runnable() {
+                public void run() {
+                    if (dock.closed || !valid()) return;
+                    if (grid.isShown() && dragging[0]==0 && !streaming() && !grid.isPressed()) {
+                        for (int i=0;i<grid.getChildCount();i++) {
+                            int pos=grid.getFirstVisiblePosition()+i;
+                            if (pos>=peers.size()) break;
+                            long id=peers.get(pos);
+                            CharSequence typing=prefs.getBoolean("gridTyping",true) ? mc.getPrintingString(id,0,true) : null;
+                            LinearLayout cell=(LinearLayout)grid.getChildAt(i);
+                            if (cell.getChildCount()<2) continue;
+                            TextView title=(TextView)cell.getChildAt(1);
+                            String value=TextUtils.isEmpty(typing) ? (pinned.contains(id)?"★ ":"")+names.get(id) : tr("Печатает…","Typing…");
+                            if (!TextUtils.equals(value,title.getText())) title.setText(value);
+                        }
+                    }
+                    grid.postDelayed(this,1800);
+                }
+            };
+            grid.postDelayed(dock.ticker,1800);
+            return;
         }
         layout.addView(hint);
         layout.addView(grid, -1, Math.min(dp(440), host.getResources().getDisplayMetrics().heightPixels / 2));
@@ -573,6 +806,7 @@ public final class MakuDialogs {
         columns.setValue(prefs.getInt("gridColumns", 4));
         columns.setWrapSelectorWheel(false);
         list.addView(columns);
+        defaultGridOption(list);
         check(list, "gridDivider", tr("Подчеркнуть закреплённые", "Underline pinned chats"));
         check(list, "gridTyping", tr("Показывать набор текста", "Show typing"));
         show(box(tr("Число колонок", "Columns")).setView(list).setPositiveButton(android.R.string.ok, (d,i) -> {

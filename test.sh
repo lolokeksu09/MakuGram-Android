@@ -62,3 +62,8 @@ done
 python3 tests/test_media120.py
 python3 tests/test_dialogs120.py
 python3 tests/test_filter120.py
+python3 tests/test_selection120.py
+python3 tests/test_own120.py
+python3 tests/test_chat120.py
+python3 tests/test_menu120.py
+python3 tests/test_author120.py

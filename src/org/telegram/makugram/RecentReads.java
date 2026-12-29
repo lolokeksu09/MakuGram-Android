@@ -48,14 +48,16 @@ public final class RecentReads {
         if (last!=null && now-last<60000) return;
         if(!allowed(a,user,did)) return;
         TLRPC.Chat chat=MessagesController.getInstance(a).getChat(-did);
-        if(chat==null || chat.noforwards || !chat.broadcast) return;
+        if(chat==null || chat.noforwards || !chat.broadcast || ChatObject.isNotInChat(chat)) return;
         Context c=ApplicationLoader.applicationContext;
         if(MakuSettings.isFullyHiddenIncomingMessage(c,a,msg)||MakuSettings.isMaskedIncomingMessage(c,a,msg)
                 || MakuSettings.hideSearchSpam(MakuSettings.searchFilter(c,user),a,msg)) return;
         if(seen.size()>=256) seen.remove(seen.keySet().iterator().next());
         seen.put(key,now);
         String raw=msg.messageOwner.message;
-        for (TLRPC.MessageEntity e:msg.messageOwner.entities) if(e instanceof TLRPC.TL_messageEntitySpoiler) raw="";
+        if (msg.messageOwner.entities != null) {
+            for (TLRPC.MessageEntity e:msg.messageOwner.entities) if(e instanceof TLRPC.TL_messageEntitySpoiler) raw="";
+        }
         String preview=raw==null?"":raw.substring(0,Math.min(240,raw.length())).replace('\n',' ');
         int hours=MakuSettings.prefs(c,user).getInt("recentReadPostsRetentionHours",168);
         worker.execute(()->{
@@ -102,7 +104,7 @@ public final class RecentReads {
                 List<Row> visible=new ArrayList<>();
                 for(Row r:rows){
                     TLRPC.Chat channel=MessagesController.getInstance(a).getChat(-r.peer);
-                    if(channel==null||channel.noforwards||!allowed(a,user,r.peer))continue;
+                    if(channel==null||channel.noforwards||ChatObject.isNotInChat(channel)||!allowed(a,user,r.peer))continue;
                     counts.put(r.peer,counts.getOrDefault(r.peer,0)+1);
                     r.label=channel.title+"  ·  "+android.text.format.DateUtils.getRelativeTimeSpanString(r.date)+"\n"+(r.label.isEmpty()?"#"+r.id:r.label);
                     visible.add(r);
@@ -138,7 +140,9 @@ public final class RecentReads {
                 list.setOnItemClickListener((v,item,pos,id)->{
                     if(pos>=results.size())return;
                     Row r=results.get(pos);
-                    if(!allowed(a,user,r.peer)||parent.isPaused()||UserConfig.selectedAccount!=a)return;
+                    TLRPC.Chat latest=MessagesController.getInstance(a).getChat(-r.peer);
+                    if(!allowed(a,user,r.peer)||parent.isPaused()||UserConfig.selectedAccount!=a
+                            ||latest==null||latest.noforwards||ChatObject.isNotInChat(latest))return;
                     Bundle args=new Bundle();args.putLong("chat_id",-r.peer);args.putInt("message_id",r.id);
                     dialog.dismiss(); parent.presentFragment(new ChatActivity(args));
                 });
