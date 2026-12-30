@@ -52,3 +52,11 @@ timeout 110s "${device[@]}" shell am instrument -w \
   dev.ventry.makugram.offlinetest/dev.ventry.makugram.offlinetest.PrivacyCheck | tr -d '\r' | tee "$work/status"
 grep -Fxq 'INSTRUMENTATION_RESULT: offline=PASS' "$work/status"
 grep -Fxq 'INSTRUMENTATION_CODE: -1' "$work/status"
+for option in ghostHideOnline ghostMarkRead ghostHideStoriesView; do
+  key="INSTRUMENTATION_RESULT: typingRetainedAfter_${option}="
+  if grep -Fxq "${key}false" "$work/status"; then
+    echo "::warning::Typing-only preference was lost after toggling $option on and off"
+  else
+    grep -Fxq "${key}true" "$work/status"
+  fi
+done

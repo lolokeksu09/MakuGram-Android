@@ -29,6 +29,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Map;
 
 /** CI only. No Telegram sessions, login, server responses or assertions about remote visibility. */
 public final class PrivacyCheck extends Instrumentation {
@@ -181,17 +182,36 @@ public final class PrivacyCheck extends Instrumentation {
         check(!mc.sendTyping(OTHER + 2, 0, 0, 0) && mc.sendTyping(OTHER + 2, 0, 1, 0), "typing vs recording");
         check(!MakuSettings.hideTypingStatus(context, OTHER), "typing isolated");
         report.putString("ghost", "16 combinations, reopen, shortcut, typing only, two synthetic profiles");
+        // Record the independent preference across unrelated toggles without treating a reset
+        // as the expected user behavior. The shell reports a separate warning on loss.
+        for (int i = 1; i <= 3; i++) {
+            boxes = ghost(0);
+            if (!boxes.get(5).isChecked()) boxes.get(5).performClick();
+            check(MakuSettings.hideTypingStatus(context, OWNER), "typing before " + FLAGS[i - 1]);
+            boxes.get(i).performClick();
+            verify(boxes, 0, 1 << (i - 1));
+            boxes.get(i).performClick();
+            verify(boxes, 0, 0);
+            boolean retained = MakuSettings.hideTypingStatus(context, OWNER);
+            check(boxes.get(5).isChecked() == retained && ghost(0).get(5).isChecked() == retained,
+                    "typing UI and storage disagree after " + FLAGS[i - 1]);
+            report.putString("typingRetainedAfter_" + FLAGS[i - 1], Boolean.toString(retained));
+        }
     }
 
-    private void checkController(boolean hide, long peer) {
+    private void checkController(boolean hide, long peer) throws ReflectiveOperationException {
         requireOffline();
         MessagesController mc = MessagesController.getInstance(0);
         for (int action : new int[]{0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11})
             check(mc.sendTyping(peer, 0, action, "🙂", 0) == !hide, "activity " + action + " hide=" + hide);
         check(mc.sendTyping(peer, 0, 2, 0), "cancel remains available");
-        check(!mc.dialogs_read_inbox_max.containsKey(peer), "fresh inbox");
+        // The app desugars ConcurrentHashMap to j$.util.concurrent.ConcurrentHashMap.
+        // The standalone instrumentation DEX only knows the platform type. Resolve the
+        // public field by name and read through their shared java.util.Map interface.
+        Map<?, ?> inbox = (Map<?, ?>) MessagesController.class.getField("dialogs_read_inbox_max").get(mc);
+        check(!inbox.containsKey(peer), "fresh inbox");
         mc.markDialogAsRead(peer, 41, 0, 0, false, 0, 0, false, 0);
-        check(mc.dialogs_read_inbox_max.getOrDefault(peer, 0) == (hide ? 0 : 41), "inbox");
+        check(hide ? !inbox.containsKey(peer) : Integer.valueOf(41).equals(inbox.get(peer)), "inbox");
         TL_stories.TL_peerStories stories = new TL_stories.TL_peerStories();
         stories.peer = new TLRPC.TL_peerUser();
         stories.peer.user_id = peer;
