@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Called only after the clean-install, digest and foreground checks on the disposable AVD.
+set -euo pipefail
+: "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
+[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == push ]]
+[[ "${GITHUB_REF:-}" == refs/heads/port/026-forward-without-author ]]
+device=(adb -s emulator-5554)
+prop() { "${device[@]}" shell getprop "$1" | tr -d '\r'; }
+[[ "$(prop ro.kernel.qemu)" == 1 && "$(prop ro.build.version.sdk)" == 35 && "$(prop ro.product.cpu.abi)" == x86_64 ]]
+[[ "$(realpath "$1")" == "$GITHUB_WORKSPACE/candidate" ]]
+python3 - "$1" <<'PY'
+import hashlib, json, os, sys
+from pathlib import Path
+candidate = Path(sys.argv[1])
+m = json.loads((candidate/'BUILD_METADATA.json').read_text())
+if (m['build_mode'],m['abis'],m['package']) != ('emulator-test',['x86_64'],'dev.ventry.makugram.web'):
+    raise SystemExit('Isolated emulator test build required')
+if m['overlay_commit'] != os.environ['GITHUB_SHA'] or m['run_id'] != int(os.environ['GITHUB_RUN_ID']) or m['signing'] != 'ephemeral-debug':
+    raise SystemExit('Different CI build')
+with (candidate/'MakuGram-Android-debug.apk').open('rb') as f:
+    if hashlib.file_digest(f,'sha256').hexdigest() != m['apk_sha256']:
+        raise SystemExit('Candidate changed since smoke test')
+PY
+work=$(mktemp -d "$RUNNER_TEMP/offline.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+tools="$ANDROID_HOME/build-tools/36.0.0"
+sdk="$ANDROID_HOME/platforms/android-36/android.jar"
+proj="$RUNNER_TEMP/telegram/TMessagesProj"
+# Compile against the exact Java outputs used for this emulator APK. Package only the test.
+mapfile -t roots < <(find "$proj/build/intermediates/javac" -path '*/org/telegram/makugram/MakuSettingsActivity.class' -type f)
+[[ ${#roots[@]} == 1 ]]
+classes=${roots[0]%/org/telegram/makugram/MakuSettingsActivity.class}
+mkdir "$work/classes" "$work/dex"
+javac --release 17 -encoding UTF-8 -proc:none -cp "$sdk:$classes" -d "$work/classes" tests/offline/PrivacyCheck.java
+jar cf "$work/tests.jar" -C "$work/classes" .
+"$tools/d8" --min-api 35 --lib "$sdk" --output "$work/dex" "$work/tests.jar"
+"$tools/aapt2" link -I "$sdk" --manifest tests/offline/AndroidManifest.xml -o "$work/base.apk"
+(cd "$work/dex" && zip -q "$work/base.apk" classes.dex)
+"$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
+# Only the disposable signer from this same emulator job. No APK or key upload.
+"$tools/apksigner" sign --ks "$proj/config/release.keystore" --ks-key-alias androidkey \
+    --ks-pass pass:android --key-pass pass:android --out "$work/tests.apk" "$work/aligned.apk"
+"$tools/apksigner" verify "$work/tests.apk"
+"${device[@]}" install --no-incremental "$work/tests.apk"
+"${device[@]}" shell cmd connectivity airplane-mode enable
+"${device[@]}" shell svc wifi disable
+"${device[@]}" shell svc data disable
+[[ "$("${device[@]}" shell settings get global airplane_mode_on | tr -d '\r')" == 1 ]]
+# Do not reconnect this AVD. Its process is destroyed by the parent script.
+sleep 3
+timeout 110s "${device[@]}" shell am instrument -w \
+  dev.ventry.makugram.offlinetest/dev.ventry.makugram.offlinetest.PrivacyCheck | tr -d '\r' | tee "$work/status"
+grep -Fxq 'INSTRUMENTATION_RESULT: offline=PASS' "$work/status"
+grep -Fxq 'INSTRUMENTATION_CODE: -1' "$work/status"

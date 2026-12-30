@@ -77,4 +77,10 @@ fi
 python3 scripts/emulator_smoke.py "$candidate"
 if [[ "$candidate" != --boot-only ]]; then
   bash scripts/check_currency_android.sh
+  PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH" python3 tests/test_owner_update.py
+  bash tests/offline/run.sh "$candidate"
+  if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+    sdkmanager 'platforms;android-35'
+  fi
+  bash scripts/check_currency_ui.sh
 fi

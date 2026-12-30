@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import hashlib
 import json
+import os
 import pathlib
+import subprocess
 import tempfile
 import sys
 import unittest
@@ -173,6 +175,59 @@ class StartupContractTest(unittest.TestCase):
         self.crash = ("Process: " + smoke.PACKAGE + ", PID: 1234\n").encode()
         with self.assertRaisesRegex(RuntimeError, "App crash detected"):
             self.run_smoke()
+
+
+class OfflineGuardTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = pathlib.Path(temp.name)
+        self.script = pathlib.Path(__file__).resolve().parent / "offline/run.sh"
+        self.env = dict(PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+                        RUNNER_TEMP=temp.name, ANDROID_HOME=temp.name,
+                        GITHUB_WORKSPACE=temp.name, GITHUB_SHA="a"*40, GITHUB_RUN_ID="9",
+                        GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push",
+                        GITHUB_REF="refs/heads/port/026-forward-without-author")
+        fake = self.root / "adb"
+        fake.write_text("""#!/bin/sh
+echo "$@" >> calls
+case "$*" in
+    "-s emulator-5554 shell getprop ro.kernel.qemu") echo "${QEMU:-1}" ;;
+    "-s emulator-5554 shell getprop ro.build.version.sdk") echo 35 ;;
+    "-s emulator-5554 shell getprop ro.product.cpu.abi") echo x86_64 ;;
+    *) exit 9 ;;
+esac
+""")
+        fake.chmod(0o700)
+
+    def rejected(self, **kw):
+        calls = self.root / "calls"
+        calls.write_text("")
+        r = subprocess.run(["bash", self.script, "candidate"], env=dict(self.env, **kw),
+                           cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertTrue(all("shell getprop" in s for s in calls.read_text().splitlines()))
+        return calls.read_text(), r.stderr
+
+    def test_require_ci_and_isolated_emulator(self):
+        for env in (dict(GITHUB_ACTIONS="false"), dict(GITHUB_EVENT_NAME="pull_request"),
+                    dict(GITHUB_REF="refs/heads/other")):
+            self.assertEqual(self.rejected(**env)[0], "")
+        self.assertEqual(len(self.rejected(QEMU="0")[0].splitlines()), 1)
+
+    def test_reject_foreign_or_changed_build(self):
+        d = self.root / "candidate"
+        d.mkdir()
+        (d / "MakuGram-Android-debug.apk").write_bytes(b"fixture")
+        m = dict(build_mode="emulator-test", abis=["x86_64"], package=smoke.PACKAGE,
+                 overlay_commit="a"*40, run_id=9, signing="ephemeral-debug", apk_sha256="0"*64)
+        for override, reason in ((dict(abis=["arm64-v8a"]), "Isolated emulator test"),
+                                 (dict(signing="other"), "Different CI build"),
+                                 (dict(run_id=10), "Different CI build"),
+                                 (dict(overlay_commit="b"*40), "Different CI build"),
+                                 ({}, "Candidate changed")):
+            (d / "BUILD_METADATA.json").write_text(json.dumps(dict(m, **override)))
+            self.assertIn(reason, self.rejected()[1])
 
 
 if __name__ == "__main__":
