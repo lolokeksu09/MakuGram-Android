@@ -78,6 +78,7 @@ jobs:
         id: config
         env:
           PORT_HANDOFF: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]') }}
+          PORT_APK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-apk]') }}
           PORT_EMULATOR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-emulator]') }}
           PORT_ACCEPTANCE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-acceptance]') }}
           MAKU_API_ID: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_ID || '' }}
@@ -87,6 +88,17 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/port/026-forward-without-author ]]; then
             echo 'upload=false' >> "$GITHUB_OUTPUT"
+            if [[ "$PORT_APK" == true && "$PORT_HANDOFF" == true ]]; then
+              echo '::error::Choose one delivery method.'
+              exit 1
+            fi
+            if [[ "$PORT_APK" == true ]]; then
+              echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
+              echo 'compile_only=false' >> "$GITHUB_OUTPUT"
+              echo 'direct_apk=true' >> "$GITHUB_OUTPUT"
+              echo 'Mode: downloadable ARM64 test APK, no configured credentials'
+              exit 0
+            fi
             if [[ "$PORT_HANDOFF" == true ]]; then
               echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
               echo 'compile_only=false' >> "$GITHUB_OUTPUT"
@@ -257,7 +269,7 @@ jobs:
         run: |
           set -o pipefail
           extra=()
-          if [[ "${{ steps.config.outputs.sealed_upload }}" == true ]]; then
+          if [[ "${{ steps.config.outputs.sealed_upload }}" == true || "${{ steps.config.outputs.direct_apk }}" == true ]]; then
             extra+=("-PAPP_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))")
           fi
           python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew :TMessagesProj_AppStandalone:assembleAfatDebug "${extra[@]}" ${MAKU_CACHE_FLAG:-} --no-daemon --no-scan --console=plain --max-workers=2 -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" | tee "$RUNNER_TEMP/maku-gradle.log"
@@ -328,11 +340,19 @@ jobs:
         run: |
           printf 'APK assembly and independent verification PASS for `%s`. Full functional device acceptance not performed.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Exercise local signing with disposable fixtures
-        if: steps.config.outputs.sealed_upload == 'true'
+        if: steps.config.outputs.sealed_upload == 'true' || steps.config.outputs.direct_apk == 'true'
         run: |
           export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
           python3 tests/test_owner_update.py
           python3 -c 'import json,os; m=json.load(open("candidate/BUILD_METADATA.json")); print("Handset versionCode",m["version_code"]); assert m["version_code"] >= 100000+int(os.environ["GITHUB_RUN_NUMBER"])'
+      - name: Upload single verified ARM64 APK
+        if: steps.config.outputs.direct_apk == 'true' && steps.config.outputs.mode == 'personal-test' && steps.config.outputs.upload == 'false' && steps.config.outputs.sealed_upload != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: candidate/MakuGram-Android-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
       - name: Prepare encrypted handoff recipients after successful build
         id: recipients
         if: steps.config.outputs.sealed_upload == 'true'
@@ -371,7 +391,7 @@ jobs:
           retention-days: 7
 
   currency-ui:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && (contains(github.event.head_commit.message, '[maku-handset]') || contains(github.event.head_commit.message, '[maku-apk]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

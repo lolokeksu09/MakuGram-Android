@@ -239,6 +239,20 @@ public final class UpgradeCheck extends Activity {
         Log.i("MakuUpgrade", "Verified desktop settings and APK " + stage);
     }
 
+    private void verifyLocalApi(String stage) throws Exception {
+        String dummy="abababababababababababababababab";
+        check(!TelegramAppConfig.valid("4",dummy) && !TelegramAppConfig.valid("2147483648",dummy)
+                && !TelegramAppConfig.valid("12345","12345"),"reject sample and malformed API pairs");
+        if("seed".equals(stage)) {
+            check(TelegramAppConfig.read(this)==null,"no automatic API override");
+            TelegramAppConfig.save(this,"12345",dummy);
+        }
+        check(java.util.Arrays.equals(TelegramAppConfig.read(this),new String[]{"12345",dummy}),"local API pair");
+        byte[] raw=TelegramAppConfig.file(this).readFully();
+        check(!new String(raw,java.nio.charset.StandardCharsets.ISO_8859_1).contains(dummy),"no plaintext hash");
+        Log.i("MakuUpgrade","Verified local developer settings "+stage);
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         String stage = getIntent().getStringExtra("stage");
@@ -251,6 +265,7 @@ public final class UpgradeCheck extends Activity {
                 finish();
                 return;
             }
+            verifyLocalApi(stage);
             verifyDesktop(stage);
             if ("seed".equals(stage)) {
                 check(code == 101, "first version");

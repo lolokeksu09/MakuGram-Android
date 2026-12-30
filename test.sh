@@ -74,3 +74,4 @@ javac --release 17 -encoding UTF-8 -d "$work" src/org/telegram/makugram/{LiveCro
 java -cp "$work" org.telegram.makugram.WallpaperCacheTest
 python3 tests/test_privacy121.py
 python3 tests/test_selection121.py
+python3 tests/test_delivery097.py
