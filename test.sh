@@ -75,3 +75,5 @@ java -cp "$work" org.telegram.makugram.WallpaperCacheTest
 python3 tests/test_privacy121.py
 python3 tests/test_selection121.py
 python3 tests/test_delivery097.py
+python3 tests/test_ghost098.py
+python3 tests/test_signals098.py

@@ -38,7 +38,50 @@ public class Exercise implements SharedPreferences,SharedPreferences.Editor {
     public Exercise edit(){return this;}
     public Exercise putBoolean(String k,boolean b){map.put(k,b);return this;}
     public void apply(){writes++;}
+    static Exercise reopen(Exercise p){
+        Exercise copy=new Exercise();
+        copy.map.putAll(p.map);
+        DesktopOptions.initialize(copy);
+        assert copy.writes==0;
+        return copy;
+    }
+    static void typingPreference(){
+        // Existing Android profiles may have a standalone choice and no ghost mask.
+        for(boolean choice:new boolean[]{true,false}){
+            for(int bit:new int[]{1,2,4,8,15}){
+                Exercise p=new Exercise();
+                p.putBoolean("hideTypingStatus",choice).putBoolean("ghostShortcut",true);
+                DesktopOptions.setMask(p,bit);
+                assert p.writes==1 && DesktopOptions.mask(p)==bit;
+                assert p.map.get("hideTypingStatus")==((bit&8)!=0 || choice);
+                Exercise restored=reopen(p);
+                DesktopOptions.setMask(restored,0);
+                assert restored.writes==1 && DesktopOptions.mask(restored)==0;
+                assert restored.map.get("hideTypingStatus")==choice : "typing lost after "+bit;
+                assert restored.map.get("ghostShortcut");
+                // A later explicit edit supersedes any saved choice from the previous cycle.
+                restored.putBoolean("hideTypingStatus",!choice);
+                DesktopOptions.setMask(restored,8);
+                DesktopOptions.setMask(restored,15);
+                DesktopOptions.setMask(restored,14);
+                Exercise again=reopen(restored);
+                DesktopOptions.setMask(again,6);
+                assert again.map.get("hideTypingStatus")==!choice;
+                assert again.map.get("ghostMarkRead") && again.map.get("ghostHideStoriesView");
+                assert !again.map.get("hideActivity");
+                assert p.map.get("hideTypingStatus")==((bit&8)!=0 || choice);
+            }
+        }
+        // A pre-upgrade active mask used to force the old value to true.
+        for(String flag:new String[]{"ghostMode","hideActivity"}){
+            Exercise legacy=new Exercise();
+            legacy.putBoolean(flag,true).putBoolean("hideTypingStatus",true);
+            DesktopOptions.setMask(legacy,0);
+            assert !legacy.map.get("hideTypingStatus");
+        }
+    }
     public static void main(String[] args) {
+        typingPreference();
         Exercise old=new Exercise(), p=new Exercise();
         old.putBoolean("hiddenUsersEnabled",true).putBoolean("showProfileDetails",true);
         DesktopOptions.initialize(old);

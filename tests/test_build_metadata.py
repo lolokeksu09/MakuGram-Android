@@ -68,6 +68,20 @@ class MetadataTest(unittest.TestCase):
         self.assertEqual(result["abis"], ["arm64-v8a", "x86_64"])
         self.assertFalse(result["update_eligible"])
 
+    def test_preview_is_not_a_standard_candidate(self):
+        preview = BADGING.replace("dev.ventry.makugram.web", "dev.ventry.makugram.preview.web")
+        for mode, abi in (("preview-test","arm64-v8a"),("preview-emulator","x86_64")):
+            badging = preview.replace("arm64-v8a", abi)
+            verified = self.info(badging, mode=mode)
+            self.assertEqual(verified["package"], "dev.ventry.makugram.preview.web")
+            self.assertFalse(verified["update_eligible"])
+            for other in ("apk", "personal-test", "emulator-test",
+                          "preview-test" if mode == "preview-emulator" else "preview-emulator"):
+                with self.assertRaises(ValueError):
+                    self.info(badging, mode=other)
+            with self.assertRaises(ValueError):
+                self.info(BADGING.replace("arm64-v8a", abi), mode=mode)
+
 
 if __name__ == "__main__":
     unittest.main()

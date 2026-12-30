@@ -25,6 +25,8 @@ final class DesktopOptions {
     }
 
     static final int ALL = 15;
+    static final int HIDE_ACTIVITY = 1 << 3;
+    private static final String TYPING_BEFORE_ACTIVITY = "typingBeforeActivity";
     static final String[] KEYS = {"ghostHideOnline", "ghostMarkRead", "ghostHideStoriesView", "hideActivity"};
     static int mask(SharedPreferences p) {
         if (p.getBoolean("ghostMode",false)) return ALL;
@@ -32,14 +34,22 @@ final class DesktopOptions {
         for(int i=0;i<KEYS.length;i++) if(p.getBoolean(KEYS[i],false)) result|=1<<i;
         return result;
     }
+    static boolean typingOnly(SharedPreferences p, int mask) {
+        // Old profiles used hideTypingStatus=true for the whole activity group.
+        // Only a separately saved choice should survive switching that group off.
+        return p.getBoolean((mask & HIDE_ACTIVITY) != 0 ? TYPING_BEFORE_ACTIVITY : "hideTypingStatus", false);
+    }
     static void setMask(SharedPreferences p,int mask) {
         if ((mask & ~ALL)!=0) throw new IllegalArgumentException("Invalid visibility settings");
         int previous=mask(p);
         SharedPreferences.Editor e=p.edit().putBoolean("ghostMode",mask==ALL);
         for(int i=0;i<KEYS.length;i++) e.putBoolean(KEYS[i],(mask & (1<<i))!=0);
-        // Keep the legacy plain-typing switch in sync when changing the activity setting.
-        if ((mask & 8) != (previous & 8) || mask==0 || mask==ALL)
-            e.putBoolean("hideTypingStatus",(mask & 8)!=0);
+        if (((mask ^ previous) & HIDE_ACTIVITY) != 0) {
+            boolean standalone = typingOnly(p, previous);
+            boolean activity = (mask & HIDE_ACTIVITY) != 0;
+            if (activity) e.putBoolean(TYPING_BEFORE_ACTIVITY, standalone);
+            e.putBoolean("hideTypingStatus", activity || standalone);
+        }
         e.apply();
     }
     static boolean canSignal(long captured,long owner,boolean hidden) {

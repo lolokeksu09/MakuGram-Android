@@ -7,6 +7,14 @@ import re
 import sys
 
 PACKAGE = "dev.ventry.makugram.web"
+PREVIEW_PACKAGE = "dev.ventry.makugram.preview.web"
+MODES = {
+    "apk": (PACKAGE, None),
+    "personal-test": (PACKAGE, "arm64-v8a"),
+    "emulator-test": (PACKAGE, "x86_64"),
+    "preview-test": (PREVIEW_PACKAGE, "arm64-v8a"),
+    "preview-emulator": (PREVIEW_PACKAGE, "x86_64"),
+}
 UPSTREAM = "7606ec2c479e52973bb7f6bee76ce30dfa925370"
 
 
@@ -20,14 +28,15 @@ def single(pattern, text, label):
 def describe(apk, badging, certs, overlay, mode, run_id, attempt):
     if not re.fullmatch(r"[a-f0-9]{40}", overlay):
         raise ValueError("Invalid overlay commit")
-    if mode not in ("apk", "personal-test", "emulator-test"):
+    if mode not in MODES:
         raise ValueError("Unknown build mode")
+    expected_package, expected_abi = MODES[mode]
     if not re.fullmatch(r"[1-9][0-9]*", run_id) or not re.fullmatch(r"[1-9][0-9]*", attempt):
         raise ValueError("Invalid CI run identity")
     package, code, name = single(
         r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^'\r\n]+)'(?: .*)?$",
         badging, "APK package/version")
-    if package != PACKAGE or not 0 < int(code) <= 2100000000:
+    if package != expected_package or not 0 < int(code) <= 2100000000:
         raise ValueError("Unexpected package or version code")
     if not re.search(r"^application-debuggable\r?$", badging, re.MULTILINE):
         raise ValueError("Expected a debug candidate")
@@ -35,7 +44,6 @@ def describe(apk, badging, certs, overlay, mode, run_id, attempt):
                     certs, "signer fingerprint").lower()
     native = single(r"^native-code: ([^\r\n]+)\r?$", badging, "native ABI list")
     abis = re.findall(r"'([a-zA-Z0-9_-]+)'", native)
-    expected_abi = {"personal-test": "arm64-v8a", "emulator-test": "x86_64"}.get(mode)
     if not abis or len(set(abis)) != len(abis) or (expected_abi is not None and abis != [expected_abi]):
         raise ValueError("Unexpected ABI list")
     apk = pathlib.Path(apk)

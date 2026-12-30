@@ -12,7 +12,7 @@ import login097
 
 
 class Delivery(unittest.TestCase):
-    def config(self, apk=False, sealed=False, acceptance=False):
+    def config(self, apk=False, sealed=False, acceptance=False, emulator=False, preview=False, leg="normal"):
         workflow=(ROOT/'.github/workflows/android-debug.yml').read_text()
         block=workflow.split('      - name: Check configuration availability',1)[1]
         script=textwrap.dedent(block.split('        run: |\n',1)[1].split('      - name:',1)[0])
@@ -21,7 +21,8 @@ class Delivery(unittest.TestCase):
             result=subprocess.run(['bash','-c',script],text=True,capture_output=True,env={
                 'GITHUB_EVENT_NAME':'push','GITHUB_REF':'refs/heads/port/026-forward-without-author',
                 'GITHUB_OUTPUT':str(output),'PORT_APK':str(apk).lower(),'PORT_HANDOFF':str(sealed).lower(),
-                'PORT_EMULATOR':'false','PORT_ACCEPTANCE':str(acceptance).lower()})
+                'PORT_EMULATOR':str(emulator).lower(),'PORT_ACCEPTANCE':str(acceptance).lower(),
+                'PORT_PREVIEW':str(preview).lower(),'PORT_LEG':leg})
             return result.returncode,dict(l.split('=',1) for l in output.read_text().splitlines())
 
     def test_isolated_download(self):
@@ -44,6 +45,25 @@ class Delivery(unittest.TestCase):
         self.assertIn('archive: false',step)
         self.assertIn('path: candidate/MakuGram-Android-debug.apk\n',step)
         self.assertNotIn('secrets.',step)
+
+    def test_paired_jobs_have_distinct_delivery_permissions(self):
+        wf=(ROOT/'.github/workflows/android-debug.yml').read_text()
+        self.assertIn('["emulator","normal"]',wf)
+        opts=dict(apk=True,emulator=True,preview=True)
+        rc,first=self.config(**opts,leg='emulator')
+        self.assertEqual((rc,first),(0,dict(upload='false',mode='emulator-test',abi='x86_64',
+                                         compile_only='false',preview='true')))
+        rc,second=self.config(**opts)
+        self.assertEqual((rc,second),(0,dict(upload='false',mode='personal-test',compile_only='false',
+                                          direct_apk='true',preview='true')))
+        self.assertNotEqual(self.config(**opts,sealed=True)[0],0)
+        for case in [dict(preview=True),dict(sealed=True,preview=True),dict(acceptance=True,preview=True)]:
+            self.assertNotIn('preview',self.config(**case)[1])
+        step=wf.split('      - name: Upload verified Preview APK',1)[1].split('      - ',1)[0]
+        for guard in ("steps.config.outputs.mode == 'personal-test'","steps.config.outputs.preview == 'true'",
+                      "steps.config.outputs.direct_apk == 'true'","steps.config.outputs.upload == 'false'",
+                      "archive: false","path: preview/MakuGram-Preview.apk"):
+            self.assertIn(guard,step)
 
     def test_login_hooks_fail_closed(self):
         with self.assertRaises(ValueError):

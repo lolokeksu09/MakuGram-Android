@@ -121,6 +121,37 @@ class StartupContractTest(unittest.TestCase):
         self.run_smoke()
         self.assertEqual(self.pid_reads, 2)
 
+    def test_preview_requires_both_packages_to_coexist(self):
+        alt = smoke.PREVIEW_PACKAGE
+        self.apk = self.apk.rename(self.directory / "MakuGram-Preview.apk")
+        self.meta.update(package=alt, build_mode="preview-emulator")
+        self.write_meta()
+        with self.assertRaisesRegex(RuntimeError, "identity"):
+            smoke.main(self.directory)
+        main = "package:" + smoke.PACKAGE
+        self.component = alt + "/org.telegram.ui.LaunchActivity"
+        self.foreground = "topResumedActivity=ActivityRecord{abc u0 " + self.component + " t1}"
+        self.ui = ('<hierarchy><node package="' + alt + '"/></hierarchy>').encode()
+        packages = {smoke.PACKAGE: "", "dev.ventry.makugram": "package:" + alt}
+
+        def shell(*args):
+            if args[:3] == ("pm", "list", "packages"):
+                return packages[args[3]]
+            if args == ("pidof", alt):
+                return self.pid
+            return self.shell(*args)
+
+        with patch.object(smoke, "boot_ready") as boot, patch.object(smoke.time, "sleep"), \
+                patch.object(smoke, "shell", side_effect=shell), patch.object(smoke, "adb", side_effect=self.adb):
+            with self.assertRaisesRegex(RuntimeError, "original test install"):
+                smoke.main(self.directory, preview=True)
+            packages[smoke.PACKAGE] = main
+            with self.assertRaisesRegex(RuntimeError, "simultaneous"):
+                smoke.main(self.directory, preview=True)
+            packages["dev.ventry.makugram"] += "\n" + main
+            smoke.main(self.directory, preview=True)
+            boot.assert_called_with(alt)
+
     def test_digest_mismatch_stops_before_device_access(self):
         self.apk.write_bytes(b"changed")
         with patch.object(smoke, "boot_ready") as boot, \

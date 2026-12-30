@@ -76,6 +76,9 @@ if [[ "$candidate" == --currency-ui ]]; then
 fi
 python3 scripts/emulator_smoke.py "$candidate"
 if [[ "$candidate" != --boot-only ]]; then
+  if [[ "${MAKU_PREVIEW:-}" == true ]]; then
+    python3 scripts/emulator_smoke.py --preview preview
+  fi
   bash scripts/check_currency_android.sh
   PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH" python3 tests/test_owner_update.py
   bash tests/offline/run.sh "$candidate"

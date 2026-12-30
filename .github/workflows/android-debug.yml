@@ -18,6 +18,8 @@ on:
       - 'scripts/check_apk_layout.py'
       - 'scripts/verify_candidate.py'
       - 'scripts/emulator_smoke.py'
+      - 'scripts/build_preview.sh'
+      - 'scripts/signals098.py'
       - 'scripts/run_emulator_smoke.sh'
       - 'scripts/seal_test_candidate.sh'
       - 'scripts/owner_update.py'
@@ -41,7 +43,14 @@ jobs:
     strategy:
       max-parallel: 1
       matrix:
-        pass: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-cache-pair]') && contains(github.event.head_commit.message, '[maku-acceptance]') && !contains(github.event.head_commit.message, '[maku-handset]') && !contains(github.event.head_commit.message, '[maku-emulator]') && '["prime","repeat"]' || '["normal"]') }}
+        pass: >-
+          ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' &&
+          !contains(github.event.head_commit.message, '[maku-handset]') &&
+          (contains(github.event.head_commit.message, '[maku-emulator]') && contains(github.event.head_commit.message, '[maku-apk]') &&
+          '["emulator","normal"]' ||
+          contains(github.event.head_commit.message, '[maku-cache-pair]') && contains(github.event.head_commit.message, '[maku-acceptance]') &&
+          !contains(github.event.head_commit.message, '[maku-emulator]') && !contains(github.event.head_commit.message, '[maku-apk]') &&
+          '["prime","repeat"]') || '["normal"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -77,6 +86,8 @@ jobs:
       - name: Check configuration availability
         id: config
         env:
+          PORT_LEG: ${{ matrix.pass }}
+          PORT_PREVIEW: ${{ contains(github.event.head_commit.message, '[maku-preview]') }}
           PORT_HANDOFF: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]') }}
           PORT_APK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-apk]') }}
           PORT_EMULATOR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-emulator]') }}
@@ -92,7 +103,10 @@ jobs:
               echo '::error::Choose one delivery method.'
               exit 1
             fi
-            if [[ "$PORT_APK" == true ]]; then
+            if [[ "${PORT_PREVIEW:-}" == true && "$PORT_HANDOFF" != true && ( "$PORT_APK" == true || "$PORT_EMULATOR" == true ) ]]; then
+              echo 'preview=true' >> "$GITHUB_OUTPUT"
+            fi
+            if [[ "$PORT_APK" == true && "${PORT_LEG:-normal}" != emulator ]]; then
               echo 'mode=personal-test' >> "$GITHUB_OUTPUT"
               echo 'compile_only=false' >> "$GITHUB_OUTPUT"
               echo 'direct_apk=true' >> "$GITHUB_OUTPUT"
@@ -316,6 +330,14 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/verify_candidate.py candidate "$ANDROID_HOME/build-tools/36.0.0" "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EXPECTED_SIGNER"
+      - name: Build and verify optional side-by-side Preview
+        if: steps.config.outputs.preview == 'true' && (steps.config.outputs.mode == 'emulator-test' || steps.config.outputs.direct_apk == 'true')
+        env:
+          EXPECTED_SIGNER: ${{ steps.signer.outputs.sha256 }}
+          MAKU_CENTRAL_MIRROR_INIT: ${{ github.workspace }}/scripts/maven_central_mirror.init.gradle
+          CCACHE_DIR: ${{ runner.temp }}/makugram-ccache
+          CCACHE_BASEDIR: ${{ runner.temp }}/telegram
+        run: bash scripts/build_preview.sh "${{ steps.config.outputs.mode }}"
       - name: Install Android 35 emulator
         if: steps.config.outputs.mode == 'emulator-test'
         run: |
@@ -332,6 +354,8 @@ jobs:
       - name: Fresh emulator startup smoke
         if: steps.config.outputs.mode == 'emulator-test'
         timeout-minutes: 18
+        env:
+          MAKU_PREVIEW: ${{ steps.config.outputs.preview }}
         run: |
           set -euo pipefail
           bash scripts/run_emulator_smoke.sh candidate
@@ -350,6 +374,14 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: candidate/MakuGram-Android-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload verified Preview APK
+        if: steps.config.outputs.mode == 'personal-test' && steps.config.outputs.preview == 'true' && steps.config.outputs.direct_apk == 'true' && steps.config.outputs.upload == 'false' && steps.config.outputs.sealed_upload != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: preview/MakuGram-Preview.apk
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -391,7 +423,7 @@ jobs:
           retention-days: 7
 
   currency-ui:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && (contains(github.event.head_commit.message, '[maku-handset]') || contains(github.event.head_commit.message, '[maku-apk]'))
+    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && (contains(github.event.head_commit.message, '[maku-handset]') || (contains(github.event.head_commit.message, '[maku-apk]') && !contains(github.event.head_commit.message, '[maku-emulator]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

@@ -23,11 +23,20 @@ public final class Port120 {
         catch(ClassCastException bad){return false;}
     }
     public static boolean ghost(int a,String key) {return flag(a,"ghostMode",false)||flag(a,key,false);}
+    // UI thread only. An on/off cycle must invalidate work queued before it, even
+    // when the final mask happens to match. Never share that state across accounts.
+    private static final int[] activityGenerations = new int[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final int[] readGenerations = new int[UserConfig.MAX_ACCOUNT_COUNT];
+    public static int activityGeneration(int account) { return activityGenerations[account]; }
+    public static int readGeneration(int account) { return readGenerations[account]; }
     static void applyGhost(int account,long user,SharedPreferences prefs,int mask) {
         if (user<=0 || owner(account)!=user || UserConfig.selectedAccount!=account) return;
         int before=DesktopOptions.mask(prefs);
         DesktopOptions.setMask(prefs,mask);
-        if (((before ^ mask)&1)!=0) MessagesController.getInstance(account).makuPresenceChanged(user);
+        int changed = before ^ mask;
+        if ((changed & DesktopOptions.HIDE_ACTIVITY) != 0) activityGenerations[account]++;
+        if ((changed & 2) != 0) readGenerations[account]++;
+        if ((changed & 1) != 0) MessagesController.getInstance(account).makuPresenceChanged(user);
     }
     public static void makuAfterSend(int account,long captured) {
         if (!DesktopOptions.canSignal(captured,owner(account),ghost(account,"ghostHideOnline"))) return;

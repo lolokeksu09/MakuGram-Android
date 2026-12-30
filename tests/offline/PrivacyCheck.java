@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
@@ -28,6 +29,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Map;
 
@@ -182,21 +184,84 @@ public final class PrivacyCheck extends Instrumentation {
         check(!mc.sendTyping(OTHER + 2, 0, 0, 0) && mc.sendTyping(OTHER + 2, 0, 1, 0), "typing vs recording");
         check(!MakuSettings.hideTypingStatus(context, OTHER), "typing isolated");
         report.putString("ghost", "16 combinations, reopen, shortcut, typing only, two synthetic profiles");
-        // Record the independent preference across unrelated toggles without treating a reset
-        // as the expected user behavior. The shell reports a separate warning on loss.
-        for (int i = 1; i <= 3; i++) {
+        for (int i : new int[]{1, 2, 3, 4, 0}) {
+            String name = i == 0 ? "ghostMode" : FLAGS[i - 1];
             boxes = ghost(0);
-            if (!boxes.get(5).isChecked()) boxes.get(5).performClick();
-            check(MakuSettings.hideTypingStatus(context, OWNER), "typing before " + FLAGS[i - 1]);
+            check(boxes.get(5).isChecked(), "typing before " + name);
             boxes.get(i).performClick();
-            verify(boxes, 0, 1 << (i - 1));
+            int mask = i == 0 ? 15 : 1 << (i - 1);
+            verify(boxes, 0, mask);
+            boxes = ghost(0);
+            verify(boxes, 0, mask);
             boxes.get(i).performClick();
             verify(boxes, 0, 0);
-            boolean retained = MakuSettings.hideTypingStatus(context, OWNER);
-            check(boxes.get(5).isChecked() == retained && ghost(0).get(5).isChecked() == retained,
-                    "typing UI and storage disagree after " + FLAGS[i - 1]);
-            report.putString("typingRetainedAfter_" + FLAGS[i - 1], Boolean.toString(retained));
+            check(MakuSettings.hideTypingStatus(context, OWNER) && boxes.get(5).isChecked()
+                    && ghost(0).get(5).isChecked(), "typing lost after " + name);
+            report.putString("typingRetainedAfter_" + name, "true");
         }
+        boxes.get(5).performClick();
+        boxes.get(0).performClick();
+        boxes.get(0).performClick();
+        check(!ghost(0).get(5).isChecked() && !MakuSettings.hideTypingStatus(context, OWNER), "typing off retained");
+        checkLiveReceipts(boxes);
+        checkTaps(boxes);
+    }
+
+    private static Field field(Object obj, String name) throws ReflectiveOperationException {
+        Field f = obj.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private void checkLiveReceipts(ArrayList<CheckBox> boxes) throws Exception {
+        requireOffline();
+        // Exercise the real read method. Never request location permission or start sharing.
+        long peer = OTHER + 8;
+        Class<?> type = Class.forName("org.telegram.messenger.LocationController");
+        Object controller = type.getMethod("getInstance", int.class).invoke(null, 0);
+        Object cache = field(controller, "locationsCache").get(controller);
+        Object times = field(controller, "lastReadLocationTime").get(controller);
+        Method get = times.getClass().getMethod("get", long.class);
+        Method read = type.getMethod("markLiveLoactionsAsRead", long.class);
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.id = 55;
+        message.media = new TLRPC.TL_messageMediaGeoLive();
+        ArrayList<TLRPC.Message> list = new ArrayList<>();
+        list.add(message);
+        cache.getClass().getMethod("put", long.class, Object.class).invoke(cache, peer, list);
+        check(get.invoke(times, peer) == null, "fresh location");
+        int before = Port120.readGeneration(0);
+        boxes.get(2).performClick();
+        read.invoke(controller, peer);
+        check(get.invoke(times, peer) == null, "hidden map consumed receipt interval");
+        boxes.get(2).performClick();
+        check(Port120.readGeneration(0) != before && Port120.readGeneration(1) == 0, "read callback invalidation");
+        read.invoke(controller, peer);
+        check(get.invoke(times, peer) != null, "ordinary map did not mark content");
+        report.putString("liveLocation", "hidden skipped, ordinary restored, independent accounts");
+    }
+
+    private void checkTaps(ArrayList<CheckBox> boxes) throws Exception {
+        requireOffline();
+        Class<?> type = Class.forName("org.telegram.ui.EmojiAnimationsOverlay");
+        Object overlay = type.getConstructor(FrameLayout.class, int.class).newInstance(new FrameLayout(context), 0);
+        field(overlay, "dialogId").setLong(overlay, OTHER + 9);
+        Method allow = type.getDeclaredMethod("makuAllowTaps", boolean.class);
+        allow.setAccessible(true);
+        check((boolean) allow.invoke(overlay, true), "regular tap");
+        Field pending = field(overlay, "lastTappedMsgId");
+        pending.setInt(overlay, 60);
+        check((boolean) allow.invoke(overlay, false), "regular tap can flush");
+        int epoch = Port120.activityGeneration(0);
+        boxes.get(4).performClick();
+        boxes.get(4).performClick();
+        check(epoch != Port120.activityGeneration(0) && Port120.activityGeneration(1) == 0, "tap isolation");
+        check(!(boolean) allow.invoke(overlay, false) && pending.getInt(overlay) == 0, "late tap discarded");
+        boxes.get(4).performClick();
+        check(!(boolean) allow.invoke(overlay, true), "hidden tap");
+        boxes.get(4).performClick();
+        check((boolean) allow.invoke(overlay, true), "new tap restored");
+        report.putString("emoji", "fresh allowed, hidden and stale suppressed, ordinary restored");
     }
 
     private void checkController(boolean hide, long peer) throws ReflectiveOperationException {

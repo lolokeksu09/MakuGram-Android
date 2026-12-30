@@ -40,6 +40,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     private LinearLayout content;
     private final java.util.ArrayList<View> categoryRows = new java.util.ArrayList<>();
     private Runnable hiddenManagerRefresh;
+    private Runnable ghostRefresh;
     private SharedPreferences observedHiddenPrefs;
     private NotificationCenter observedHiddenCenter;
     private boolean syncingHiddenToggle;
@@ -140,6 +141,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     @Override public void onResume() {
         super.onResume();
         if (hiddenManagerRefresh != null && !accountValid()) hiddenManagerRefresh.run();
+        if (ghostRefresh != null) ghostRefresh.run();
         startHiddenObservation();
     }
 
@@ -160,6 +162,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         stopHiddenObservation();
         closeCalculator();
         hiddenManagerRefresh = null;
+        ghostRefresh = null;
         categoryRows.clear();
         content = null;
         super.clearViews();
@@ -169,6 +172,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         stopHiddenObservation();
         closeCalculator();
         hiddenManagerRefresh = null;
+        ghostRefresh = null;
         categoryRows.clear();
         super.onFragmentDestroy();
     }
@@ -176,6 +180,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     @Override public View createView(Context context) {
         stopHiddenObservation();
         hiddenManagerRefresh = null;
+        ghostRefresh = null;
         categoryRows.clear();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitle(title());
@@ -522,9 +527,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case GHOST:
                 ghostControls(prefs);
-                instant("ghostShortcut",false,"Переключатель невидимки в боковом меню","Ghost mode shortcut in side menu");
-                label(tr("Приватность активности", "Activity privacy"), true);
-                label(tr("Отправка сообщений, другие устройства и сервер могут раскрыть активность. Секретные чаты и исчезающие медиа сохраняют штатные отметки прочтения. При отключении режима чат может стать прочитанным.","Messages, other devices and the server may reveal activity. Secret chats and ephemeral media retain native read handling. Disabling may mark a conversation read."), false);
+                label(tr("Границы невидимки", "Ghost mode limits"), true);
+                label(tr("Отправка сообщений, другие устройства и сервер могут раскрыть активность. В секретных чатах и для исчезающих медиа действуют обычные отметки. После отключения режима чат может стать прочитанным.", "Sending messages, other devices and the server may reveal activity. Secret chats and disappearing media keep their usual read receipts. Turning the mode off may mark a chat as read."), false);
                 label(tr("Последняя активность и время прочтения", "Last seen and read time"), true);
                 label(tr("Откройте настройки Telegram, чтобы выбрать видимость последней активности и доступное скрытие времени прочтения. Это не отключает отметки о прочтении сообщений.", "Open Telegram settings to choose last-seen visibility and available read-time privacy. This does not disable read acknowledgements."), false);
                 button(tr("Настройки приватности Telegram", "Telegram privacy settings"), () -> {
@@ -677,39 +681,87 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         return fragmentView;
     }
+    private TextView ghostHint(String text) {
+        TextView hint = label(text, false);
+        hint.setPaddingRelative(AndroidUtilities.dp(32), 0, 0, AndroidUtilities.dp(8));
+        return hint;
+    }
+
     private void ghostControls(SharedPreferences p) {
-        String[] labels={tr("Не передавать статус «В сети»","Hide online status"),
-                tr("Не отправлять отметки о прочтении и прослушивании","Hide read and played receipts"),
-                tr("Не отправлять отметки просмотра историй","Hide story views"),
-                tr("Скрывать набор, запись и загрузку","Hide typing, recording and uploads")};
-        CheckBox[] rows=new CheckBox[5];
-        boolean[] updating={false};
-        int mask=DesktopOptions.mask(p);
-        rows[0]=toggle(tr("Включить полную невидимку","Enable all ghost mode options"),mask==DesktopOptions.ALL);
-        for(int i=0;i<labels.length;i++)rows[i+1]=toggle(labels[i],(mask & (1<<i))!=0);
-        final CheckBox hideTyping=toggle(tr("Скрывать только набор текста","Hide plain typing only"),p.getBoolean("hideTypingStatus",false));
-        hideTyping.setEnabled((mask&8)==0);
-        if((mask&8)!=0) hideTyping.setChecked(true);
-        hideTyping.setOnCheckedChangeListener((v,checked)->{
-            if (!updating[0] && accountValid() && hideTyping.isEnabled()) p.edit().putBoolean("hideTypingStatus", hideTyping.isChecked()).apply();
-        });
-        for(int i=0;i<rows.length;i++){
-            int position=i;
-            rows[i].setOnCheckedChangeListener((v,checked)->{
-                if(updating[0] || !accountValid()) return;
-                updating[0]=true;
-                try {
-                    int next=0;
-                    if(position==0) next=checked?DesktopOptions.ALL:0;
-                    else for(int bit=0;bit<4;bit++) if(rows[bit+1].isChecked())next|=1<<bit;
-                    Port120.applyGhost(getCurrentAccount(),userId,p,next);
-                    rows[0].setChecked(next==DesktopOptions.ALL);
-                    for(int bit=0;bit<4;bit++)rows[bit+1].setChecked((next & (1<<bit))!=0);
-                    hideTyping.setEnabled((next&8)==0);
-                    hideTyping.setChecked((next&8)!=0 || p.getBoolean("hideTypingStatus",false));
-                } finally { updating[0]=false; }
-            });
-        }
+        CheckBox master = toggle(tr("Полная невидимка", "Full ghost mode"), false);
+        ghostHint(tr("Управляет четырьмя настройками ниже. Изменения сохраняются сразу.",
+                "Controls the four options below. Changes are saved immediately."));
+        CheckBox[] rows = new CheckBox[DesktopOptions.KEYS.length];
+        rows[0] = toggle(tr("Не передавать статус «В сети»", "Hide online status"), false);
+        rows[1] = toggle(tr("Скрывать прочтение и прослушивание", "Hide read and played receipts"), false);
+        ghostHint(tr("В том числе просмотр сообщений с трансляцией геопозиции.", "Includes viewing live location messages."));
+        rows[2] = toggle(tr("Скрывать просмотры историй", "Hide story views"), false);
+        rows[3] = toggle(tr("Скрывать набор, запись и загрузку", "Hide typing, recording and uploads"), false);
+        ghostHint(tr("Также скрывает выбор стикеров и нажатия на интерактивные эмодзи.",
+                "Also hides sticker selection and taps on interactive emoji."));
+        String typingTitle = tr("Скрывать только набор текста", "Hide typing only");
+        CheckBox hideTyping = toggle(typingTitle, false);
+        TextView hint = ghostHint("");
+        CheckBox shortcut = toggle(tr("Переключатель невидимки в боковом меню", "Ghost mode shortcut in side menu"), false);
+
+        boolean[] updating = {false};
+        Runnable refresh = () -> {
+            if (!accountValid()) {
+                content.removeAllViews();
+                label(tr("Аккаунт недоступен", "Account unavailable"), true);
+                ghostRefresh = null;
+                return;
+            }
+            updating[0] = true;
+            try {
+                int mask = DesktopOptions.mask(p);
+                master.setChecked(mask == DesktopOptions.ALL);
+                for (int i = 0; i < rows.length; i++) rows[i].setChecked((mask & (1 << i)) != 0);
+                boolean included = (mask & DesktopOptions.HIDE_ACTIVITY) != 0;
+                boolean standalone = DesktopOptions.typingOnly(p, mask);
+                hideTyping.setChecked(included || standalone);
+                hideTyping.setEnabled(!included);
+                hideTyping.setText(included ? tr("Набор текста уже скрыт", "Typing is already hidden") : typingTitle);
+                hint.setVisibility(included ? View.VISIBLE : View.GONE);
+                if (included) {
+                    hint.setText(standalone
+                            ? tr("Если выключить опцию выше, набор текста останется скрытым.", "Typing will stay hidden if you turn off the option above.")
+                            : tr("Если выключить опцию выше, набор текста снова будет виден.", "Typing will be visible again if you turn off the option above."));
+                }
+                shortcut.setChecked(p.getBoolean("ghostShortcut", false));
+            } finally {
+                updating[0] = false;
+            }
+        };
+        refresh.run();
+        ghostRefresh = refresh;
+        android.widget.CompoundButton.OnCheckedChangeListener change = (view, checked) -> {
+            if (updating[0] || ghostRefresh != refresh) return;
+            if (accountValid() && UserConfig.selectedAccount == getCurrentAccount()) {
+                int mask = DesktopOptions.mask(p);
+                if (view == hideTyping) {
+                    if ((mask & DesktopOptions.HIDE_ACTIVITY) == 0) {
+                        p.edit().putBoolean("hideTypingStatus", hideTyping.isChecked()).apply();
+                    }
+                } else if (view == shortcut) {
+                    p.edit().putBoolean("ghostShortcut", checked).apply();
+                } else if (view == master) {
+                    Port120.applyGhost(getCurrentAccount(), userId, p, checked ? DesktopOptions.ALL : 0);
+                } else {
+                    for (int i = 0; i < rows.length; i++) {
+                        if (view != rows[i]) continue;
+                        int bit = 1 << i;
+                        Port120.applyGhost(getCurrentAccount(), userId, p, checked ? mask | bit : mask & ~bit);
+                        break;
+                    }
+                }
+            }
+            refresh.run();
+        };
+        master.setOnCheckedChangeListener(change);
+        for (CheckBox row : rows) row.setOnCheckedChangeListener(change);
+        hideTyping.setOnCheckedChangeListener(change);
+        shortcut.setOnCheckedChangeListener(change);
     }
 
     private CheckBox instant(String key,boolean fallback,String ruText,String enText) {
