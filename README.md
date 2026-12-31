@@ -406,22 +406,33 @@ Port 077: full ARM64 assembly and verification precede recipient preparation. If
 
 Port 078 replaces account-key discovery with the single dedicated public Ed25519 recipient provided by the owner for APK delivery. Fingerprint: `SHA256:c7HDTiMCf+0XV4oXz7nLruZfdZvyKToKekicYWiTiQ4`. The private key remains on the phone. The recipient fingerprint is checked before encryption; no additional recipients or plaintext fallback. After a successful encrypted artifact upload, verify its outer checksum, decrypt locally with the matching key and verify the inner APK checksum. This is a debug personal-test build, not a compatible production update.
 
-### Local owner configuration for VentryGram 3.0.2 and later
 
-The downloadable CI preview contains no owner's Telegram app data. For a private ARM64
-APK, use Python 3.11+ and put Android build-tools 36.0.0 on PATH. Check the preview's
-Actions digest against the expected source revision. Run outside CI with paths outside Git.
+### Local owner configuration for VentryGram 3.0.3
+
+The CI preview contains no owner's Telegram app data. For an isolated ARM64 build
+without running emulators, use the tags `[ventry-arm64] [maku-preview]` on a push
+to the port branch. The existing emulator and acceptance modes remain separate.
+Check the artifact digest against the expected source revision. Use Python 3.11+
+with `cryptography`, JDK 17, and Android build-tools 36.0.0 on PATH outside CI.
+Keep all private files and output outside Git.
 
 ```sh
 python3 scripts/owner_api.py "$PREVIEW_APK" "$OWNER_APK" --sha256 "$PREVIEW_SHA256" --keystore "$OWNER_P12"
 ```
 
-The two prompts accept only the application's API ID and hash. Alternatively use
-`--config` with a private JSON file containing `api_id` and `api_hash`, or
-`--previous` with an earlier owner-signed VentryGram APK that already embeds them.
-Keep the personalized APK private. Its embedded settings can be read by anyone who
-obtains the file. The signed package keeps the same owner certificate. A saved
-on-device configuration takes priority on upgrades. A clean install reads the pair
-from the installed APK before Telegram connections are initialized. The installer cannot
-transfer the encrypted configuration from a different Android app. This process does not
-configure Firebase, reuse accounts, or include login codes, passwords or session data.
+The two local prompts accept the application's API ID and hash. Alternatively use
+`--config` with a private JSON file containing `api_id` and `api_hash`. For migration,
+`--previous` accepts only an owner-signed 3.0.2 APK with the old plaintext record.
+Keep an independent private copy of your developer configuration for future builds.
+
+The finalizer uses a new random AES-256-GCM key for each build. It authenticates
+the package, version, version code and signing certificate with the configuration.
+The key is compiled into a separate class in the signed base APK. This deters
+casual archive inspection. Anyone able to analyze or control the client can
+still recover its shared configuration. The signing key stays outside the APK.
+The older 3.0.2 APK still exposes the values. Keep it private.
+
+A saved on-device override takes priority and remains protected by Android Keystore.
+On fresh installs the app uses the packaged settings before Telegram connections
+are initialized. It does not duplicate the bundled pair in the local override.
+This process does not configure Firebase or include login codes, passwords or sessions.

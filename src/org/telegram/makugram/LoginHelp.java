@@ -27,7 +27,7 @@ public final class LoginHelp {
         try {
             String[] pair=TelegramAppConfig.read(app);
             if(pair==null && VentryRelease.PACKAGE.equals(app.getPackageName())){
-                pair=TelegramAppConfig.bundled(app.getApplicationInfo().sourceDir);
+                pair=TelegramAppConfig.bundled(app);
                 if(pair!=null)sample=false;
             }
             if(pair!=null){
@@ -91,11 +91,13 @@ public final class LoginHelp {
         form.setPadding(pad,0,pad,0);
         EditText id=new EditText(host),hash=new EditText(host);
         id.setHint("API ID");
-        id.setInputType(InputType.TYPE_CLASS_NUMBER);
+        id.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         hash.setHint("API hash");
         hash.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         for(EditText f:new EditText[]{id,hash}){
             f.setSingleLine(true);f.setSaveEnabled(false);
+            if(Build.VERSION.SDK_INT>=26)f.setImeOptions(f.getImeOptions() |
+                    android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
             if(Build.VERSION.SDK_INT>=26)f.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
             form.addView(f);
         }

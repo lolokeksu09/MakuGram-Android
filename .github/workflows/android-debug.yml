@@ -98,7 +98,7 @@ jobs:
           PORT_LEG: ${{ matrix.pass }}
           PORT_PREVIEW: ${{ contains(github.event.head_commit.message, '[maku-preview]') }}
           PORT_HANDOFF: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]') }}
-          PORT_APK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-apk]') }}
+          PORT_APK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && (contains(github.event.head_commit.message, '[maku-apk]') || contains(github.event.head_commit.message, '[ventry-arm64]')) }}
           PORT_EMULATOR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-emulator]') }}
           PORT_ACCEPTANCE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-acceptance]') }}
           MAKU_API_ID: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/port/026-forward-without-author') && secrets.MAKU_API_ID || '' }}

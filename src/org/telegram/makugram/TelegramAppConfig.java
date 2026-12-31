@@ -2,6 +2,10 @@
 package org.telegram.makugram;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
@@ -12,13 +16,15 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipEntry;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
-/** Local developer configuration for a sample build. No phone number, password or login code. */
+/** Local overrides use Android Keystore. An offline APK can only obscure its shared app identity. */
 public final class TelegramAppConfig {
     private static final String ALIAS="makugram.local.api.v1";
     private static final String PROVIDER="AndroidKeyStore";
@@ -34,24 +40,57 @@ public final class TelegramAppConfig {
                 && !hash.equalsIgnoreCase("014b35b6184100b085b0d0572f9b5103");
     }
 
-    private static String[] parse(byte[] value) {
-        String[] parts=new String(value,StandardCharsets.US_ASCII).split("\n",-1);
+    private static String[] parse(byte[] value,int length) {
+        String[] parts=new String(value,0,length,StandardCharsets.US_ASCII).split("\n",-1);
         if(parts.length!=2 || !valid(parts[0],parts[1]))throw new IllegalStateException();
         return parts;
     }
 
-    // Read only from the installed base APK. No external files, intent data or backups.
-    static String[] bundled(String source) throws Exception {
+    @SuppressWarnings("deprecation")
+    static String[] bundled(Context app) throws Exception {
+        String pkg=app.getPackageName();
+        int flags=Build.VERSION.SDK_INT>=28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo info=app.getPackageManager().getPackageInfo(pkg,flags);
+        Signature[] signers=Build.VERSION.SDK_INT>=28 ? info.signingInfo.getApkContentsSigners() : info.signatures;
+        if(signers==null || signers.length!=1)throw new SecurityException();
+        long code=Build.VERSION.SDK_INT>=28 ? info.getLongVersionCode() : info.versionCode;
+        byte[] cert=MessageDigest.getInstance("SHA-256").digest(signers[0].toByteArray());
+        return bundled(app.getApplicationInfo().sourceDir,pkg,info.versionName,code,cert);
+    }
+
+    // Both the envelope and the per-build class are part of the installed, signed base APK.
+    // No network endpoint, executable downloads, external paths or private signing keys.
+    static String[] bundled(String source,String pkg,String version,long code,byte[] cert) throws Exception {
+        byte[] data=new byte[71]; // nonce, fixed-length padded pair, GCM tag
         try(ZipFile apk=new ZipFile(source)){
-            ZipEntry entry=apk.getEntry("assets/ventry/telegram-api-v1");
+            if(apk.getEntry("assets/ventry/telegram-api-v1")!=null)throw new SecurityException();
+            ZipEntry entry=apk.getEntry("assets/ventry/telegram-api-v2");
             if(entry==null)return null;
-            if(entry.getSize()<34 || entry.getSize()>43)throw new IllegalStateException();
-            byte[] data=new byte[(int)entry.getSize()];
+            if(entry.getSize()!=data.length || cert.length!=32)throw new SecurityException();
             try(DataInputStream input=new DataInputStream(apk.getInputStream(entry))){
                 input.readFully(data);
-                if(input.read()!=-1)throw new IllegalStateException();
+                if(input.read()!=-1)throw new SecurityException();
             }
-            return parse(data);
+        }
+        // This class is generated only during local packaging. Standard Android multidex
+        // loads it from the signed app. The bootstrap key is not a hardware secret.
+        byte[] material=(byte[])Class.forName("org.telegram.makugram.VentryBuildMaterial")
+                .getMethod("key").invoke(null);
+        byte[] clear=null;
+        try {
+            if(material.length!=32)throw new SecurityException();
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE,new SecretKeySpec(material,"AES"),new GCMParameterSpec(128,data,0,12));
+            cipher.updateAAD(("VentryGram/v2\n"+pkg+"\n"+version+"\n"+code+"\n").getBytes(StandardCharsets.UTF_8));
+            cipher.updateAAD(cert);
+            clear=cipher.doFinal(data,12,data.length-12);
+            int length=clear.length;
+            while(length>0 && clear[length-1]==0)length--;
+            if(length<34 || length>43)throw new SecurityException();
+            return parse(clear,length);
+        } finally {
+            Arrays.fill(material,(byte)0);
+            if(clear!=null)Arrays.fill(clear,(byte)0);
         }
     }
 
@@ -74,7 +113,10 @@ public final class TelegramAppConfig {
         cipher.init(Cipher.ENCRYPT_MODE,key(true));
         byte[] iv=cipher.getIV();
         if(iv.length!=12)throw new IllegalStateException();
-        byte[] data=cipher.doFinal((id+"\n"+hash).getBytes(StandardCharsets.US_ASCII));
+        byte[] clear=(id+"\n"+hash).getBytes(StandardCharsets.US_ASCII);
+        byte[] data;
+        try { data=cipher.doFinal(clear); }
+        finally { Arrays.fill(clear,(byte)0); }
         AtomicFile target=file(c);
         FileOutputStream out=target.startWrite();
         try {
@@ -94,6 +136,8 @@ public final class TelegramAppConfig {
         if(data.length<62 || data.length>71)throw new IllegalStateException();
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Arrays.copyOf(data,12)));
-        return parse(cipher.doFinal(data,12,data.length-12));
+        byte[] clear=cipher.doFinal(data,12,data.length-12);
+        try { return parse(clear,clear.length); }
+        finally { Arrays.fill(clear,(byte)0); }
     }
 }
