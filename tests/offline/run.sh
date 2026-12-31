@@ -59,15 +59,18 @@ grep -Fq 'INSTRUMENTATION_RESULT: liveLocation=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: emoji=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: editor=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: shapes=' "$work/status"
-# Only the four offline fragments drawn by PrivacyCheck. Never capture the device screen.
+grep -Fq 'INSTRUMENTATION_RESULT: settingsDesign=' "$work/status"
+# Only the seven offline renders drawn by PrivacyCheck. Never capture the device screen.
 mkdir "$work/ventry-ui"
-for page in home ghost about credits; do
+for page in home ghost about credits home-dark ghost-dark home-compact; do
   "${device[@]}" exec-out run-as dev.ventry.makugram.web cat "files/ventry-ui/$page.png" > "$work/ventry-ui/$page.png"
 done
 python3 - "$work/ventry-ui" <<'PY'
 import struct, sys
 from pathlib import Path
-for image in Path(sys.argv[1]).glob('*.png'):
+directory = Path(sys.argv[1])
+sizes = {}
+for image in directory.glob('*.png'):
     data = image.read_bytes()
     if not data.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') or not data.endswith(b'IEND\xaeB\x60\x82'):
         raise SystemExit('Missing or truncated screenshot: ' + image.name)
@@ -75,6 +78,12 @@ for image in Path(sys.argv[1]).glob('*.png'):
     if width != 1080 or height == 0:
         raise SystemExit('Unexpected screenshot size: ' + image.name)
     print(image.name, width, height)
+    sizes[image.stem] = height
+for page in ('home','ghost'):
+    if (directory/(page+'-dark.png')).read_bytes() == (directory/(page+'.png')).read_bytes():
+        raise SystemExit('Dark palette did not change ' + page)
+if sizes['home-compact'] >= sizes['home']:
+    raise SystemExit('Compact mode did not shorten the settings page')
 PY
 mkdir "$GITHUB_WORKSPACE/ventry-ui"
 cp "$work/ventry-ui/"*.png "$GITHUB_WORKSPACE/ventry-ui/"

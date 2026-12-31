@@ -25,7 +25,7 @@ public final class SettingsCategorySearch {
             case "PROFILE": return "профиль информация истории подписчики id profile info stories subscribers";
             case "MODERATION": return "модерация заявки бан участники группы администратор moderation members requests admin group ban";
             case "TOOLS": return "поиск переписок постов каналов медиа статистика очистка search chats posts channels media statistics cleanup";
-            case "ABOUT": return "о клиенте версия обновления авторы лицензии исходники сборки about version updates credits licenses source builds github apk ventrygram";
+            case "ABOUT": return "о клиенте версия обновления лицензии исходники сборки about version updates licenses source builds github apk ventrygram";
             default: return "";
         }
     }

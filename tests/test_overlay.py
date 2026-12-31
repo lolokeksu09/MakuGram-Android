@@ -1101,24 +1101,25 @@ class HiddenUsernameLookupSourceTest(unittest.TestCase):
         self.assertIn('alias.active && username.equalsIgnoreCase(alias.username)', source)
 
 class AboutPageSourceTest(unittest.TestCase):
-    def test_desktop_links_version_and_port_identity(self):
+    def test_licenses_version_and_client_identity(self):
         source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         about = source.split('private void showAbout(Context context)', 1)[1].split('private void hiddenManager(', 1)[0]
         self.assertIn('case ABOUT:\n                showAbout(context);', source)
-        for url in ('https://github.com/MarkAdderly/MakuGram', 'https://t.me/adderly324',
-                    'https://youtube.com/@makuadarii', 'https://boosty.to/adderly',
+        for url in ('https://www.gnu.org/licenses/gpl-3.0.html',
+                    'https://github.com/TelegramMessenger/Telegram-Android',
                     'https://github.com/lolokeksu09/MakuGram-Android',
                     'https://github.com/lolokeksu09/MakuGram-Android/releases',
                     'https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('button(tr('), 12)
+        self.assertEqual(about.count('action(R.drawable.'), 8)
         general, credits = about.split('private void showCredits()', 1)
         self.assertIn('open(Page.CREDITS)', general)
-        self.assertNotIn('MakuGram', general.replace('lolokeksu09/MakuGram-Android/', ''))
-        self.assertIn('Mark Adderly', credits)
-        self.assertIn('MakuGram Desktop 1.2.1', credits)
-        self.assertIn('https://www.gnu.org/licenses/gpl-3.0.html', credits)
-        self.assertIn('https://github.com/TelegramMessenger/Telegram-Android', credits)
+        for token in ('makugram', 'adderly', 'youtube.com', 't.me/', 'boosty.to', 'makuadarii'):
+            self.assertNotIn(token, about.replace('lolokeksu09/MakuGram-Android', '').lower())
+        self.assertIn('GNU GPL v3', credits)
+        readme = (pathlib.Path(__file__).resolve().parents[1] / 'README.md').read_text(encoding='utf-8')
+        for token in ('Mark Adderly', 'pon4ikisdonut', 'MakuGram Desktop 1.2.1', 'Telegram Android 13.5.0'):
+            self.assertIn(token, readme)
         self.assertIn('page != Page.CREDITS', credits)
         self.assertIn('PortUpdater.pick(this)', about)
         self.assertIn('compatible signing identity', about)

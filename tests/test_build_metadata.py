@@ -106,17 +106,17 @@ class MetadataTest(unittest.TestCase):
                         BADGING + "application-label-ru:'Telegram'\n"):
             with self.assertRaisesRegex(ValueError, "application label"):
                 self.info(badging)
-        for old in ("dev.ventry.makugram.preview.web", "dev.ventry.makugram.preview135.web"):
+        for old in ("dev.ventry.ventrygram.web", "dev.ventry.makugram.preview.web", "dev.ventry.makugram.preview135.web"):
             with self.assertRaisesRegex(ValueError, "package"):
                 self.info(BADGING.replace("dev.ventry.makugram.web", old), mode="preview-test")
 
     def test_preview_is_not_a_standard_candidate(self):
-        preview = BADGING.replace("dev.ventry.makugram.web", "dev.ventry.ventrygram.web")
+        preview = BADGING.replace("dev.ventry.makugram.web", "dev.ventry.ventrygram.v2.web")
         preview = preview.replace("VentryGram Test", "VentryGram")
         for mode, abi in (("preview-test","arm64-v8a"),("preview-emulator","x86_64")):
             badging = preview.replace("arm64-v8a", abi)
             verified = self.info(badging, mode=mode)
-            self.assertEqual(verified["package"], "dev.ventry.ventrygram.web")
+            self.assertEqual(verified["package"], "dev.ventry.ventrygram.v2.web")
             self.assertFalse(verified["update_eligible"])
             for other in ("apk", "personal-test", "emulator-test",
                           "preview-test" if mode == "preview-emulator" else "preview-emulator"):

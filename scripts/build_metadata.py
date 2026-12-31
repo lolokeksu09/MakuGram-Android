@@ -7,7 +7,7 @@ import re
 import sys
 
 PACKAGE = "dev.ventry.makugram.web"
-PREVIEW_PACKAGE = "dev.ventry.ventrygram.web"
+PREVIEW_PACKAGE = "dev.ventry.ventrygram.v2.web"
 TEST_LABEL = "VentryGram Test"
 PREVIEW_LABEL = "VentryGram"
 MODES = {

@@ -143,6 +143,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         super.onResume();
         if (hiddenManagerRefresh != null && !accountValid()) hiddenManagerRefresh.run();
         if (ghostRefresh != null) ghostRefresh.run();
+        updateModeLabels();
         startHiddenObservation();
     }
 
@@ -211,7 +212,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         try {
         switch (page) {
             case HOME:
-                brand("Telegram Android 13.5.0");
+                FrameLayout homeBanner = brand("Telegram Android 13.5.0");
                 content.setFocusableInTouchMode(true);
                 content.requestFocus();
                 FrameLayout searchBox = new FrameLayout(context);
@@ -240,6 +241,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 clear.setOnClickListener(v -> categorySearch.setText(""));
                 clear.setVisibility(View.GONE);
                 searchBox.addView(clear, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
+                ImageView densityButton = symbol(R.drawable.msg_list, accent());
+                searchBox.addView(densityButton, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
                 content.addView(searchBox, new LinearLayout.LayoutParams(-1, -2));
                 TextView categoryStatus = label("", false);
                 categoryStatus.setTextSize(13);
@@ -253,7 +256,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Безопасность", "Security"), R.drawable.msg_secret, Page.PRIVACY, 0xff2b8597);
 
                 group(tr("Общение", "Conversations"));
-                category(tr("Сообщения", "Messages"), R.drawable.msg_message, Page.MESSAGES, 0xff356be0);
+                category(tr("Сообщения", "Messages"), R.drawable.msg_discussion, Page.MESSAGES, 0xff356be0);
                 category(tr("Уведомления", "Notifications"), R.drawable.msg_notifications, Page.NOTICES, 0xffca6034);
                 category(tr("Медиа", "Media"), R.drawable.msg_media, Page.MEDIA, 0xff6750ce);
                 category(tr("Любимые чаты и каналы", "Favorite chats and channels"), R.drawable.msg_fave, Page.FAVORITES, 0xffb74f83);
@@ -271,11 +274,16 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Поиск по чатам и каналам", "Search chats and channels"), R.drawable.msg_search, Page.TOOLS, 0xff2b8597);
                 category(tr("О клиенте", "About VentryGram"), R.drawable.ventry_glyph, Page.ABOUT, 0xff2045dd);
                 loadPins(prefs);
+                configureDensity(prefs, densityButton);
+                updateModeLabels();
                 arrange(prefs, categoryStatus, categorySearch);
                 categorySearch.addTextChangedListener(new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                     @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        if (content == null || categoryStatus.getParent() != content) return;
                         clear.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+                        densityButton.setVisibility(s.length() == 0 ? View.VISIBLE : View.GONE);
+                        homeBanner.setVisibility(s.length() == 0 ? View.VISIBLE : View.GONE);
                         updateCategorySearch(categoryRows, categoryStatus, s);
                     }
                     @Override public void afterTextChanged(Editable s) {}
@@ -561,7 +569,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case GHOST:
                 ghostControls(prefs);
-                label(tr("Границы невидимки", "Ghost mode limits"), true);
+                label(tr("Что остаётся видимым", "What stays visible"), true);
                 label(tr("Отправка сообщений, другие устройства и сервер могут раскрыть активность. В секретных чатах и для исчезающих медиа действуют обычные отметки. После отключения режима чат может стать прочитанным.", "Sending messages, other devices and the server may reveal activity. Secret chats and disappearing media keep their usual read receipts. Turning the mode off may mark a chat as read."), false);
                 label(tr("Последняя активность и время прочтения", "Last seen and read time"), true);
                 label(tr("Откройте настройки Telegram, чтобы выбрать видимость последней активности и доступное скрытие времени прочтения. Это не отключает отметки о прочтении сообщений.", "Open Telegram settings to choose last-seen visibility and available read-time privacy. This does not disable read acknowledgements."), false);
@@ -720,13 +728,13 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
     private TextView ghostHint(String text) {
         TextView hint = label(text, false);
-        hint.setPaddingRelative(AndroidUtilities.dp(32), 0, 0, AndroidUtilities.dp(8));
+        hint.setPaddingRelative(dp(12), dp(5), dp(12), dp(12));
         return hint;
     }
 
     private void ghostControls(SharedPreferences p) {
         CheckBox master = toggle(tr("Полная невидимка", "Full ghost mode"), false);
-        ghostHint(tr("Управляет четырьмя настройками ниже. Изменения сохраняются сразу.",
+        ghostHint(tr("Включает все четыре режима ниже. Изменения сохраняются сразу.",
                 "Controls the four options below. Changes are saved immediately."));
         CheckBox[] rows = new CheckBox[DesktopOptions.KEYS.length];
         rows[0] = toggle(tr("Не передавать статус «В сети»", "Hide online status"), false);
@@ -811,40 +819,43 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
 
     private void showAbout(Context context) {
-        brand("Ventry Lab · Android");
-        label(tr("Неофициальный клиент на основе Telegram Android 13.5.0.", "Unofficial client based on Telegram Android 13.5.0."), false);
+        String version;
         try {
             android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
             long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
             String name = info.versionName == null || info.versionName.isEmpty() ? "—" : info.versionName;
-            label(tr("Установленная версия: ", "Installed version: ") + name + " (" + code + ")", false);
+            version = name + tr("  ·  Сборка ", "  ·  Build ") + code;
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            label(tr("Установленная версия недоступна", "Installed version unavailable"), false);
+            version = tr("Версия недоступна", "Version unavailable");
         }
+        brand(version);
+        label(tr("Неофициальный клиент Telegram для Android.", "Unofficial Telegram client for Android."), false);
         label(tr("Обновления", "Updates"), true);
-        instant("autoUpdate",false,"Проверять GitHub раз в сутки","Check GitHub daily");
-        label(tr("Загрузка после подтверждения. Android проверит пакет, версию и подпись.","Downloads require confirmation. Package, version and signature are checked."),false);
-        button(tr("Проверить и установить обновление","Check and install update"),()->PortUpdater.check(this,true));
-        button(tr("Проверить APK с устройства","Check APK from device"),()->PortUpdater.pick(this));
-        button(tr("Все релизы Android", "All Android releases"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
-        button(tr("Проверить тестовые сборки", "Check test builds"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml"));
-        label(tr("Откроется GitHub в браузере; может потребоваться вход с доступом к репозиторию. Если релизов нет, обновление не опубликовано. Сборка CI не является релизом.", "GitHub opens in the browser; signing in with repository access may be required. If no releases are listed, no update has been published. A CI build is not a release."), false);
-        label(tr("Устанавливайте APK только из доверенного источника с тем же именем пакета и совместимой подписью. Тестовые сборки могут иметь разные ключи. Не удаляйте установленный клиент ради обновления: это может привести к потере локальных данных.", "Install APKs only from a trusted source with the same package name and compatible signing identity. Test builds may use different keys. Do not uninstall the existing client to update: local data may be lost."), false);
-        button(tr("Авторы и лицензии", "Credits and licenses"), () -> open(Page.CREDITS));
+        instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
+        label(tr("Загрузка начнётся только после подтверждения.", "Downloads require your confirmation."), false);
+        action(R.drawable.msg_retry, tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this,true));
+        action(R.drawable.msg_download, tr("Выбрать APK на устройстве", "Choose an APK on this device"), () -> PortUpdater.pick(this));
+        label(tr("Для обновления нужны тот же пакет и совместимая подпись. У тестовых сборок ключи могут отличаться. Не удаляйте приложение, чтобы не потерять локальные данные.",
+                "Updates require the same package and a compatible signing identity. Test keys may differ. Do not uninstall the existing client or you may lose local data."), false);
+        label(tr("О приложении", "About"), true);
+        action(R.drawable.msg_info, tr("Лицензии и исходный код", "Licenses and source code"), () -> open(Page.CREDITS));
+        action(R.drawable.msg_openin, tr("Релизы на GitHub", "Releases on GitHub"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
+        action(R.drawable.msg_openin, tr("Тестовые сборки", "Test builds"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml"));
+        label(tr("Для доступа к GitHub может потребоваться вход. Тестовые сборки публикуются отдельно от релизов.",
+                "You may need to sign in to GitHub. A CI build is not a release."), false);
     }
 
     private void showCredits() {
+        brand(tr("Открытый код", "Open source"));
+        label(tr("Лицензия", "License"), true);
+        label(tr("Условия использования, изменения и распространения исходного кода доступны по ссылкам ниже.",
+                "See the links below for terms of use, modification and distribution."), false);
+        action(R.drawable.msg_openin, "GNU GPL v3", () -> openAboutLink("https://www.gnu.org/licenses/gpl-3.0.html"));
         label(tr("Исходный код", "Source code"), true);
-        button(tr("VentryGram для Android", "VentryGram for Android"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android"));
-        button(tr("Telegram для Android", "Telegram for Android"), () -> openAboutLink("https://github.com/TelegramMessenger/Telegram-Android"));
-        button(tr("Лицензия GNU GPL v3", "GNU GPL v3 license"), () -> openAboutLink("https://www.gnu.org/licenses/gpl-3.0.html"));
-        label(tr("Оригинальные проекты", "Original projects"), true);
-        label("MakuGram Desktop 1.2.1 · Telegram Android 13.5.0", false);
-        label(tr("Автор оригинала: Mark Adderly. Благодарность за функции и улучшения: pon4ikisdonut (MakuGramR) и участники Telegram. GPLv3.", "Original author: Mark Adderly. Thanks for features and improvements: pon4ikisdonut (MakuGramR) and Telegram contributors. GPLv3."), false);
-        button(tr("GitHub оригинала", "Original project on GitHub"), () -> openAboutLink("https://github.com/MarkAdderly/MakuGram"));
-        button(tr("Telegram-канал автора", "Author's Telegram channel"), () -> openAboutLink("https://t.me/adderly324"));
-        button(tr("YouTube-канал автора", "Author's YouTube channel"), () -> openAboutLink("https://youtube.com/@makuadarii"));
-        button(tr("Поддержать автора оригинала", "Support the original author"), () -> openAboutLink("https://boosty.to/adderly"));
+        action(R.drawable.ventry_glyph, "VentryGram", () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android"));
+        action(R.drawable.msg_openin, "Telegram Android", () -> openAboutLink("https://github.com/TelegramMessenger/Telegram-Android"));
+        label(tr("Сведения об авторах, лицензиях и сторонних компонентах приведены в репозиториях проектов.",
+                "See the project repositories for contributors, licenses and third-party notices."), false);
     }
 
     private void openAboutLink(String url) {
@@ -1282,7 +1293,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case NOTICES: return tr("Уведомления", "Notifications");
             case TOOLS: return tr("Поиск переписок, постов и каналов", "Search chats, posts and channels");
             case ABOUT: return tr("О клиенте", "About VentryGram");
-            case CREDITS: return tr("Авторы и лицензии", "Credits and licenses");
+            case CREDITS: return tr("Лицензии и исходный код", "Licenses and source code");
             default: return tr("Настройки клиента", "Client settings");
         }
     }
@@ -1296,7 +1307,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 Math.round(Color.blue(base) + (Color.blue(tint) - Color.blue(base)) * proportion));
     }
     private int muted() { return blend(surface(), ink(), 0.65f); }
-    private int accent() { return Color.green(surface()) < 128 ? 0xff97b6ff : 0xff335aca; }
+    private boolean dark() { return Color.green(surface()) < 128; }
+    private int accent() { return dark() ? 0xffa4baff : 0xff294fca; }
 
     private GradientDrawable round(int color, int top, int bottom) {
         GradientDrawable shape = new GradientDrawable();
@@ -1327,32 +1339,118 @@ public final class MakuSettingsActivity extends BaseFragment {
         v.setIncludeFontPadding(false);
         return v;
     }
-    private void brand(String subtitle) {
+    private FrameLayout brand(String subtitle) {
         FrameLayout identity = new FrameLayout(content.getContext());
-        ImageView logo = new ImageView(content.getContext());
-        logo.setImageResource(R.drawable.ventry_mark);
-        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        identity.addView(logo, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.START | Gravity.CENTER_VERTICAL));
+        VentryBanner banner = new VentryBanner(LocaleController.isRTL, dark());
+        identity.setMinimumHeight(dp(108));
+        if (page == Page.HOME) {
+            identity.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
+                    banner, round(Color.WHITE, 22, 22)));
+            identity.setOnClickListener(v -> open(Page.ABOUT));
+            identity.setContentDescription("VentryGram. " + subtitle + ". " + tr("О клиенте", "About the app"));
+            identity.setFocusable(true);
+        } else {
+            identity.setBackground(banner);
+        }
         LinearLayout words = new LinearLayout(content.getContext());
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPaddingRelative(dp(76), dp(6), 0, dp(6));
-        TextView name = type("VentryGram", 26, ink(), true);
+        words.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        words.setPaddingRelative(dp(21), dp(18), dp(12), dp(18));
+        TextView name = type("VentryGram", 28, Color.WHITE, true);
         name.setLetterSpacing(-0.035f);
+        TextView byline = type(subtitle, 14, 0xffd9e7ff, false);
+        byline.setPaddingRelative(0, dp(5), 0, 0);
+        if (page == Page.HOME) {
+            android.graphics.drawable.Drawable arrow = content.getContext().getDrawable(R.drawable.settings_arrow).mutate();
+            arrow.setTint(0xffd9e7ff);
+            arrow.setBounds(0, 0, dp(8), dp(12));
+            arrow.setAutoMirrored(true);
+            byline.setCompoundDrawablesRelative(null, null, arrow, null);
+            byline.setCompoundDrawablePadding(dp(7));
+        }
         words.addView(name);
-        TextView byline = type(subtitle, 14, muted(), false);
-        byline.setPadding(0, dp(3), 0, 0);
         words.addView(byline);
-        identity.addView(words, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+        LinearLayout column = new LinearLayout(content.getContext());
+        column.addView(words, new LinearLayout.LayoutParams(0, -2, 0.72f));
+        column.setWeightSum(1f);
+        identity.addView(column, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
-        layout.bottomMargin = dp(18);
+        layout.bottomMargin = dp(12);
         content.addView(identity, layout);
+        return identity;
     }
+
     private TextView label(String text, boolean heading) {
         TextView v = type(text, heading ? 17 : 14, heading ? ink() : muted(), heading);
         v.setPadding(dp(6), dp(heading ? 16 : 9), dp(6), dp(8));
         v.setLineSpacing(dp(2), 1f);
+        if (heading && android.os.Build.VERSION.SDK_INT >= 28) v.setAccessibilityHeading(true);
         content.addView(v, new LinearLayout.LayoutParams(-1, -2));
         return v;
+    }
+
+    private static final String COMPACT = "compactSettingsSections";
+
+    private void configureDensity(SharedPreferences prefs, ImageView button) {
+        button.setTag("section-density");
+        button.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        button.setFocusable(true);
+        button.setBackground(press(Color.TRANSPARENT, 18, 18));
+        applyDensity(button, prefs.getBoolean(COMPACT, false));
+        button.setOnClickListener(v -> {
+            if (content == null || content.findViewWithTag("section-density") != v
+                    || !accountValid() || UserConfig.selectedAccount != getCurrentAccount()) return;
+            boolean compact = !v.isSelected();
+            prefs.edit().putBoolean(COMPACT, compact).apply();
+            applyDensity(button, compact);
+            v.announceForAccessibility(compact ? tr("Компактный список", "Compact list")
+                    : tr("Список с описаниями", "Detailed list"));
+        });
+    }
+
+    private void applyDensity(ImageView button, boolean compact) {
+        button.setSelected(compact);
+        button.setImageResource(compact ? R.drawable.msg_viewchats : R.drawable.msg_list);
+        String action = compact ? tr("Показать описания", "Show descriptions")
+                : tr("Скрыть описания", "Hide descriptions");
+        button.setContentDescription(action);
+        if (android.os.Build.VERSION.SDK_INT >= 26) button.setTooltipText(action);
+        for (CategoryRow row : categoryRows) {
+            row.detail.setVisibility(compact ? View.GONE : View.VISIBLE);
+            row.setMinimumHeight(dp(compact ? 52 : 68));
+            row.setPaddingRelative(dp(14), dp(compact ? 7 : 12), dp(12), dp(compact ? 7 : 12));
+        }
+    }
+
+    private void updateModeLabels() {
+        if (page != Page.HOME || content == null || categoryRows.isEmpty()) return;
+        SharedPreferences prefs = accountValid() ? MakuSettings.prefs(content.getContext(), userId) : null;
+        for (CategoryRow row : categoryRows) {
+            if (row.mode == null) continue;
+            if (prefs == null) {
+                row.mode.setVisibility(View.GONE);
+                continue;
+            }
+            boolean on = false;
+            String state;
+            try {
+                if (row.key == Page.GHOST) {
+                    int mask = DesktopOptions.mask(prefs);
+                    on = mask != 0 || DesktopOptions.typingOnly(prefs, mask);
+                    state = mask == DesktopOptions.ALL ? tr("Вкл.", "On")
+                            : on ? tr("Частично", "Partial") : tr("Выкл.", "Off");
+                } else {
+                    on = prefs.getBoolean("streamerMode", false);
+                    state = on ? tr("Вкл.", "On") : tr("Выкл.", "Off");
+                }
+            } catch (ClassCastException invalid) {
+                state = tr("Ошибка", "Error");
+            }
+            row.mode.setText(state);
+            row.mode.setTextColor(on ? accent() : muted());
+            row.mode.setBackground(round(blend(surface(), on ? accent() : ink(), on ? 0.14f : 0.07f), 12, 12));
+            row.mode.setVisibility(View.VISIBLE);
+        }
     }
 
     private static final String PINS = "pinnedSettingsSections";
@@ -1363,6 +1461,17 @@ public final class MakuSettingsActivity extends BaseFragment {
         final Page key;
         final int group;
         final ImageView end;
+        final android.graphics.Paint divider = new android.graphics.Paint();
+        TextView detail;
+        TextView mode;
+        boolean drawDivider;
+        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+            super.dispatchDraw(canvas);
+            if (!drawDivider) return;
+            int inset = dp(63);
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            canvas.drawRect(rtl ? 0 : inset, getHeight() - 1, getWidth() - (rtl ? inset : 0), getHeight(), divider);
+        }
         CategoryRow(Context context, Page key, int group, ImageView end) {
             super(context);
             this.key = key;
@@ -1373,7 +1482,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     private void group(String text) {
         TextView header = type(text, 15, accent(), true);
-        header.setPaddingRelative(dp(8), dp(14), dp(8), dp(9));
+        header.setPaddingRelative(dp(7), dp(20), dp(7), dp(9));
         if (android.os.Build.VERSION.SDK_INT >= 28) header.setAccessibilityHeading(true);
         groups.add(header);
     }
@@ -1432,10 +1541,16 @@ public final class MakuSettingsActivity extends BaseFragment {
                     }
                 });
                 LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
-                layout.bottomMargin = dp(2);
                 content.addView(row, layout);
             }
         }
+        TextView hint = content.findViewWithTag("pin-hint");
+        if (hint == null) {
+            hint = label(tr("Удерживайте раздел, чтобы закрепить или открепить его.", "Hold a section to pin or unpin it."), false);
+            hint.setTag("pin-hint");
+            hint.setTextSize(13);
+        }
+        hint.bringToFront();
         updateCategorySearch(categoryRows, status, search.getText());
     }
     private void updateCategorySearch(java.util.List<CategoryRow> rows, TextView status, CharSequence query) {
@@ -1457,14 +1572,15 @@ public final class MakuSettingsActivity extends BaseFragment {
             for (int j = content.indexOfChild(header) + 1; position < counts[i]; j++) {
                 CategoryRow row = (CategoryRow) content.getChildAt(j);
                 if (row.getVisibility() == View.GONE) continue;
-                row.setBackground(press(surface(), position == 0 ? 18 : 4, position == counts[i] - 1 ? 18 : 4));
+                row.drawDivider = position < counts[i] - 1;
+                row.setBackground(press(surface(), position == 0 ? 20 : 0, row.drawDivider ? 0 : 20));
                 position++;
             }
         }
-        if (query.toString().trim().isEmpty()) {
-            status.setText(pins.isEmpty() ? tr("Удерживайте раздел, чтобы закрепить его", "Hold a section to pin it")
-                    : tr("Удерживайте раздел, чтобы открепить или закрепить", "Hold a section to pin or unpin it"));
-        } else {
+        View pinHint = content.findViewWithTag("pin-hint");
+        pinHint.setVisibility(query.length() == 0 ? View.VISIBLE : View.GONE);
+        status.setVisibility(query.length() == 0 ? View.GONE : View.VISIBLE);
+        if (query.length() != 0) {
             status.setText(visible == 0 ? tr("Ничего не найдено. Измените запрос.", "No results. Try another search.")
                     : tr("Найдено разделов: ", "Matching sections: ") + visible);
         }
@@ -1501,10 +1617,11 @@ public final class MakuSettingsActivity extends BaseFragment {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(AndroidUtilities.dp(64));
-        row.setPaddingRelative(dp(14), dp(12), dp(12), dp(12));
-        ImageView icon = symbol(iconRes, Color.WHITE);
+        row.divider.setColor(blend(surface(), ink(), dark() ? 0.13f : 0.10f));
+        int pigment = dark() ? blend(tint, Color.WHITE, 0.43f) : blend(tint, Color.BLACK, 0.11f);
+        ImageView icon = symbol(iconRes, pigment);
         icon.setPadding(dp(6), dp(6), dp(6), dp(6));
-        icon.setBackground(round(tint, 11, 11));
+        icon.setBackground(round(blend(surface(), tint, dark() ? 0.26f : 0.12f), 12, 12));
         LinearLayout.LayoutParams badge = new LinearLayout.LayoutParams(dp(36), dp(36));
         badge.setMarginEnd(dp(13));
         row.addView(icon, badge);
@@ -1512,10 +1629,26 @@ public final class MakuSettingsActivity extends BaseFragment {
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(type(text, 16, ink(), true));
         String description = categoryDetail(next);
-        TextView detail = type(description, 13, muted(), false);
-        detail.setPaddingRelative(0, dp(3), dp(4), 0);
-        words.addView(detail);
+        row.detail = type(description, 13, muted(), false);
+        row.detail.setTag("section-detail");
+        row.detail.setPaddingRelative(0, dp(3), dp(4), 0);
+        words.addView(row.detail);
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        if (next == Page.GHOST || next == Page.STREAMER) {
+            row.mode = type("", 12, muted(), true);
+            row.mode.setGravity(Gravity.CENTER);
+            row.mode.setTag(next == Page.GHOST ? "ghost-state" : "streamer-state");
+            row.mode.setPaddingRelative(dp(9), dp(4), dp(9), dp(4));
+            LinearLayout.LayoutParams state = new LinearLayout.LayoutParams(-2, -2);
+            state.setMarginEnd(dp(4));
+            if (context.getResources().getConfiguration().fontScale > 1.25f
+                    || context.getResources().getConfiguration().screenWidthDp < 350) {
+                state.topMargin = dp(5);
+                words.addView(row.mode, state);
+            } else {
+                row.addView(row.mode, state);
+            }
+        }
         row.addView(end, new LinearLayout.LayoutParams(dp(18), dp(20)));
         row.setTag(text + " " + description + " " + SettingsCategorySearch.aliases(next.name()));
         row.setOnClickListener(v -> open(next));
@@ -1535,28 +1668,48 @@ public final class MakuSettingsActivity extends BaseFragment {
         b.setText(text);
         b.setTextColor(accent());
         b.setTextSize(15);
+        b.setLetterSpacing(0);
         b.setStateListAnimator(null);
         b.setElevation(0);
         b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        b.setBackground(press(blend(surface(), accent(), 0.075f), 14, 14));
+        b.setBackground(press(blend(surface(), accent(), dark() ? 0.11f : 0.085f), 14, 14));
         b.setPaddingRelative(dp(16), dp(12), dp(16), dp(12));
         b.setMinHeight(AndroidUtilities.dp(48));
         b.setOnClickListener(v -> callback.run());
         content.addView(b, controlLayout());
     }
+    private void action(int icon, String text, Runnable callback) {
+        Button b = new Button(content.getContext());
+        b.setAllCaps(false);
+        b.setText(text);
+        b.setTextColor(ink());
+        b.setTextSize(16);
+        b.setTypeface(android.graphics.Typeface.create("sans-serif", 0));
+        b.setLetterSpacing(0);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setBackground(press(surface(), 16, 16));
+        b.setPaddingRelative(dp(16), dp(13), dp(16), dp(13));
+        b.setMinHeight(dp(56));
+        android.graphics.drawable.Drawable glyph = content.getContext().getDrawable(icon).mutate();
+        glyph.setBounds(0, 0, dp(23), dp(23));
+        glyph.setTint(accent());
+        b.setCompoundDrawablePadding(dp(14));
+        b.setCompoundDrawablesRelative(glyph, null, null, null);
+        b.setOnClickListener(v -> callback.run());
+        content.addView(b, controlLayout());
+    }
+
     private CheckBox toggle(String text, boolean checked) {
-        CheckBox s = new CheckBox(content.getContext());
+        CheckBox s = new VentryToggle(content.getContext(), accent(), blend(surface(), ink(), 0.26f));
         s.setText(text);
-        s.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        s.setTextColor(ink());
         s.setChecked(checked);
         s.setTextSize(16);
-        s.setButtonTintList(new ColorStateList(
-                new int[][] {{android.R.attr.state_checked}, {}},
-                new int[] {getThemedColor(Theme.key_windowBackgroundWhiteValueText),
-                        getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon)}));
-        s.setBackground(press(surface(), 14, 14));
-        s.setPaddingRelative(dp(8), dp(12), dp(14), dp(12));
-        s.setMinHeight(dp(54));
+        s.setBackground(press(surface(), 16, 16));
+        s.setPaddingRelative(dp(16), dp(13), dp(16), dp(13));
+        s.setMinHeight(dp(56));
         content.addView(s, controlLayout());
         return s;
     }

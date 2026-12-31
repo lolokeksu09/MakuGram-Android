@@ -38,7 +38,7 @@ PY
   extra=()
   if [[ "$mode" == preview-test ]]; then extra+=("-PAPP_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))"); fi
   python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew \
-    :TMessagesProj_AppStandalone:assembleAfatDebug -PAPP_PACKAGE=dev.ventry.ventrygram \
+    :TMessagesProj_AppStandalone:assembleAfatDebug -PAPP_PACKAGE=dev.ventry.ventrygram.v2 \
     "${extra[@]}" --build-cache --no-daemon --no-scan --console=plain --max-workers=2 \
     -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 )

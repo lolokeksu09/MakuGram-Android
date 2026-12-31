@@ -466,8 +466,13 @@ public final class MakuDialogs {
         l.addView(b);
     }
 
+    private CheckBox menuToggle(LinearLayout list) {
+        if (!(list instanceof PanelList panel)) return new CheckBox(host);
+        return new VentryToggle(host, panel.accent, ColorUtils.blendARGB(panel.background, panel.text, 0.26f));
+    }
+
     private void check(LinearLayout l, String key, String title) {
-        CheckBox item = new CheckBox(host);
+        CheckBox item = menuToggle(l);
         item.setMinHeight(dp(48));
         item.setText(title);
         item.setChecked(option(account, key));
@@ -507,7 +512,7 @@ public final class MakuDialogs {
             if (list.getChildAt(i) instanceof CheckBox box) {
                 box.setTextColor(list.text);
                 box.setTextSize(16);
-                box.setButtonTintList(ColorStateList.valueOf(list.accent));
+                box.setMinHeight(dp(54));
                 box.setBackground(list.ripple());
                 box.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
             }
@@ -730,7 +735,7 @@ public final class MakuDialogs {
     }
 
     private void defaultGridOption(LinearLayout list) {
-        CheckBox option = new CheckBox(host);
+        CheckBox option = menuToggle(list);
         option.setMinHeight(dp(48));
         option.setText(tr("Открывать чаты плитками", "Use grid as default chat view"));
         option.setChecked(prefs.getBoolean("gridDefault120",false));

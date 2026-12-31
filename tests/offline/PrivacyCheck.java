@@ -22,6 +22,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 import org.telegram.makugram.MakuSettings;
 import org.telegram.makugram.MakuSettingsActivity;
@@ -38,7 +39,9 @@ import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.tlgen.TLGen_PeerStories_peerStories;
 import org.telegram.tlgen.TLGen_Peer_peerUser;
 import org.telegram.tlgen.TLGen_User_user;
+import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.VideoTimelinePlayView;
 import org.telegram.utils.roundvideo.RoundVideoShapes;
 
@@ -120,10 +123,27 @@ public final class PrivacyCheck extends Instrumentation {
 
     // Construct the real native fragment without navigating through login or attaching a chat.
     private LinearLayout page(int slot, long owner, String name) throws Exception {
-        return (LinearLayout) page(slot, owner, name, false).getChildAt(0);
+        ScrollView scroll = settingsView(slot, owner, name, null, false);
+        layoutSettings(scroll, false);
+        return (LinearLayout) scroll.getChildAt(0);
     }
 
-    private ScrollView page(int slot, long owner, String name, boolean captureRussian) throws Exception {
+    // Only the two dark captures use this local palette. Do not change global Telegram settings.
+    private static final Theme.ResourcesProvider DARK = new Theme.ResourcesProvider() {
+        @Override public boolean isDark() { return true; }
+        @Override public boolean isCompactMode() { return false; }
+        @Override public int getColor(int key) {
+            if (key == Theme.key_windowBackgroundWhite) return 0xff171b24;
+            if (key == Theme.key_windowBackgroundGray) return 0xff0d0f15;
+            if (key == Theme.key_windowBackgroundWhiteBlackText) return 0xfff8f9ff;
+            if (key == Theme.key_windowBackgroundWhiteGrayText) return 0xffadb6c9;
+            if (key == Theme.key_windowBackgroundWhiteGrayIcon) return 0xffadb6c9;
+            if (key == Theme.key_windowBackgroundWhiteValueText) return 0xff97b6ff;
+            return Theme.getColor(key);
+        }
+    };
+
+    private ScrollView settingsView(int slot, long owner, String name, Boolean russian, boolean dark) throws Exception {
         Class<?> type = Class.forName(MakuSettingsActivity.class.getName() + "$Page");
         Constructor<MakuSettingsActivity> ctor = MakuSettingsActivity.class
                 .getDeclaredConstructor(int.class, long.class, Runnable.class, type);
@@ -131,20 +151,46 @@ public final class PrivacyCheck extends Instrumentation {
         Field value = type.getDeclaredField(name);
         value.setAccessible(true);
         MakuSettingsActivity fragment = ctor.newInstance(slot, owner, null, value.get(null));
-        if (captureRussian) {
+        if (russian != null) {
             Field ru = MakuSettingsActivity.class.getDeclaredField("ru");
             ru.setAccessible(true);
-            ru.setBoolean(fragment, true);
+            ru.setBoolean(fragment, russian);
         }
+        if (dark) fragment.setResourceProvider(DARK);
         Field bar = BaseFragment.class.getDeclaredField("actionBar");
         bar.setAccessible(true);
-        bar.set(fragment, fragment.createActionBar(context));
+        ActionBar actionBar = fragment.createActionBar(context);
+        bar.set(fragment, actionBar);
         ScrollView scroll = (ScrollView) fragment.createView(context);
+        checkCopy(actionBar.getTitle(), name);
+        return scroll;
+    }
+
+    private static void layoutSettings(ScrollView scroll, boolean full) {
         scroll.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-                captureRussian ? View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                full ? View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
                         : View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
         scroll.layout(0, 0, scroll.getMeasuredWidth(), scroll.getMeasuredHeight());
-        return scroll;
+    }
+
+    private static void checkCopy(CharSequence value, String name) {
+        if (value == null) return;
+        String text = value.toString().toLowerCase(java.util.Locale.ROOT);
+        for (String token : new String[]{"makugram", "макуграм", "makuadarii", "adderly324",
+                "boosty.to", "youtube.com", "поддержать автора", "support the original author"}) {
+            check(!text.contains(token), "old label or promotion on " + name);
+        }
+    }
+
+    private static void checkSettingsCopy(View view, String name) {
+        checkCopy(view.getContentDescription(), name);
+        if (view instanceof TextView text) {
+            checkCopy(text.getText(), name);
+            checkCopy(text.getHint(), name);
+            for (android.text.style.URLSpan link : text.getUrls()) checkCopy(link.getURL(), name);
+        }
+        if (view instanceof ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++) checkSettingsCopy(group.getChildAt(i), name);
     }
 
     // Draw only the newly constructed fixture, without the device screen, status bar or notifications.
@@ -152,18 +198,40 @@ public final class PrivacyCheck extends Instrumentation {
         File directory = new File(context.getFilesDir(), "ventry-ui");
         check(directory.mkdir() || directory.isDirectory(), "UI fixture directory");
         for (String name : new String[]{"HOME", "GHOST", "ABOUT", "CREDITS"}) {
-            ScrollView scroll = page(0, OWNER, name, true);
+            ScrollView english = settingsView(0, OWNER, name, false, false);
+            layoutSettings(english, true);
+            checkSettingsCopy(english, name);
+            capturePage(directory, name, false, false);
+        }
+        capturePage(directory, "HOME", true, false);
+        capturePage(directory, "GHOST", true, false);
+        capturePage(directory, "HOME", false, true);
+        report.putString("settingsDesign", "4 RU/EN pages, 2 dark captures, compact view, labels and descriptions");
+    }
+
+    private void capturePage(File directory, String name, boolean dark, boolean compact) throws Exception {
+        ScrollView scroll = settingsView(0, OWNER, name, true, dark);
+        if (compact) {
+            View density = scroll.findViewWithTag("section-density");
+            check(density != null && density.performClick(), "select compact view");
+        }
+        try {
+            layoutSettings(scroll, true);
+            checkSettingsCopy(scroll, name);
             check(scroll.getHeight() >= scroll.getChildAt(0).getHeight() && scroll.getHeight() > 0,
                     "clipped settings page " + name);
             scroll.jumpDrawablesToCurrentState();
+            String suffix = dark ? "-dark" : compact ? "-compact" : "";
+            File png = new File(directory, name.toLowerCase(java.util.Locale.ROOT) + suffix + ".png");
             Bitmap bitmap = Bitmap.createBitmap(scroll.getWidth(), scroll.getHeight(), Bitmap.Config.ARGB_8888);
-            File png = new File(directory, name.toLowerCase(java.util.Locale.ROOT) + ".png");
             try (FileOutputStream stream = new FileOutputStream(png)) {
                 scroll.draw(new Canvas(bitmap));
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream), "PNG " + name);
             } finally {
                 bitmap.recycle();
             }
+        } finally {
+            if (compact) check(scroll.findViewWithTag("section-density").performClick(), "restore normal density");
         }
     }
 
@@ -179,16 +247,29 @@ public final class PrivacyCheck extends Instrumentation {
         ArrayList<LinearLayout> categories = rows(home, LinearLayout.class);
         check(categories.size() == 17, "category count");
         for (View row : categories) check(row.isClickable() && row.getHeight() > 0, "category row");
+        View density = home.findViewWithTag("section-density");
+        check(density != null && !density.isSelected(), "default density");
+        check(density.performClick() && density.isSelected(), "compact view");
+        for (View row : categories) check(row.findViewWithTag("section-detail").getVisibility() == View.GONE,
+                "compact details");
+        check(page(0, OWNER, "HOME").findViewWithTag("section-density").isSelected(), "remember density");
+        check(!page(1, OWNER + 1, "HOME").findViewWithTag("section-density").isSelected(), "separate density");
+        check(density.performClick() && !density.isSelected(), "detailed view");
+        for (View row : categories) check(row.findViewWithTag("section-detail").getVisibility() == View.VISIBLE,
+                "restore details");
+        checkState("Выкл.");
         EditText search = (EditText) home.findViewWithTag("section-search");
         check(search != null && !search.isSaveEnabled(), "transient category query");
         for (String query : new String[]{"НЕВИДИМКИ", "GHOST", "инкогнито online", "ghjxntybt"}) {
             search.setText(query);
+            check(density.getVisibility() == View.GONE, "clear replaces density while searching");
             for (int i = 0; i < categories.size(); i++)
                 check((categories.get(i).getVisibility() == View.VISIBLE) == (i == 0), "filter " + i + " " + query);
         }
         search.setText("zzzz_unmatched");
         for (View row : categories) check(row.getVisibility() == View.GONE, "no match");
         check(home.findViewWithTag("clear-search").performClick() && search.length() == 0, "clear search");
+        check(density.getVisibility() == View.VISIBLE, "density back after search");
         for (View row : categories) check(row.getVisibility() == View.VISIBLE, "reset");
         search.setText("валюты");
         View messages = categories.get(4);
@@ -208,7 +289,15 @@ public final class PrivacyCheck extends Instrumentation {
         check(rows(page(0, OWNER, "HOME"), LinearLayout.class).get(0).getTag().equals(categories.get(0).getTag()),
                 "unpin saved");
         check(rows(page(0, OTHER, "GHOST"), CheckBox.class).isEmpty(), "wrong owner");
-        report.putString("settings", "17 category rows, RU/EN, layout, clear, pins, limit, restore, account isolation");
+        report.putString("settings", "17 category rows, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+    }
+
+    private void checkState(String value) throws Exception {
+        ScrollView root = settingsView(0, OWNER, "HOME", true, false);
+        TextView ghost = root.findViewWithTag("ghost-state");
+        TextView streamer = root.findViewWithTag("streamer-state");
+        check(value.contentEquals(ghost.getText()), "ghost state " + value);
+        check("Выкл.".contentEquals(streamer.getText()), "streamer independent");
     }
 
     private ArrayList<CheckBox> ghost(int slot) throws Exception {
@@ -233,6 +322,8 @@ public final class PrivacyCheck extends Instrumentation {
         verify(boxes, 0, 0);
         boxes.get(0).performClick();
         verify(boxes, 0, 15);
+        checkState("Вкл.");
+        check("android.widget.Switch".contentEquals(boxes.get(0).getAccessibilityClassName()), "accessible switch");
         check(!boxes.get(6).isChecked(), "master cannot turn on shortcut");
         boxes.get(6).performClick();
         boxes = ghost(0);
@@ -259,6 +350,7 @@ public final class PrivacyCheck extends Instrumentation {
         boxes.get(5).performClick();
         verify(ghost(0), 0, 0);
         check(MakuSettings.hideTypingStatus(context, OWNER), "typing only");
+        checkState("Частично");
         MessagesController mc = MessagesController.getInstance(0);
         check(!mc.sendTyping(OTHER + 2, 0, 0, 0) && mc.sendTyping(OTHER + 2, 0, 1, 0), "typing vs recording");
         check(!MakuSettings.hideTypingStatus(context, OTHER), "typing isolated");
