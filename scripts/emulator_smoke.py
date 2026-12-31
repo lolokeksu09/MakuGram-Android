@@ -104,7 +104,9 @@ def main(directory, preview=False, *, api="35"):
             raise RuntimeError("Missing simultaneous installation")
         print("Side-by-side PASS:", PACKAGE, PREVIEW_PACKAGE)
         # Freshly provisioned emulator only, before any instrumentation or account setup.
-        if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GITHUB_EVENT_NAME") == "push":
+        workspace = os.getenv("GITHUB_WORKSPACE")
+        if (os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GITHUB_EVENT_NAME") == "push"
+                and workspace and directory.resolve() == pathlib.Path(workspace).resolve() / "preview"):
             launch = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("ventry-launch-" + api + ".png")
             with launch.open("xb") as file:
                 file.write(shot)

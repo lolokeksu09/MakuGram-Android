@@ -162,7 +162,13 @@ class StartupContractTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "simultaneous"):
                 smoke.main(self.directory, preview=True)
             packages["dev.ventry."] += "\n" + main
-            smoke.main(self.directory, preview=True)
+            with tempfile.TemporaryDirectory() as isolated:
+                with patch.dict(smoke.os.environ, {
+                    "GITHUB_WORKSPACE": isolated, "GITHUB_ACTIONS": "true",
+                    "GITHUB_EVENT_NAME": "push", "RUNNER_TEMP": isolated
+                }):
+                    smoke.main(self.directory, preview=True)
+                    self.assertFalse((smoke.pathlib.Path(isolated) / "ventry-launch-35.png").exists())
             boot.assert_called_with(alt, api="35")
 
     def test_digest_mismatch_stops_before_device_access(self):
