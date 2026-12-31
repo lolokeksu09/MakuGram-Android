@@ -8,6 +8,10 @@ JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
 PKG = 'org.telegram.makugram.'
 PORT = PKG + 'Port120.'
 EXTRA = {
+         'ui/Components/glass/GlassTabView.java': 'a4e8036d9e2fa4abe7bdda9772f6e05994866abb',
+         'ui/MainTabsLayout.java': 'a08be666111a93141abd5fe7da11ba844d402635',
+         'ui/ActionBar/ActionBarPopupWindow.java': 'f48324a6b46de53cb9fc0d5a2237e04c23f2183b',
+         'ui/IntroActivity.java': '4dd8e0496ab92314b68ad29182f343c1743e8346',
          'ui/Stories/DialogStoriesCell.java': 'fcacc6372de762180f19a4a902bbb4b435e849e9',
          'ui/ActionBar/Theme.java': '4f999e0147ff166ec527f2e5b6d145bbb3b21678',
          'messenger/LocationController.java': '0975af0d36a4d034603986210fe61146ea8619ac',

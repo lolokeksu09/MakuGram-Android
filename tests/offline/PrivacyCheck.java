@@ -238,7 +238,8 @@ public final class PrivacyCheck extends Instrumentation {
             "HOME", "GHOST", "STREAMER", "HIDDEN_DIALOGS", "MASK_USERS", "FULL_USERS",
             "LEGACY_HIDDEN_DIALOGS", "PRIVACY", "MESSAGES", "NOTICES", "MEDIA", "RECENT",
             "APPEARANCE", "CONTEXT", "PROFILE", "MODERATION", "ABOUT", "CREDITS",
-            "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES"
+            "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES",
+            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS"
     };
 
     private SharedPreferences settings() {
@@ -274,6 +275,12 @@ public final class PrivacyCheck extends Instrumentation {
                 capturePage(directory, "GHOST", "-dark");
                 capturePage(directory, "DESIGN", "-dark");
                 capturePage(directory, "UPDATES", "-dark");
+                capturePage(directory, "STUDIO", "-graphite");
+                capturePage(directory, "STUDIO", "-midnight");
+                capturePage(directory, "STUDIO", "-obsidian");
+                capturePage(directory, "STUDIO", "-glacier");
+                capturePage(directory, "STUDIO", "-glass");
+                check(!settings().contains("studioPreset"), "preview changed saved theme");
                 capturePage(directory, "HOME", "-compact");
                 capturePage(directory, "HOME", "-search");
                 SharedPreferences p = settings();
@@ -328,6 +335,16 @@ public final class PrivacyCheck extends Instrumentation {
     private void capturePage(File directory, String name, String suffix) throws Exception {
         boolean compact = "-compact".equals(suffix);
         ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix));
+        if ("STUDIO".equals(name)) {
+            String[] variants = {"-graphite", "-midnight", "-obsidian", "-glacier", "-glass"};
+            for (int i = 0; i < variants.length; i++) {
+                View preset = scroll.findViewWithTag("studio-preset-" + (i + 1));
+                check(preset != null && preset.isClickable(), "missing Studio preset");
+                if (suffix.equals(variants[i])) check(preset.performClick(), "select Studio preset");
+            }
+            check(scroll.findViewWithTag("studio-preview") != null && scroll.findViewWithTag("studio-apply") != null,
+                    "Studio must have a preview and an explicit apply action");
+        }
         if (compact) {
             View density = scroll.findViewWithTag("section-density");
             check(density != null && density.performClick(), "select compact view");
@@ -381,7 +398,7 @@ public final class PrivacyCheck extends Instrumentation {
     private void checkCategories() throws Exception {
         LinearLayout home = page(0, OWNER, "HOME");
         ArrayList<LinearLayout> categories = categories(home);
-        check(categories.size() == 25, "category count");
+        check(categories.size() == 30, "category count");
         for (View row : categories) check(row.isClickable() && row.getHeight() > 0, "category row");
         View density = home.findViewWithTag("section-density");
         check(density != null && !density.isSelected(), "default density");
@@ -412,7 +429,7 @@ public final class PrivacyCheck extends Instrumentation {
         check(messages.getVisibility() == View.VISIBLE && messages.performLongClick(), "pin while searching");
         check(categories(home).get(0) == messages && search.length() > 0, "retain query and move");
         LinearLayout again = page(0, OWNER, "HOME");
-        check(categories(again).size() == 25, "never duplicate");
+        check(categories(again).size() == 30, "never duplicate");
         check(categories(again).get(0).getTag().equals(messages.getTag()), "pin saved");
         check(categories(page(1, OWNER + 1, "HOME")).get(0).getTag()
                 .equals(categories.get(0).getTag()), "private to current account");
@@ -425,7 +442,7 @@ public final class PrivacyCheck extends Instrumentation {
         check(categories(page(0, OWNER, "HOME")).get(0).getTag().equals(categories.get(0).getTag()),
                 "unpin saved");
         check(rows(page(0, OTHER, "GHOST"), CheckBox.class).isEmpty(), "wrong owner");
-        report.putString("settings", "25 category rows, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+        report.putString("settings", "30 category rows, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
     }
 
     private void checkSwitches(String page, String... keys) throws Exception {

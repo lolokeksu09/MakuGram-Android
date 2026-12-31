@@ -71,6 +71,8 @@ pages=(
   home ghost streamer hidden_dialogs mask_users full_users legacy_hidden_dialogs privacy
   messages notices media recent appearance context profile moderation about credits
   profiles design clean backup downloads diagnostics performance updates
+  control studio focus vault insights
+  studio-graphite studio-midnight studio-obsidian studio-glacier studio-glass
   home-dark ghost-dark design-dark updates-dark home-compact home-amoled home-search profiles-timed
 )
 for page in "${pages[@]}"; do
@@ -96,6 +98,8 @@ for page in ('home','ghost','design','updates'):
 for page, baseline in [('home-amoled', 'home-dark'), ('profiles-timed', 'profiles'), ('home-search', 'home')]:
     if (directory/(page+'.png')).read_bytes() == (directory/(baseline+'.png')).read_bytes():
         raise SystemExit('Expected a distinct capture: ' + page)
+if len({f.read_bytes() for f in directory.glob('studio-*.png')}) != 5:
+    raise SystemExit('Studio presets must produce five distinct previews')
 if sizes['home-search'] >= sizes['home']:
     raise SystemExit('Search did not filter the settings page')
 if sizes['home-compact'] >= sizes['home']:

@@ -1108,9 +1108,11 @@ class AboutPageSourceTest(unittest.TestCase):
         for url in ('https://www.gnu.org/licenses/gpl-3.0.html',
                     'https://github.com/TelegramMessenger/Telegram-Android',
                     'https://github.com/lolokeksu09/MakuGram-Android',
-                    'https://github.com/lolokeksu09/MakuGram-Android/releases'):
+                    'https://github.com/lolokeksu09/MakuGram-Android/issues/new',
+                    'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/PRIVACY.md',
+                    'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/VENTRYGRAM_2.md'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('action(R.drawable.'), 7)
+        self.assertEqual(about.count('action(R.drawable.'), 9)
         general, credits = about.split('private void showCredits()', 1)
         self.assertIn('open(Page.CREDITS)', general)
         for token in ('makugram', 'adderly', 'youtube.com', 't.me/', 'boosty.to', 'makuadarii'):
@@ -1533,12 +1535,12 @@ class SettingsHomeSearchTest(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1]
         source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
-        self.assertEqual(home.count('category(tr('), 25)
+        self.assertEqual(home.count('category(tr('), 30)
         self.assertNotIn('MakuGram', home)
         import re
         pages = re.findall(r'category\(tr\(.*?Page\.(\w+),', home)
         aliases = (root / 'src/org/telegram/makugram/SettingsCategorySearch.java').read_text(encoding='utf-8')
-        self.assertEqual(len(set(pages)), 25)
+        self.assertEqual(len(set(pages)), 30)
         self.assertEqual(set(pages), set(re.findall(r'case "(\w+)": return', aliases)))
         self.assertIn('categorySearch.setSaveEnabled(false)', home)
         self.assertIn('categorySearch.addTextChangedListener', home)

@@ -19,6 +19,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 
 public final class PortUpdater {
     private static final String API="https://api.github.com/repos/lolokeksu09/MakuGram-Android/releases/latest";
+    private static final String CHANNELS=API.substring(0,API.lastIndexOf('/'))+"?per_page=20";
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
     private static final long LIMIT=UpdatePackage.LIMIT;
     private static final String APK="application/vnd.android.package-archive";
@@ -52,6 +53,33 @@ public final class PortUpdater {
         }
         throw new IOException("Redirect loop");
     }
+    private static boolean sameChannel(Activity host,long id,Boolean beta) {
+        return beta==null || MakuSettings.prefs(host,id).getBoolean("v20Beta",false)==beta;
+    }
+
+    // Beta is inclusive: a subsequent stable release also reaches beta participants.
+    // Use GitHub's prerelease flag. Accept the same strictly numeric tags and APK names in both channels.
+    static JSONObject selectRelease(JSONArray choices,boolean beta,boolean arm64) {
+        JSONObject best=null;
+        for(int i=0;i<choices.length();i++){
+            JSONObject rel=choices.optJSONObject(i);
+            if(rel==null || rel.optBoolean("draft",true) || (!beta && rel.optBoolean("prerelease",true)))continue;
+            String tag=rel.optString("tag_name");
+            if(VentryRelease.version(tag).isEmpty() || best!=null && !VentryRelease.newer(best.optString("tag_name"),tag))continue;
+            JSONArray files=rel.optJSONArray("assets");
+            if(files==null)continue;
+            for(int j=0;j<files.length();j++){
+                JSONObject f=files.optJSONObject(j);
+                if(f==null || f.optLong("size",-1)<=0 || f.optLong("size",-1)>LIMIT)continue;
+                if(VentryRelease.asset(tag,f.optString("name"),f.optString("browser_download_url"),arm64)){
+                    best=rel;
+                    break;
+                }
+            }
+        }
+        return best;
+    }
+
     public static void check(BaseFragment p,boolean manual) {
         int a=p.getCurrentAccount(); long user=Port120.owner(a);
         Activity host=p.getParentActivity();
@@ -62,9 +90,11 @@ public final class PortUpdater {
         }
         SharedPreferences pref=MakuSettings.prefs(host,user);
         if (!manual && !Port120.flag(a,"autoUpdate",false)) return;
+        final boolean beta=pref.getBoolean("v20Beta",false);
+        final String checked=beta?"updateCheckBeta":"updateCheck", seen=beta?"updateSeenBeta":"updateSeen";
         if(!manual){
             try{
-                long elapsed=System.currentTimeMillis()-pref.getLong("updateCheck",0);
+                long elapsed=System.currentTimeMillis()-pref.getLong(checked,0);
                 if(elapsed>=0 && elapsed<86400000L)return;
             }catch(ClassCastException invalid){return;}
         }
@@ -74,7 +104,7 @@ public final class PortUpdater {
             try {
                 cleanup(host);
                 ByteArrayOutputStream body=new ByteArrayOutputStream();
-                long bytes=transfer(API,body,1048576);
+                long bytes=transfer(beta?CHANNELS:API,body,1048576);
                 if(bytes==-1){
                     if(manual)notice(host,"Обновление не найдено. Можно выбрать файл на устройстве.", "No update found. You can choose a file on your device.");
                     return;
@@ -83,10 +113,16 @@ public final class PortUpdater {
                     if(manual)notice(host,"Попробуйте позже или выберите файл на устройстве.", "Try again later or choose a file on your device.");
                     return;
                 }
-                JSONObject rel=new JSONObject(body.toString("UTF-8"));
+                boolean arm64=Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
+                String json=body.toString("UTF-8");
+                JSONObject rel=selectRelease(beta?new JSONArray(json):new JSONArray().put(new JSONObject(json)),beta,arm64);
+                if(rel==null){
+                    if(manual)notice(host,"Подходящих обновлений нет", "No compatible updates available");
+                    return;
+                }
                 String tag=rel.getString("tag_name");
                 String current=host.getPackageManager().getPackageInfo(host.getPackageName(),0).versionName;
-                if(rel.optBoolean("draft",true) || rel.optBoolean("prerelease",true)
+                if(rel.optBoolean("draft",true) || (!beta && rel.optBoolean("prerelease",true))
                         || VentryRelease.version(tag).isEmpty() || VentryRelease.version(current).isEmpty()){
                     if(manual)notice(host,"Новых версий нет", "No new versions available");
                     return;
@@ -95,12 +131,12 @@ public final class PortUpdater {
                     if(manual)notice(host,"Установлена актуальная версия","Your version is up to date");
                     return;
                 }
-                if(!manual && VentryRelease.version(tag).equals(VentryRelease.version(pref.getString("updateSeen",""))))return;
+                if(!manual && VentryRelease.version(tag).equals(VentryRelease.version(pref.getString(seen,""))))return;
                 JSONArray files=rel.getJSONArray("assets");
                 JSONObject file=null;
-                boolean arm64=Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
                 for(int i=0;i<files.length();i++){
-                    JSONObject f=files.getJSONObject(i);
+                    JSONObject f=files.optJSONObject(i);
+                    if(f==null)continue;
                     long length=f.optLong("size",-1);
                     if(length>0 && length<=LIMIT && VentryRelease.asset(tag, f.optString("name"),
                             f.optString("browser_download_url"),arm64)){
@@ -113,23 +149,23 @@ public final class PortUpdater {
                 long size=file.getLong("size");
                 String notes=VentryRelease.notes(rel.isNull("body") ? "" : rel.optString("body"));
                 AndroidUtilities.runOnUIThread(()->{
-                    if(!valid(p,user,host) || (!manual && !Port120.flag(a,"autoUpdate",false)))return;
+                    if(!valid(p,user,host) || !sameChannel(host,user,beta) || (!manual && !Port120.flag(a,"autoUpdate",false)))return;
                     String summary=Port120.tr("Скачать и проверить обновление? ","Download and verify the update? ")
                             +String.format(java.util.Locale.getDefault(),"%.1f MB",size/1048576.0);
                     String message=notes.isEmpty()?summary:Port120.tr("Что нового","What's new")
                             +"\n"+notes+"\n\n"+summary;
-                    if(p.showDialog(new AlertDialog.Builder(host).setTitle("VentryGram "+VentryRelease.version(tag))
+                    if(p.showDialog(new AlertDialog.Builder(host).setTitle("VentryGram "+VentryRelease.version(tag)+(rel.optBoolean("prerelease",false)?" · Beta":""))
                             .setMessage(message)
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(android.R.string.ok,(d,w)->{
-                                if(valid(p,user,host)&&busy.compareAndSet(false,true)){
+                                if(valid(p,user,host)&&sameChannel(host,user,beta)&&busy.compareAndSet(false,true)){
                                     notice(host,"Загружаем обновление…", "Downloading update…");
-                                    queue.execute(()->prepare(p,user,host,url,size,null,tag));
+                                    queue.execute(()->prepare(p,user,host,url,size,null,tag,beta));
                                 }
-                            }).create())!=null)pref.edit().putString("updateSeen",tag).apply();
+                            }).create())!=null)pref.edit().putString(seen,tag).apply();
                 });
             }catch(Exception e){if(manual)notice(host,"Не удалось проверить обновления. Проверьте подключение.", "Could not check for updates. Check your connection.");}
-            finally{pref.edit().putLong("updateCheck",System.currentTimeMillis()).apply();busy.set(false);}
+            finally{pref.edit().putLong(checked,System.currentTimeMillis()).apply();busy.set(false);}
         });
     }
     public static void pick(BaseFragment p) {
@@ -157,7 +193,7 @@ public final class PortUpdater {
             if(!valid(p,user,host))return;
             if(!busy.compareAndSet(false,true)){notice(host,"Проверка уже идёт","Update in progress");return;}
             notice(host,"Проверяем файл…", "Checking file…");
-            queue.execute(()->prepare(p,user,host,null,0,uri,null));
+            queue.execute(()->prepare(p,user,host,null,0,uri,null,null));
         });
         return true;
     }
@@ -172,7 +208,7 @@ public final class PortUpdater {
         return dir;
     }
 
-    private static void prepare(BaseFragment p,long user,Activity host,String url,long size,Uri local,String expected){
+    private static void prepare(BaseFragment p,long user,Activity host,String url,long size,Uri local,String expected,Boolean beta){
         File file=null;
         try{
             file=File.createTempFile("candidate-",".apk",cleanup(host));
@@ -197,7 +233,7 @@ public final class PortUpdater {
                 return;
             }
             File verified=file;
-            AndroidUtilities.runOnUIThread(()->offer(p,user,host,verified,VentryRelease.version(archive.versionName)));
+            AndroidUtilities.runOnUIThread(()->offer(p,user,host,verified,VentryRelease.version(archive.versionName),beta));
             file=null; // The confirmation dialog now owns this private copy.
         }catch(SecurityException e){
             notice(host,"Файл не прошёл проверку. Не удаляйте приложение, чтобы не потерять данные.", "File verification failed. Keep the app installed to avoid losing data.");
@@ -209,14 +245,14 @@ public final class PortUpdater {
         }
     }
 
-    private static void offer(BaseFragment p,long user,Activity host,File file,String version) {
-        if(!valid(p,user,host)){file.delete();return;}
+    private static void offer(BaseFragment p,long user,Activity host,File file,String version,Boolean beta) {
+        if(!valid(p,user,host)||!sameChannel(host,user,beta)){file.delete();return;}
         boolean[] launched={false};
         AlertDialog confirm=new AlertDialog.Builder(host).setTitle("VentryGram "+version)
                 .setMessage(Port120.tr("Установить обновление?", "Install this update?"))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(android.R.string.ok,(d,w)->{
-                    if(!valid(p,user,host))return;
+                    if(!valid(p,user,host)||!sameChannel(host,user,beta))return;
                     try{
                         Uri uri=FileProvider.getUriForFile(host,ApplicationLoader.getApplicationId()+".provider",file);
                         host.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,APK)

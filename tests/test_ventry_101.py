@@ -14,7 +14,7 @@ class DisplayTest(unittest.TestCase):
         updates = source.split('private void updates()', 1)[1].split('private TextView ghostHint', 1)[0]
         self.assertNotIn('brand(', design + updates)
         self.assertIn('v3-accent-', design)
-        self.assertLess(updates.index('updateControls();'), updates.index('open(Page.DESIGN)'))
+        self.assertLess(updates.index('updateControls();'), updates.index('open(Page.STUDIO)'))
         self.assertIn('setTag("ventry-check-updates")', source)
         self.assertIn('setTag("ventry-brand")', source)
         self.assertNotIn('scroll.setFillViewport(true)', source)

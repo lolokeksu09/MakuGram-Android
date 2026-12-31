@@ -1359,8 +1359,8 @@ def main():
     for source_file in sorted(source_dir.rglob('*')):
         if source_file.is_file():
             additions.append((dest / source_file.relative_to(source_dir), source_file.read_bytes()))
-    import features120, media120, dialogs120, filter120, chat120, own120, selection120, menu120, author120, desktop121, privacy121, selection121, login097, signals098, visual3, runtime3, ventry_native_chats, ventry_native
-    updates, additions = features120.plan(checkout,updates,additions,[media120,dialogs120,filter120,chat120,own120,selection120,menu120,author120,desktop121,privacy121,selection121,login097,signals098,visual3,runtime3,ventry_native_chats,ventry_native])
+    import features120, media120, dialogs120, filter120, chat120, own120, selection120, menu120, author120, desktop121, privacy121, selection121, login097, signals098, visual3, runtime3, ventry_native_chats, ventry_native, studio20, design20, control20, vault20
+    updates, additions = features120.plan(checkout,updates,additions,[media120,dialogs120,filter120,chat120,own120,selection120,menu120,author120,desktop121,privacy121,selection121,login097,signals098,visual3,runtime3,ventry_native_chats,ventry_native,studio20,design20,control20,vault20])
     import ventry_icon
     updates, additions = ventry_icon.plan(checkout, updates, additions)
     apply_write_plan(updates, additions)

@@ -1,0 +1,157 @@
+"""JVM tests exercise production schedule, read guards and foreground aggregates on a controlled clock."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+
+
+class Control20(unittest.TestCase):
+    def test_control_runtime(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            sources = []
+            for name, end in [('VentryControlPolicy', None), ('VentryFocus', '    private static String name('),
+                              ('VentryGhost', '    static void status('), ('VentryInsights', '    private static String duration(')]:
+                src = (SRC / (name + '.java')).read_text()
+                if end:
+                    src = src[:src.index(end)] + '}'
+                java = '\n'.join(line for line in src.splitlines()
+                                 if not line.startswith(('import org.telegram.', 'import android.', 'package ')))
+                java = java.replace('System.currentTimeMillis()', 'Clock.now').replace('Calendar.getInstance()', 'Clock.calendar()')
+                (folder / (name + '.java')).write_text(java)
+                sources.append(name + '.java')
+            (folder / 'Probe.java').write_text(FIXTURE)
+            subprocess.run(['javac', '--release', '17', '-d', work, 'Probe.java', *sources], cwd=work, check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'Probe'], check=True)
+
+
+FIXTURE = """
+import java.util.*;
+import java.time.*;
+class Clock {
+    static long now;
+    static Calendar calendar() {
+        Calendar local=Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        local.setTimeInMillis(now);
+        return local;
+    }
+    static void at(String hm) { now=Instant.parse("2026-12-31T"+hm+":00Z").toEpochMilli(); }
+}
+class SystemClock {static long elapsedRealtime(){return Clock.now;}}
+class UserConfig { static int selectedAccount=0; }
+class SharedPreferences {
+    final Map<String,Object> data=new HashMap<>();
+    boolean contains(String k){return data.containsKey(k);}
+    boolean getBoolean(String k,boolean b){return (Boolean)data.getOrDefault(k,b);}
+    long getLong(String k,long b){return (Long)data.getOrDefault(k,b);}
+    int getInt(String k,int b){return (Integer)data.getOrDefault(k,b);}
+    @SuppressWarnings("unchecked") Set<String> getStringSet(String k, Set<String> fallback){
+        return (Set<String>) data.getOrDefault(k,fallback);
+    }
+    Editor edit(){return new Editor();}
+    class Editor {
+        Editor putLong(String k,long value){data.put(k,value);return this;}
+        Editor putInt(String k,int value){data.put(k,value);return this;}
+        void apply(){}
+    }
+}
+class VentryControl {
+    static SharedPreferences[] owners={new SharedPreferences(),new SharedPreferences()};
+    static SharedPreferences prefs(int a){return a==UserConfig.selectedAccount ? owners[a] : null;}
+}
+class AndroidUtilities {
+    static Runnable callback;
+    static long delay;
+    static void runOnUIThread(Runnable task,long ms){ callback=task; delay=ms; }
+    static void cancelRunOnUIThread(Runnable task){ if(callback==task)callback=null; }
+    static void next(){Runnable task=callback;callback=null; Clock.now+=delay; task.run();}
+}
+class Port120 {
+    static boolean ghost(int a, String key){return VentryControl.owners[a].getBoolean(key,false);}
+    static long owner(int a){return 35L+a;}
+}
+class DesktopOptions { static String TIMER_ACTIVE="v3GhostTimerActive"; }
+class ApplicationLoader { static Object applicationContext=new Object(); }
+class DialogObject {static boolean isUserDialog(long did){return did>0&&did<999999;}}
+class MakuDialogs { static boolean isSecret(int account,long did){return did==88;} }
+class TLGen_User {boolean bot,deleted;}
+class MessagesController {
+    static MessagesController getInstance(int a){return new MessagesController();}
+    TLGen_User getUser(long did){ TLGen_User u=new TLGen_User();u.bot=did==99;return u; }
+}
+class HiddenUsers {enum Mode {MASK,FULL}}
+class MakuSettings {
+    static HiddenUsers activeHiddenUsers(Object context,long id,HiddenUsers.Mode m){return new HiddenUsers();}
+    static boolean matchesHiddenPeer(HiddenUsers h,int a,long owner,long did){return did==77;}
+}
+public class Probe {
+    static void expect(boolean b){if(!b)throw new AssertionError();}
+    public static void main(String[] args) {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        SharedPreferences p=VentryControl.owners[0], q=VentryControl.owners[1];
+        Clock.at("08:59");
+        expect(!VentryControlPolicy.valid(0,0)&&!VentryControlPolicy.valid(1440,60));
+        expect(!VentryControlPolicy.inWindow(60,0,60));
+        expect(!VentryControlPolicy.overlap(540,1080,1080,1320));
+        expect(VentryControlPolicy.overlap(1320,420,60,120));
+        expect(VentryControlPolicy.overlap(1200,100,1320,420));
+        expect(!VentryControlPolicy.overlap(1320,420,420,540));
+        expect(!VentryControlPolicy.temporary(1,1+31*60_000L));
+        VentryFocus.Watch watch=new VentryFocus.Watch();
+        int[] changed={0};
+        watch.start(0,()->changed[0]++);
+        expect(AndroidUtilities.callback==null);
+        for(int i=0;i<3;i++)p.data.put("v20FocusEnabled"+i,true);
+        Map<String,Object> saved=new HashMap<>(p.data);
+        watch.start(0,()->changed[0]++);
+        expect(!VentryFocus.hide(0,VentryFocus.STORIES));
+        AndroidUtilities.next();
+        expect(changed[0]==1&&VentryFocus.hide(0,VentryFocus.STORIES)&&VentryFocus.hide(0,VentryFocus.HINTS));
+        expect(!VentryFocus.hide(0,VentryFocus.COMPOSE));
+        Clock.at("17:59");AndroidUtilities.next();
+        expect(changed[0]==2&&!VentryFocus.hide(0,VentryFocus.STORIES)&&VentryFocus.hide(0,VentryFocus.HINTS));
+        Clock.at("21:59");AndroidUtilities.next();
+        expect(changed[0]==3&&VentryFocus.hide(0,VentryFocus.COMPOSE));
+        Clock.at("00:01");expect(VentryFocus.hide(0,VentryFocus.COMPOSE));
+        Clock.at("07:00");expect(!VentryFocus.hide(0,VentryFocus.COMPOSE));
+        watch.stop();expect(AndroidUtilities.callback==null&&saved.equals(p.data));
+        p.data.put("v20FocusUntil",Clock.now+3000);
+        watch.start(0,()->changed[0]++);
+        expect(VentryFocus.hide(0,VentryFocus.STORIES));AndroidUtilities.next();
+        expect(changed[0]==4&&!VentryFocus.hide(0,VentryFocus.STORIES));watch.stop();
+
+        expect(!VentryGhost.blockRead(0,42));
+        p.data.put("ghostMarkRead",true);expect(VentryGhost.blockRead(0,42));
+        p.data.put("v20ReadExceptions",Set.of("42","77","88","99","-5","35","777000","1000000"));
+        expect(!VentryGhost.blockRead(0,42));
+        for(long deny:new long[]{77,88,99,-5,35,777000,1000000,43})expect(VentryGhost.blockRead(0,deny));
+        for(String key:List.of("streamerMode","v3GhostTimerActive","v3ProfileBaseline")){
+            p.data.put(key,true);expect(VentryGhost.blockRead(0,42));p.data.remove(key);
+        }
+        UserConfig.selectedAccount=1;
+        expect(VentryGhost.blockRead(0,42));
+        UserConfig.selectedAccount=0;
+        expect(!VentryControlPolicy.allowReceipt(1,2,42,true,false,true));
+        p.data.clear();
+        VentryInsights.resume(0);VentryInsights.chatVisible(0);VentryInsights.pause();
+        expect(p.data.isEmpty()&&AndroidUtilities.callback==null);
+        p.data.put("v20Insights",true);
+        Clock.at("23:59");Clock.now+=50000;
+        int previous=VentryControlPolicy.slot(Clock.calendar());
+        VentryInsights.resume(0);VentryInsights.chatVisible(0);
+        Clock.now+=20000;VentryInsights.chatVisible(0);VentryInsights.pause();
+        int current=VentryControlPolicy.slot(Clock.calendar());
+        expect(p.getLong("v20Time"+previous,0)==10000&&p.getLong("v20Time"+current,0)==10000);
+        expect(p.getInt("v20ChatViews"+previous,0)==1&&p.getInt("v20ChatViews"+current,0)==1);
+        expect(p.getInt("v20Day"+current,0)==2027001);
+        expect(AndroidUtilities.callback==null);
+        Clock.now+=7*86400000L;
+        VentryInsights.resume(0);AndroidUtilities.next();VentryInsights.pause();
+        expect(p.getLong("v20Time"+current,0)==60000&&p.getInt("v20ChatViews"+current,0)==0);
+        UserConfig.selectedAccount=1;VentryInsights.resume(1);VentryInsights.chatVisible(1);VentryInsights.pause();
+        expect(q.data.isEmpty());
+    }
+}
+"""
