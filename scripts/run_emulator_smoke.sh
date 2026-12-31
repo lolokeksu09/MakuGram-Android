@@ -17,9 +17,14 @@ cleanup() {
     if [[ -f "$log" ]]; then tail -n 160 "$log"; fi
     echo "::endgroup::"
   fi
-  if [[ -n "$pid" ]]; then
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
     adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
-    kill "$pid" 2>/dev/null || true
+    # Give the emulator time to close its ADB transport before signalling this job's process.
+    for ((attempt=0; attempt<20; attempt++)); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi
   fi
   exit "$result"
 }

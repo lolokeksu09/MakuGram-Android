@@ -7,6 +7,7 @@ set -euo pipefail
 api=${VENTRY_API:-35}
 [[ "$api" == 35 || "$api" == 37 ]]
 device=(adb -s emulator-5554)
+if [[ "$api" == 37 ]]; then device=(adb -s emulator-5556); fi
 prop() { "${device[@]}" shell getprop "$1" | tr -d '\r'; }
 [[ "$(prop ro.kernel.qemu)" == 1 && "$(prop ro.build.version.sdk)" == "$api" && "$(prop ro.product.cpu.abi)" == x86_64 ]]
 [[ "$(realpath "$1")" == "$GITHUB_WORKSPACE/candidate" ]]

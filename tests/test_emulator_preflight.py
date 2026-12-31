@@ -108,7 +108,7 @@ class StartupContractTest(unittest.TestCase):
         raise AssertionError("Unexpected shell command: " + repr(args))
 
     def adb(self, *args, timeout=30):
-        if args == ("install", str(self.apk)):
+        if args == ("install", "--no-incremental", str(self.apk)):
             return self.install
         if args == ("exec-out", "cat", "/sdcard/maku-smoke.xml"):
             return self.ui
@@ -198,7 +198,7 @@ class StartupContractTest(unittest.TestCase):
 
     def test_reject_failed_start(self):
         self.launch = "Status: timeout"
-        with self.assertRaisesRegex(RuntimeError, "Launcher did not report success"):
+        with self.assertRaisesRegex(RuntimeError, "Launcher did not report success: Status: timeout"):
             self.run_smoke()
 
     def test_reject_background_app(self):
@@ -242,13 +242,18 @@ class OfflineGuardTest(unittest.TestCase):
         fake.write_text("""#!/bin/sh
 echo "$@" >> calls
 case "$*" in
-    "-s emulator-5554 shell getprop ro.kernel.qemu") echo "${QEMU:-1}" ;;
-    "-s emulator-5554 shell getprop ro.build.version.sdk") echo "${API:-35}" ;;
-    "-s emulator-5554 shell getprop ro.product.cpu.abi") echo x86_64 ;;
+    "-s emulator-555"[46]" shell getprop ro.kernel.qemu") echo "${QEMU:-1}" ;;
+    "-s emulator-555"[46]" shell getprop ro.build.version.sdk") echo "${API:-35}" ;;
+    "-s emulator-555"[46]" shell getprop ro.product.cpu.abi") echo x86_64 ;;
     *) exit 9 ;;
 esac
 """)
         fake.chmod(0o700)
+
+    def test_api37_uses_its_own_emulator(self):
+        calls, _ = self.rejected(VENTRY_API="37", API="37")
+        self.assertIn("emulator-5556 shell getprop ro.product.cpu.abi", calls)
+        self.assertNotIn("emulator-5554", calls)
 
     def rejected(self, **kw):
         calls = self.root / "calls"

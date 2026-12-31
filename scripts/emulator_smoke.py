@@ -71,7 +71,7 @@ def main(directory, preview=False, *, api="35"):
     if preview and "package:" + PACKAGE not in shell("pm", "list", "packages", PACKAGE).splitlines():
         raise RuntimeError("The original test install must be present for this check")
     shell("input", "keyevent", "82")
-    result = adb("install", str(apk), timeout=180).decode()
+    result = adb("install", "--no-incremental", str(apk), timeout=180).decode()
     if "Success" not in result.splitlines():
         raise RuntimeError("APK install not confirmed")
     activity = shell("cmd", "package", "resolve-activity", "--brief", "-a",
@@ -80,7 +80,7 @@ def main(directory, preview=False, *, api="35"):
         raise RuntimeError("Unexpected launcher component")
     start = shell("am", "start", "-W", "-n", activity)
     if "Status: ok" not in start or "Error:" in start:
-        raise RuntimeError("Launcher did not report success")
+        raise RuntimeError("Launcher did not report success: " + start[:500])
     wait_for(lambda: foreground(shell("dumpsys", "activity", "activities"), package), 90, "foreground activity")
     initial_pid = shell("pidof", package)
     if not re.fullmatch(r"[0-9]+", initial_pid):
@@ -120,6 +120,7 @@ if __name__ == "__main__":
     api = "35"
     if args[:1] == ["--api37"]:
         api = "37"
+        SERIAL = "emulator-5556"
         args = args[1:]
     if len(args) == 2 and args[0] == "--preview":
         main(args[1], preview=True, api=api)

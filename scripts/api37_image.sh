@@ -18,7 +18,7 @@ cleanup() {
     if [[ -f "$log" ]]; then tail -n 100 "$log"; fi
   fi
   if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-    adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+    adb -s emulator-5556 emu kill >/dev/null 2>&1 || true
     kill "$pid" 2>/dev/null || true
   fi
   exit "$result"
@@ -81,15 +81,15 @@ skin.path=1080x1920
 vm.heapSize=384
 EOF
 adb start-server
-if adb devices | grep -q '^emulator-5554[[:space:]]'; then
+if adb devices | grep -q '^emulator-5556[[:space:]]'; then
   echo '::error::Unexpected existing AVD. Refusing to reuse or stop it.'
   exit 1
 fi
-"$emulator" @"$avd" -sysdir "$image" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
+"$emulator" @"$avd" -sysdir "$image" -port 5556 -no-window -no-snapshot -no-audio -no-boot-anim \
   -gpu software -accel on -memory 3072 -cores 2 > "$log" 2>&1 &
 pid=$!
 deadline=$((SECONDS + 180))
-until [[ "$(adb -s emulator-5554 get-state 2>/dev/null || true)" == device ]]; do
+until [[ "$(adb -s emulator-5556 get-state 2>/dev/null || true)" == device ]]; do
   if ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
     echo '::error::API 37 emulator failed to connect'
     exit 1
@@ -98,7 +98,7 @@ until [[ "$(adb -s emulator-5554 get-state 2>/dev/null || true)" == device ]]; d
 done
 python3 scripts/emulator_smoke.py --api37 --boot-only
 for key in ro.build.version.release ro.build.version.sdk ro.product.cpu.abilist; do
-  echo "$key $(adb -s emulator-5554 shell getprop "$key")"
+  echo "$key $(adb -s emulator-5556 shell getprop "$key")"
 done
 if [[ "${1:-}" == --boot-only ]]; then exit 0; fi
 [[ $# == 0 && -f candidate/BUILD_METADATA.json && -f preview/BUILD_METADATA.json ]]
