@@ -35,11 +35,32 @@ package org.telegram.makugram;
 public class Probe {
     public static void main(String[] args) {
         assert VentryRelease.PACKAGE.equals("dev.ventry.gram.web");
-        for (String tag : new String[]{null, "", "3", "3.1", "3.1.0-debug", "3.1.0+build",
+        for (String tag : new String[]{null, "", "3", "3.", "3.1.", "v01.0", "1.00", "1.0.00", "1.0.0.0", "3.1.0-debug", "3.1.0+build",
                 "v03.1.2", "3.00.0", "33.0.0 ", "v3.0.0.apk", "v9999999999.1.1"}) {
             assert !VentryRelease.newer("3.0.0", tag);
             assert !VentryRelease.newer(tag, "3.0.0");
         }
+        assert VentryRelease.VERSION.equals("1.0");
+        assert VentryRelease.version("v1.0").equals("1.0");
+        for (String legacy : new String[]{"3.0.0", "v3.0.1", "3.0.2", "3.0.3"}) {
+            assert VentryRelease.candidate(legacy, "1.0", "v1.0");
+            assert !VentryRelease.newer("1.0", legacy);
+            assert !VentryRelease.candidate("1.0.1", legacy, null);
+        }
+        assert !VentryRelease.newer("1.0", "v1.0.0");
+        assert !VentryRelease.newer("1.0.0", "1.0");
+        assert !VentryRelease.newer("1.0", "0.99");
+        assert VentryRelease.candidate("1.0", "1.0.1", "v1.0.1");
+        assert VentryRelease.candidate("1.0", "1.1", "v1.1");
+        assert !VentryRelease.candidate("1.0", "1.2", "v1.1");
+        assert VentryRelease.newer("1.9", "1.10");
+        assert VentryRelease.newer("1.2.9", "1.3");
+        assert VentryRelease.newer("1.0", "v2.0");
+        String base="https://github.com/lolokeksu09/MakuGram-Android/releases/download/v1.0/";
+        String apk="VentryGram-1.0-arm64.apk";
+        assert VentryRelease.asset("v1.0",apk,base+apk,true);
+        assert !VentryRelease.asset("v1.0",apk,base+apk,false);
+        assert !VentryRelease.asset("v1.0","VentryGram-3.0.3-arm64.apk",base+apk,true);
         assert !VentryRelease.newer("3.1.0", "3.0.9");
         assert !VentryRelease.newer("3.0.0", "v3.0.0");
         assert VentryRelease.newer("v3.9.4", "v3.10.0");

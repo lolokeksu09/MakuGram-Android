@@ -1009,14 +1009,9 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void updates() {
         brand(null);
         label(tr("Что нового", "What's new"), true);
-        label(tr("Улучшили защиту данных приложения при входе.",
-                 "Improved protection of app settings during sign-in."), false);
-        label(tr("Обновления", "Updates"), true);
-        instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
-        button(tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this, true));
-        button(tr("Обновить из файла", "Update from file"), () -> PortUpdater.pick(this));
-        label(tr("Загрузка и установка начнутся только после подтверждения.",
-                 "Downloads and installation require your confirmation."), false);
+        action(R.drawable.msg_recent, tr("Таймер невидимки", "Ghost mode timer"), () -> open(Page.PROFILES));
+        action(R.drawable.msg_customize, tr("Цвет акцента и чёрный фон", "Accent color and black background"), () -> open(Page.DESIGN));
+        updateControls();
     }
 
     private TextView ghostHint(String text) {
@@ -1114,14 +1109,19 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void showAbout() {
         brand(tr("Версия ", "Version ") + VentryRelease.VERSION);
         label(tr("Неофициальный клиент Telegram для Android.", "Unofficial Telegram client for Android."), false);
+        updateControls();
+        label(tr("О проекте", "Project"), true);
+        action(R.drawable.msg_openin, tr("История версий", "Version history"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
+        action(R.drawable.msg_info, tr("Лицензии и исходный код", "Licenses and source code"), () -> open(Page.CREDITS));
+    }
+
+    private void updateControls() {
         label(tr("Обновления", "Updates"), true);
         instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
-        label(tr("Загрузка начнётся только после подтверждения.", "Downloads require your confirmation."), false);
         action(R.drawable.msg_retry, tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this,true));
         action(R.drawable.msg_download, tr("Обновить из файла", "Update from file"), () -> PortUpdater.pick(this));
-        label(tr("О приложении", "About"), true);
-        action(R.drawable.msg_info, tr("Лицензии и исходный код", "Licenses and source code"), () -> open(Page.CREDITS));
-        action(R.drawable.msg_openin, tr("История версий", "Version history"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
+        label(tr("Загрузка и установка требуют подтверждения.",
+                 "Downloads and installation require your confirmation."), false);
     }
 
     private void showCredits() {

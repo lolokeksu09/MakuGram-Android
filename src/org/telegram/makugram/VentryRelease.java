@@ -6,24 +6,36 @@ import java.util.regex.Pattern;
 /** Only the stable Android distribution has the permanent update identity. */
 final class VentryRelease {
     private VentryRelease() {}
-    static final String VERSION = "3.0.3";
+    static final String VERSION = "1.0";
     static final String PACKAGE = "dev.ventry.gram.web";
     private static final String DOWNLOAD = "https://github.com/lolokeksu09/MakuGram-Android/releases/download/";
     private static final String PART = "(?:0|[1-9][0-9]{0,8})";
-    private static final Pattern STABLE = Pattern.compile("v?" + PART + "\\." + PART + "\\." + PART);
+    private static final Pattern STABLE = Pattern.compile("v?" + PART + "\\." + PART + "(?:\\." + PART + ")?");
 
     static String version(String tag) {
         if (tag == null || !STABLE.matcher(tag).matches()) return "";
         return tag.startsWith("v") ? tag.substring(1) : tag;
     }
 
+    private static int[] order(String tag) {
+        String value = version(tag);
+        if (value.isEmpty()) return null;
+        String[] parts = value.split("\\.");
+        int major = Integer.parseInt(parts[0]);
+        int minor = Integer.parseInt(parts[1]);
+        int patch = parts.length == 3 ? Integer.parseInt(parts[2]) : 0;
+        // The four signed previews 3.0.0–3.0.3 preceded the 1.0 numbering reset.
+        // Keep their order, but never offer them to a stable installation.
+        boolean preview = major == 3 && minor == 0 && patch <= 3;
+        int series = major == 0 ? 0 : preview ? 1 : 2;
+        return new int[]{series, major, minor, patch};
+    }
+
     static boolean newer(String current, String next) {
-        String before = version(current), after = version(next);
-        if (before.isEmpty() || after.isEmpty()) return false;
-        String[] a = before.split("\\."), b = after.split("\\.");
-        for (int i = 0; i < 3; i++) {
-            int diff = Integer.parseInt(b[i]) - Integer.parseInt(a[i]);
-            if (diff != 0) return diff > 0;
+        int[] a = order(current), b = order(next);
+        if (a == null || b == null) return false;
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) return b[i] > a[i];
         }
         return false;
     }

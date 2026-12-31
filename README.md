@@ -1,12 +1,18 @@
-# VentryGram · Android 13.5.0
+# VentryGram 1.0 для Android
 
-Неофициальный Android-клиент Ventry Lab на основе Telegram. [Базовая версия и видеоредактор](PORT_099.md).
+Неофициальный клиент Ventry Lab на основе Telegram Android 13.5.0. [Базовая версия и видеоредактор](PORT_099.md).
 
 Кнопка справа от поля поиска переключает полный и компактный список для выбранного аккаунта. Рядом с режимами приватности показано их текущее состояние. Нажатие на шапку открывает информацию о приложении.
 
 В настройках VentryGram можно искать функции на русском и английском языках. Удерживайте строку для закрепления или открепления раздела. До четырёх закреплений хранятся локально для каждого аккаунта.
 
-Тестовый APK для ARM64 устанавливается отдельным приложением `dev.ventry.ventrygram.v2.web`. Для него потребуется войти заново. Предыдущий клиент удалять не нужно. Имена репозитория, служебных файлов CI и ключей настроек сохранены.
+## Установка и обновление
+
+Откройте подписанный файл `VentryGram-1.0-arm64.apk` через установщик Android. Если у вас VentryGram 3.0.0–3.0.3 с тем же сертификатом, выберите «Обновить». Удалять приложение и очищать данные не нужно. Старый встроенный установщик распознаёт только версии из трёх чисел.
+
+В версии 1.0 сохранились пакет `dev.ventry.gram.web`, подпись владельца и настройки. Номер сборки Android продолжает расти. Встроенный обновлятор понимает номера вида `1.1` и `1.0.1` и учитывает, что четыре сборки 3.0.0–3.0.3 вышли до 1.0.
+
+В сборке владельца настройки Telegram применяются автоматически при входе. Промежуточные файлы CI используют временную подпись и не подходят для установки поверх этой сборки. [Подготовка подписанного APK](#local-owner-configuration).
 
 ## Создание репозитория из Termux
 
@@ -407,12 +413,12 @@ Port 077: full ARM64 assembly and verification precede recipient preparation. If
 Port 078 replaces account-key discovery with the single dedicated public Ed25519 recipient provided by the owner for APK delivery. Fingerprint: `SHA256:c7HDTiMCf+0XV4oXz7nLruZfdZvyKToKekicYWiTiQ4`. The private key remains on the phone. The recipient fingerprint is checked before encryption; no additional recipients or plaintext fallback. After a successful encrypted artifact upload, verify its outer checksum, decrypt locally with the matching key and verify the inner APK checksum. This is a debug personal-test build, not a compatible production update.
 
 
-### Local owner configuration for VentryGram 3.0.3
+## Local owner configuration
 
 The CI preview contains no owner's Telegram app data. For an isolated ARM64 build
 without running emulators, use the tags `[ventry-arm64] [maku-preview]` on a push
 to the port branch. The existing emulator and acceptance modes remain separate.
-Check the artifact digest against the expected source revision. Use Python 3.11+
+Check the artifact digest against the expected source revision. Use the preview matching the VentryGram package name and verify its version code exceeds the installed one. Use Python 3.11+
 with `cryptography`, JDK 17, and Android build-tools 36.0.0 on PATH outside CI.
 Keep all private files and output outside Git.
 
