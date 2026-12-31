@@ -47,7 +47,7 @@ jobs:
           git -C "$RUNNER_TEMP/telegram" diff --check
 
   installed-preview:
-    # Explicit, read-only replay of already built artifacts. No keys, account or rebuild.
+    # Explicit, read-only replay of already built artifacts. No owner key, account or rebuild.
     if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-verify-arm64]')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -72,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/installed_preview.py fetch
-      - name: Verify install, launch and coexistence on an isolated Android 11 emulator
+      - name: Verify the signed ARM64 upgrade and launch on isolated Android 11
         run: |
           set -euo pipefail
           sudo apt-get update -qq
