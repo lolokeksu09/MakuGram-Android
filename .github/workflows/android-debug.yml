@@ -41,7 +41,10 @@ concurrency:
 jobs:
   android:
     strategy:
-      max-parallel: 1
+      # The APK and AVD use different ABIs and independent signing fixtures.
+      # Only the cache benchmark needs the first job to populate the second.
+      max-parallel: ${{ contains(github.event.head_commit.message, '[maku-cache-pair]') && 1 || 2 }}
+      fail-fast: false
       matrix:
         pass: >-
           ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' &&

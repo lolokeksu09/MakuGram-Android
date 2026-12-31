@@ -129,7 +129,7 @@ MEDIA_HELPERS = '''
         }
         SharedMediaData photos = sharedMediaData[TAB_PHOTOVIDEO];
         if (complete && !org.telegram.makugram.SelectionForward.wholeAlbums(result,photos.messages,
-                photos.filterType == FILTER_PHOTOS_AND_VIDEOS && !photos.isFrozen && !photos.loadingAfterFastScroll,
+                photos.filterType == FILTER_PHOTOS_AND_VIDEOS && !isGridZooming() && !photos.loadingAfterFastScroll,
                 photos.startReached,photos.endReached[0])) return null;
         return result;
     }
