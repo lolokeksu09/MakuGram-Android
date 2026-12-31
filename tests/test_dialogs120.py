@@ -317,7 +317,7 @@ class Adapter {
         static UserConfig getInstance(int account){return new UserConfig();}
         long getClientUserId(){return 1;}
     }
-    static class TLRPC { static class TL_dialogFolder {} }
+    static class TLGen_Dialog_dialogFolder {}
     static class ItemInternal {Object dialog; int viewType; boolean isFolder,isForumCell;}
     static class DialogsActivity {
         static final int DIALOGS_TYPE_DEFAULT=0, DIALOGS_TYPE_FOLDER1=7, DIALOGS_TYPE_FOLDER2=8;
@@ -343,7 +343,7 @@ class Adapter {
         Adapter a = new Adapter();
         ItemInternal item = new ItemInternal();
         a.itemInternals.add(item);
-        item.dialog=new TLRPC.TL_dialogFolder(); item.isFolder=true; item.viewType=1;
+        item.dialog=new TLGen_Dialog_dialogFolder(); item.isFolder=true; item.viewType=1;
         require(!a.makuCompactFor(item) && a.probe(0,true,false)==71);
         MakuSettings.enabled=true;
         require(a.makuCompactFor(item) && a.probe(0,true,false)==61 && a.probe(0,true,true)==60);

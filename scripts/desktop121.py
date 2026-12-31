@@ -10,14 +10,14 @@ SEND = '            native_sendRequest(currentAccount, buffer.address, flags, da
 
 def transport(s):
     # A preference might change between queuing a presence update and serializing it.
-    s=once(s,SERIALIZE,'''            if (object instanceof org.telegram.tgnet.tl.TL_account.updateStatus
+    s=once(s,SERIALIZE,'''            if (object instanceof org.telegram.tlgen.TLMethod_account_updateStatus
                     && org.telegram.makugram.Port120.ghost(currentAccount, "ghostHideOnline")) {
-                ((org.telegram.tgnet.tl.TL_account.updateStatus)object).offline = true;
+                ((org.telegram.tlgen.TLMethod_account_updateStatus)object).offline = true;
             }
             final boolean makuOutgoing = object instanceof TLRPC.TL_messages_sendMessage
                     || object instanceof TLRPC.TL_messages_sendMedia
-                    || object instanceof TLRPC.TL_messages_sendMultiMedia
-                    || object instanceof TLRPC.TL_messages_forwardMessages;
+                    || object instanceof TLMethod_messages_sendMultiMedia
+                    || object instanceof TLMethod_messages_forwardMessages;
             final long makuSender = makuOutgoing && org.telegram.makugram.Port120.ghost(currentAccount,"ghostHideOnline")
                     ? getUserConfig().getClientUserId() : 0L;
 ''' + SERIALIZE)

@@ -56,11 +56,11 @@ public final class MakuSettings {
         if (peerId <= 0) return java.util.Collections.emptyList();
         return usernames(org.telegram.messenger.MessagesController.getInstance(account).getUser(peerId));
     }
-    private static java.util.List<String> usernames(org.telegram.tgnet.TLRPC.User user) {
+    private static java.util.List<String> usernames(org.telegram.tlgen.TLGen_User user) {
         if (user == null) return java.util.Collections.emptyList();
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
         if (user.username != null) names.add(user.username);
-        if (user.usernames != null) for (org.telegram.tgnet.TLRPC.TL_username name : user.usernames) {
+        if (user.usernames != null) for (org.telegram.tlgen.TLGen_Username name : user.usernames) {
             if (name != null && name.active && name.username != null) names.add(name.username);
         }
         return names;
@@ -74,7 +74,7 @@ public final class MakuSettings {
     public static boolean muteHiddenMessage(HiddenUsers mask, HiddenUsers full, int account, long owner, org.telegram.messenger.MessageObject message) {
         if (message == null || message.currentAccount != account || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
                 || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
-                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty))) return false;
         long dialog = message.getDialogId();
         long author = message.getFromChatId();
         if (dialog == 777000L || dialog == 489000L || dialog == 489001L
@@ -105,7 +105,7 @@ public final class MakuSettings {
                 || message.isSecretMedia() || message.isStory() || message.hasRevealedExtendedMedia()
                 || message.isFcmMessage() || message.isOauthPush || message.isStoryPush
                 || message.isStoryReactionPush || message.isReactionPush
-                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty))) return false;
         long dialog = message.getDialogId(), author = message.getFromChatId();
         return dialog != 777000L && dialog != 489000L && dialog != 489001L
                 && author != 777000L && author != 489000L && author != 489001L;
@@ -133,7 +133,7 @@ public final class MakuSettings {
                 if (mask.matchesMention(text, entity.offset, entity.length)) return true;
                 String token = text.substring(entity.offset, entity.offset + entity.length);
                 if (token.length() > 1 && token.charAt(0) == '@') {
-                    org.telegram.tgnet.TLRPC.User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(token.substring(1).toLowerCase(java.util.Locale.ROOT));
+                    org.telegram.tlgen.TLGen_User user = org.telegram.messenger.MessagesController.getInstance(account).getUser(token.substring(1).toLowerCase(java.util.Locale.ROOT));
                     if (user != null && matchesHiddenPeer(mask, account, owner, user.id)) return true;
                 }
             }
@@ -165,7 +165,7 @@ public final class MakuSettings {
         return "ru".equals(org.telegram.messenger.LocaleController.getInstance().getCurrentLocale().getLanguage())
                 ? "Скрытый пользователь" : "Hidden user";
     }
-    public static boolean isFullyHiddenUser(Context context, int account, org.telegram.tgnet.TLRPC.User user) {
+    public static boolean isFullyHiddenUser(Context context, int account, org.telegram.tlgen.TLGen_User user) {
         if (user == null || user.id <= 0 || user.self || org.telegram.messenger.UserObject.isService(user.id)
                 || user.id == 489000L || user.id == 489001L) return false;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
@@ -185,7 +185,7 @@ public final class MakuSettings {
         return message != null && message.messageOwner != null && !message.preview && !message.scheduled
                 && !message.isQuickReply() && !message.isSponsored() && !message.isSecretMedia() && !message.isStory()
                 && !message.hasRevealedExtendedMedia()
-                && (message.messageOwner.action == null || message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty)
+                && (message.messageOwner.action == null || message.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty)
                 && (message.type == org.telegram.messenger.MessageObject.TYPE_PHOTO || message.type == org.telegram.messenger.MessageObject.TYPE_VIDEO);
     }
     public static int documentAlbumConcealment(Context context, int account, org.telegram.messenger.MessageObject message) {
@@ -202,7 +202,7 @@ public final class MakuSettings {
         if (isFullyHiddenIncomingMessage(context, account, message)) return 2;
         return shouldConcealMessage(context, account, message) ? 1 : 0;
     }
-    public static boolean isMaskedUser(Context context, int account, org.telegram.tgnet.TLRPC.User user) {
+    public static boolean isMaskedUser(Context context, int account, org.telegram.tlgen.TLGen_User user) {
         if (user == null || user.id <= 0 || user.self || org.telegram.messenger.UserObject.isService(user.id)
                 || user.id == 489000L || user.id == 489001L) return false;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
@@ -332,23 +332,23 @@ public final class MakuSettings {
 
     /** Read only native cached membership; no requests from a message cell and no guessed dates. */
     public static String newbieBadgeLabel(Context context, int account,
-            org.telegram.messenger.MessageObject message, org.telegram.tgnet.TLRPC.User user) {
+            org.telegram.messenger.MessageObject message, org.telegram.tlgen.TLGen_User user) {
         if (context == null || message == null || message.messageOwner == null || user == null
                 || message.currentAccount != account || user.id <= 0 || user.bot || user.self
                 || user.id != message.getFromChatId() || message.getDialogId() >= 0
                 || message.isOutOwner() || message.preview || message.scheduled || message.isQuickReply()
                 || message.isSponsored() || message.isSecretMedia() || message.isStory()
                 || message.messageOwner.fwd_from != null || message.customName != null
-                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return null;
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty))) return null;
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         if (owner == user.id || !showNewbieBadge(context, owner)
                 || shouldConcealMessage(context, account, message)
                 || isFullyHiddenIncomingMessage(context, account, message)) return null;
         final org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
-        org.telegram.tgnet.TLRPC.Chat chat = controller.getChat(-message.getDialogId());
+        org.telegram.tlgen.TLGen_Chat chat = controller.getChat(-message.getDialogId());
         if (chat == null || org.telegram.messenger.ChatObject.isNotInChat(chat)
-                || !(chat instanceof org.telegram.tgnet.TLRPC.TL_chat || chat.megagroup)) return null;
-        org.telegram.tgnet.TLRPC.ChatFull full = controller.getChatFull(chat.id);
+                || !(chat instanceof org.telegram.tlgen.TLGen_Chat_chat || chat.megagroup)) return null;
+        org.telegram.tlgen.TLGen_ChatFull full = controller.getChatFull(chat.id);
         if (full == null || full.participants == null || full.participants.participants == null) return null;
         int joined = 0;
         for (org.telegram.tgnet.TLRPC.ChatParticipant p : full.participants.participants) {
@@ -585,7 +585,7 @@ public final class MakuSettings {
         if (message == null || message.messageOwner == null || message.isOutOwner() || message.isFcmMessage()
                 || message.isOauthPush || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
                 || message.preview || message.isSponsored() || message.isSecretMedia() || message.isStory()
-                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty))) return false;
         long dialog = message.getDialogId(), author = message.getFromChatId();
         if (dialog == 777000L || dialog == 489000L || dialog == 489001L
                 || author == 777000L || author == 489000L || author == 489001L) return false;
@@ -618,7 +618,7 @@ public final class MakuSettings {
                 || message.isSecretMedia() || message.preview || message.scheduled || message.isSponsored()
                 || message.isStory() || message.isFcmMessage() || message.isOauthPush
                 || message.isStoryPush || message.isStoryReactionPush || message.isReactionPush
-                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tgnet.TLRPC.TL_messageActionEmpty))) return false;
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty))) return false;
         long dialog = message.getDialogId(), author = message.getFromChatId();
         if (dialog == 777000L || dialog == 489000L || dialog == 489001L
                 || author == 777000L || author == 489000L || author == 489001L) return false;

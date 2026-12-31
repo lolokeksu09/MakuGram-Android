@@ -141,7 +141,7 @@ class HiddenSurfaceOverlayTest(unittest.TestCase):
             patch_hidden_notifications(NOTIFICATION_START)
     def test_notification_security_exclusions(self):
         source = (pathlib.Path(__file__).resolve().parents[1] / "src/org/telegram/makugram/MakuSettings.java").read_text(encoding="utf-8")
-        for guard in ("isOauthPush", "isFcmMessage()", "isStoryPush", "isReactionPush", "TL_messageActionEmpty", "777000L", "489000L", "489001L"):
+        for guard in ("isOauthPush", "isFcmMessage()", "isStoryPush", "isReactionPush", "TLGen_MessageAction_messageActionEmpty", "777000L", "489000L", "489001L"):
             self.assertIn(guard, source)
 
 class MaskSurfaceOverlayTest(unittest.TestCase):
@@ -200,7 +200,11 @@ class FullHistoryOverlayTest(unittest.TestCase):
         from apply_overlay import FULL_HISTORY_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in FULL_HISTORY_REPLACEMENTS), FULL_HISTORY_REPLACEMENTS)
         self.assertIn("messages.get(position - messagesStartRow)", result)
-        self.assertIn("MAKU_HIDDEN_HISTORY_ROW : message.contentType", result)
+        self.assertIn("MAKU_HIDDEN_HISTORY_ROW : ChatItemType.of(message).viewType()", result)
+        self.assertLess(result.index("if (viewType == MAKU_HIDDEN_HISTORY_ROW)"),
+                        result.index("ChatItemType.of(viewType)"))
+        self.assertIn("message.contentType == ChatItemType.MESSAGE", result)
+        self.assertIn("ChatCells.isMessageCell(holder.itemView)", result)
         self.assertEqual(result.count("if (holder.getItemViewType() == MAKU_HIDDEN_HISTORY_ROW) return;"), 2)
         self.assertIn("RecyclerView.LayoutParams.MATCH_PARENT, 1", result)
         self.assertIn("IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS", result)
@@ -720,8 +724,8 @@ class MassRequestsOverlayTest(unittest.TestCase):
                       "!mc.isFrozen()", "!isSearchExpanded", "makuFreshRequests", "makuIndividualPending == 0",
                       "makuBulkBusy = true", "owner != org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()",
                       "setPositiveButton(action, (d, w) -> makuApplyAllRequests(owner, approve))",
-                      "TLRPC.TL_messages_hideAllChatJoinRequests", "req.approved = approve", "req.peer = peer",
-                      "response instanceof TLRPC.Updates", "controller.makuInvalidateRequests(chatId)", "mc.processUpdates"):
+                      "TLMethod_messages_hideAllChatJoinRequests", "req.approved = approve", "req.peer = peer",
+                      "response instanceof TLGen_Updates", "controller.makuInvalidateRequests(chatId)", "mc.processUpdates"):
             self.assertIn(guard, d)
         self.assertIn("firstImportersCache.remove(chatId)", c)
         self.assertNotIn("deleteParticipantFromChat", d)
@@ -1011,7 +1015,7 @@ class StreamerViewsOverlayTest(unittest.TestCase):
                                    STREAMER_GROUP_V2, STREAMER_SETTINGS_V2, STREAMER_PROFILE_V2)
         self.assertIn('baseFragment.getCurrentAccount()', STREAMER_HEADER_V2[0][1])
         for replacements in (STREAMER_USER_V2, STREAMER_MANAGE_V2, STREAMER_GROUP_V2):
-            self.assertIn('currentObject instanceof TLRPC.User || currentObject instanceof TLRPC.Chat', replacements[0][1])
+            self.assertIn('currentObject instanceof TLGen_User || currentObject instanceof TLGen_Chat', replacements[0][1])
             self.assertIn('canvas, currentAccount', replacements[0][1])
         self.assertIn('SettingsActivity.this.getCurrentAccount()', STREAMER_SETTINGS_V2[0][1])
         self.assertIn('StreamerAvatar.drawGallery(', STREAMER_PROFILE_V2[1][1])
@@ -1074,11 +1078,11 @@ class HiddenManagerActionsTest(unittest.TestCase):
 class HiddenUsernameLookupSourceTest(unittest.TestCase):
     def test_explicit_scoped_lookup_and_cancellation(self):
         source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
-        method = source.split('private void resolveHiddenUsername(', 1)[1].split('private org.telegram.tgnet.TLRPC.User cachedHiddenUser(', 1)[0]
+        method = source.split('private void resolveHiddenUsername(', 1)[1].split('private org.telegram.tlgen.TLGen_User cachedHiddenUser(', 1)[0]
         for marker in ('isPaused() || observedHiddenPrefs == null || hiddenLookup != null',
                        '!key.startsWith("@")', 'hiddenCardAvailable(context, mode, key, addedAt)',
                        'request.username = key.substring(1)', 'if (hiddenLookup != lookup) return;',
-                       'result.peer instanceof org.telegram.tgnet.TLRPC.TL_peerUser',
+                       'result.peer instanceof org.telegram.tlgen.TLGen_Peer_peerUser',
                        'candidate.id == result.peer.user_id && candidate.id != userId',
                        'hiddenUsernameMatches(candidate, key)', 'getMessagesController().putUser(resolved, false)',
                        'FLOOD_WAIT', 'bindRequestToGuid(lookup.requestId, getClassGuid())'):
@@ -1179,7 +1183,7 @@ class StoriesProfileOverlayTest(unittest.TestCase):
             self.assertIn(marker, profile)
         shared = patch_mask_surface("\n".join(old for old, _ in STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS), STORIES_PROFILE_INITIAL_TAB_REPLACEMENTS)
         self.assertEqual(shared.count('else if (includeStories() &&'), 2)
-        self.assertIn('main_tab instanceof TLRPC.TL_profileTabPosts', shared)
+        self.assertIn('main_tab == TLGen_ProfileTab.profileTabPosts', shared)
 
 class ChannelRefreshOverlayTest(unittest.TestCase):
     def test_header_refresh_is_scoped_to_visible_member_broadcast_and_native_updates(self):
@@ -1208,7 +1212,7 @@ class UnifiedSearchSpamTest(unittest.TestCase):
         method = source.split('public static boolean hideSearchSpam(', 1)[1]
         for marker in ('message.currentAccount != account', 'message.messageOwner == null',
                        'message.isSecretMedia()', 'message.isSponsored()', 'message.isStory()',
-                       'message.isOauthPush', 'TL_messageActionEmpty', 'dialog == 777000L',
+                       'message.isOauthPush', 'TLGen_MessageAction_messageActionEmpty', 'dialog == 777000L',
                        'message.messageOwner.translatedText != null',
                        'message.messageOwner.translatedText.text',
                        'filter.shouldHideInSearch(true, message.messageOwner.message,',
@@ -1241,8 +1245,8 @@ class RequestRefreshOverlayTest(unittest.TestCase):
         for marker in ('++makuLoadEpoch', 'epoch != makuLoadEpoch', 'owner != org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()',
                        '!forceFirstPage && isEmptyQuery', '!fromCache && isEmptyOffset',
                        'makuIndividualUsers.contains(importer.user_id)', 'makuIndividualUsers.add(importer.user_id)',
-                       'makuIndividualUsers.remove(importer.user_id)', 'response instanceof TLRPC.TL_messages_chatInviteImporters',
-                       'response instanceof TLRPC.TL_updates', 'controller.makuInvalidateRequests(chatId)',
+                       'makuIndividualUsers.remove(importer.user_id)', 'response instanceof TLGen_messages_ChatInviteImporters',
+                       'response instanceof TLGen_Updates_updates', 'controller.makuInvalidateRequests(chatId)',
                        'makuReloadRequests();', 'setPositiveButton(makuTr("Обновить список", "Refresh list")'):
             self.assertIn(marker, result)
         activity = patch_mask_surface("\n".join(old for old, _ in REQUEST_ACTIVITY_REPLACEMENTS), REQUEST_ACTIVITY_REPLACEMENTS)
@@ -1302,6 +1306,26 @@ class StreamerExtraAvatarsTest(unittest.TestCase):
         self.assertIn('layout.imageView.setVisibility(INVISIBLE)', preview)
         self.assertIn('layout.imageView.setForUserOrChat(user, new AvatarDrawable(user))', preview)
         self.assertNotIn('sendRequest(', preview)
+
+class Android135Test(unittest.TestCase):
+    def test_pins_match_isolated_checkout_and_apk(self):
+        import apply_overlay, build_metadata
+        root = pathlib.Path(__file__).resolve().parents[1]
+        for path in ('prepare.sh', '.github/workflows/verify.yml',
+                     '.github/workflows/android-debug.yml'):
+            self.assertIn(apply_overlay.BASE, (root / path).read_text(), path)
+        config = (root / 'scripts/configure_test_build.py').read_text()
+        self.assertIn('from build_metadata import UPSTREAM', config)
+        self.assertIn('.strip() != UPSTREAM:', config)
+        self.assertEqual(apply_overlay.BASE, build_metadata.UPSTREAM)
+        self.assertEqual(build_metadata.UPSTREAM_VERSION, '13.5.0')
+        self.assertNotIn(build_metadata.PREVIEW_PACKAGE, {build_metadata.PACKAGE, 'dev.ventry.makugram.preview.web'})
+
+    def test_settings_keeps_native_resume_and_privacy_refresh(self):
+        from apply_overlay import STREAMER_ACCOUNT_SETTINGS, patch_mask_surface
+        result = patch_mask_surface("\n".join(old for old, _ in STREAMER_ACCOUNT_SETTINGS), STREAMER_ACCOUNT_SETTINGS)
+        self.assertEqual(result.count("GramWalletStaking.getInstance(currentAccount).load(false)"), 1)
+        self.assertLess(result.index('setInfo();'), result.index('if (listView.adapter != null)'))
 
 class ExtendedCompactAndReactionTest(unittest.TestCase):
     def test_archive_folder_scope_preserves_special_row_guards(self):

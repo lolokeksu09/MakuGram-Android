@@ -16,10 +16,11 @@ STUBS = '''
 class Bundle { void putLong(String s,long d){} }
 class TextUtils { static boolean isEmpty(CharSequence c){return c==null || c.length()==0;} }
 class Toast { static int LENGTH_LONG; static Toast makeText(Object a,String s,int d){return new Toast();} void show(){} }
+class TLGen_Chat {boolean slowmode_enabled;}
+class TLGen_User {}
+class TLGen_UserFull {boolean voice_messages_forbidden;}
+class TLGen_RequirementToContact {long stars_amount;}
 class TLRPC {
-    static class Chat {boolean slowmode_enabled;}
-    static class User {}
-    static class UserFull {boolean voice_messages_forbidden;}
     static class Message {int edit_date; boolean noforwards;}
 }
 class MessageObject {
@@ -41,29 +42,30 @@ class MessageObject {
 class MessagesController {
     static boolean locked;
     static long price;
+    static TLGen_RequirementToContact restriction;
     boolean isFrozen(){return locked;}
     boolean isMonoForum(long did){return false;}
-    TLRPC.User getUser(long did){return new TLRPC.User();}
-    TLRPC.Chat getChat(long did){return new TLRPC.Chat();}
-    TLRPC.UserFull getUserFull(long did){return null;}
+    TLGen_User getUser(long did){return new TLGen_User();}
+    TLGen_Chat getChat(long did){return new TLGen_Chat();}
+    TLGen_UserFull getUserFull(long did){return null;}
     boolean checkCanOpenChat(Bundle b,DialogsActivity p){return true;}
     long getSendPaidMessagesStars(long did){return price;}
-    int isUserContactBlocked(long did){return 0;}
+    TLGen_RequirementToContact isUserContactBlocked(long did){return restriction;}
 }
 class ChatObject {
-    static boolean isForum(TLRPC.Chat c){return false;}
-    static boolean isNotInChat(TLRPC.Chat c){return false;}
-    static boolean canWriteToChat(TLRPC.Chat c){return true;}
-    static boolean canSendPlain(TLRPC.Chat c){return true;}
-    static boolean hasAdminRights(TLRPC.Chat c){return false;}
+    static boolean isForum(TLGen_Chat c){return false;}
+    static boolean isNotInChat(TLGen_Chat c){return false;}
+    static boolean canWriteToChat(TLGen_Chat c){return true;}
+    static boolean canSendPlain(TLGen_Chat c){return true;}
+    static boolean hasAdminRights(TLGen_Chat c){return false;}
 }
 class MakuDialogs {static boolean isSecret(int a,long d){return d==72;}}
 class DialogObject {
     static boolean isEncryptedDialog(long did){return did==73;}
-    static long getMessagesStarsPrice(int b){return 0;}
+    static long getMessagesStarsPrice(TLGen_RequirementToContact b){return b==null ? 0 : b.stars_amount;}
     static String getName(int a,long did){return ""+did;}
 }
-class UserObject {static boolean isDeleted(TLRPC.User u){return false;}}
+class UserObject {static boolean isDeleted(TLGen_User u){return false;}}
 class R {static class string {static int Cancel,Send;}}
 class MakuSettings {
     static boolean ordinaryViewerMedia(MessageObject o){return o.type==1;}
@@ -97,7 +99,7 @@ class AlertDialog {
 }
 class SendMessagesHelper {
     static int blocked;
-    static int canSendMessageToChat(TLRPC.Chat c,MessageObject m){return blocked;}
+    static int canSendMessageToChat(TLGen_Chat c,MessageObject m){return blocked;}
     static class SendMessageParams {
         static SendMessageParams of(Object... args){return new SendMessageParams();}
         long payStars;
@@ -179,6 +181,11 @@ class Exercise {
         select(2,3);MessagesController.price=10L;
         AlertDialog.accept.press(null,1);check(AlertsCreator.pay==null);
         MessagesController.price=0L;
+        select(2,3);
+        MessagesController.restriction=new TLGen_RequirementToContact();
+        MessagesController.restriction.stars_amount=3;
+        AlertDialog.accept.press(null,1);check(AlertsCreator.pay==null);
+        MessagesController.restriction=null;
         select(2,3);AlertDialog.accept.press(null,1);
         check(AlertsCreator.count==1001 && AlertsCreator.pay!=null);
         HashMap<Long,Long> prices=new HashMap<>();

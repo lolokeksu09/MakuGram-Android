@@ -33,7 +33,7 @@ def login(src):
                     str = android.text.TextUtils.concat(str, "\\n", org.telegram.makugram.LoginHelp.delivery(getConnectionsManager().isTestBackend()));''')
     for start,first in [('int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error)', 'SESSION_PASSWORD_NEEDED'),
                         ('        private void resendCode() {','PHONE_NUMBER_INVALID')]:
-        at=src.index(start, src.index('TLRPC.TL_auth_sendCode sendCode =') if 'reqId' in start else src.index('class LoginActivitySmsView '))
+        at=src.index(start, src.index('TLMethod_auth_sendCode sendCode =') if 'reqId' in start else src.index('class LoginActivitySmsView '))
         target='                        if (error.text.contains("'+first+'")) {'
         if src.find(target,at,at+8000)<0:
             raise ValueError("Unexpected auth handler")

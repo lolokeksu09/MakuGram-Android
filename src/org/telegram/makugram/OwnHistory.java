@@ -14,8 +14,9 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ChatActivity;
 import java.text.DateFormat;
@@ -134,18 +135,18 @@ public final class OwnHistory {
                 || MakuDialogs.isSecret(account, did) || MakuSettings.streamerMode(context, userId)
                 || MakuSettings.hiddenDialogs(context, userId).contains(did)) return false;
         if (DialogObject.isUserDialog(did)) {
-            TLRPC.User user = controller.getUser(did);
+            TLGen_User user = controller.getUser(did);
             return user != null && user.id == did && !user.self && !UserObject.isService(did)
                     && did != UserObject.VERIFY && did != UserObject.OAUTH && !UserObject.isReplyUser(did)
                     && !UserObject.isDeleted(user) && !MakuSettings.isFullyHiddenUser(context, account, user)
                     && !MakuSettings.isMaskedUser(context, account, user)
-                    && controller.getInputPeer(did) instanceof TLRPC.TL_inputPeerUser;
+                    && controller.getInputPeer(did) instanceof TLGen_InputPeer_inputPeerUser;
         }
         if (!DialogObject.isChatDialog(did)) return false;
-        TLRPC.Chat chat = controller.getChat(-did);
+        TLGen_Chat chat = controller.getChat(-did);
         return chat != null && chat.id == -did && !chat.broadcast && !ChatObject.isNotInChat(chat)
                 && !ChatObject.isMonoForum(chat) && !chat.noforwards && chat.migrated_to == null
-                && (ChatObject.isChannel(chat) ? chat.megagroup : chat instanceof TLRPC.TL_chat);
+                && (ChatObject.isChannel(chat) ? chat.megagroup : chat instanceof TLGen_Chat_chat);
     }
 
     private String currentName() {
@@ -249,10 +250,10 @@ public final class OwnHistory {
         if (onlyMedia && !(m.media instanceof TLRPC.TL_messageMediaPhoto || m.media instanceof TLRPC.TL_messageMediaDocument)) return false;
         if (forAll && !channel && !OwnMessagePeriod.canRevoke(cm.getCurrentTime(), m.date,
                 dialog > 0 ? mc.revokeTimePmLimit : mc.revokeTimeLimit)) return false;
-        boolean peerMatches = channel ? m.peer_id instanceof TLRPC.TL_peerChannel && m.peer_id.channel_id == -dialog
-                : dialog > 0 ? m.peer_id instanceof TLRPC.TL_peerUser && m.peer_id.user_id == dialog
-                : m.peer_id instanceof TLRPC.TL_peerChat && m.peer_id.chat_id == -dialog;
-        return peerMatches && m.from_id instanceof TLRPC.TL_peerUser && m.from_id.user_id == owner
+        boolean peerMatches = channel ? m.peer_id instanceof TLGen_Peer_peerChannel && m.peer_id.channel_id == -dialog
+                : dialog > 0 ? m.peer_id instanceof TLGen_Peer_peerUser && m.peer_id.user_id == dialog
+                : m.peer_id instanceof TLGen_Peer_peerChat && m.peer_id.chat_id == -dialog;
+        return peerMatches && m.from_id instanceof TLGen_Peer_peerUser && m.from_id.user_id == owner
                 && !(m.media instanceof TLRPC.TL_messageMediaPaidMedia)
                 && m.out && !m.post && !m.pinned && !m.noforwards && m.grouped_id == 0
                 && m.ttl_period == 0 && message.canDeleteMessage(false, dialog > 0 ? null : mc.getChat(-dialog));
@@ -309,31 +310,31 @@ public final class OwnHistory {
         AndroidUtilities.runOnUIThread(pending, 850L);
     }
 
-    private interface Result { void accept(TLRPC.messages_Messages page); }
-    private void read(TLObject request, Result result) {
+    private interface Result { void accept(TLGen_messages_Messages page); }
+    private void read(TLMethod<TLGen_messages_Messages> request, Result result) {
         if (!running()) { stop(); return; }
         readToken = cm.sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             readToken = 0;
             if (!running()) { stop(); return; }
-            if (error != null || !(response instanceof TLRPC.messages_Messages)
-                    || response instanceof TLRPC.TL_messages_messagesNotModified) {
+            if (error != null || !(response instanceof TLGen_messages_Messages)
+                    || response instanceof TLGen_messages_Messages_messagesNotModified) {
                 finish(tr("Telegram не подтвердил список. Повторите поиск позже.", "Cannot verify history. Search again later."));
                 return;
             }
-            result.accept((TLRPC.messages_Messages) response);
+            result.accept((TLGen_messages_Messages) response);
         }), ConnectionsManager.RequestFlagFailOnServerErrors);
     }
 
     private void page() {
         if (!running()) { stop(); return; }
-        TLRPC.InputPeer peer = mc.getInputPeer(dialog);
-        TLObject query;
+        TLGen_InputPeer peer = mc.getInputPeer(dialog);
+        TLMethod<TLGen_messages_Messages> query;
         if (channel) {
-            if (!(peer instanceof TLRPC.TL_inputPeerChannel) || peer.channel_id != -dialog) { changed(); return; }
-            TLRPC.TL_messages_search q = new TLRPC.TL_messages_search();
+            if (!(peer instanceof TLGen_InputPeer_inputPeerChannel) || peer.channel_id != -dialog) { changed(); return; }
+            TLMethod_messages_search q = new TLMethod_messages_search();
             q.peer = peer;
-            q.from_id = new TLRPC.TL_inputPeerSelf();
-            q.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+            q.from_id = new TLGen_InputPeer_inputPeerSelf();
+            q.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             q.saved_reaction = null;
             q.q = "";
             q.min_date = (int) Math.max(0, start - 1);
@@ -342,9 +343,9 @@ public final class OwnHistory {
             q.offset_id = ledger.cursor;
             query = q;
         } else {
-            if (dialog > 0 ? !(peer instanceof TLRPC.TL_inputPeerUser) || peer.user_id != dialog
-                    : !(peer instanceof TLRPC.TL_inputPeerChat) || peer.chat_id != -dialog) { changed(); return; }
-            TLRPC.TL_messages_getHistory q = new TLRPC.TL_messages_getHistory();
+            if (dialog > 0 ? !(peer instanceof TLGen_InputPeer_inputPeerUser) || peer.user_id != dialog
+                    : !(peer instanceof TLGen_InputPeer_inputPeerChat) || peer.chat_id != -dialog) { changed(); return; }
+            TLMethod_messages_getHistory q = new TLMethod_messages_getHistory();
             q.peer = peer;
             q.offset_id = ledger.cursor;
             if (ledger.cursor == 0) q.offset_date = (int) Math.min(Integer.MAX_VALUE, end + 1);
@@ -359,7 +360,7 @@ public final class OwnHistory {
                 cursor = Math.min(cursor, m.id);
                 if (m instanceof TLRPC.TL_messageEmpty || m.date <= 0 || m.date > end) continue;
                 if (m.date < start) { beforeStart = true; continue; }
-                if (!(m.from_id instanceof TLRPC.TL_peerUser) || m.from_id.user_id != owner || !m.out
+                if (!(m.from_id instanceof TLGen_Peer_peerUser) || m.from_id.user_id != owner || !m.out
                         || MessageObject.getDialogId(m) != dialog) continue;
                 if (allowed(new MessageObject(account, m, false, false))) {
                     if (!add(m)) return;
@@ -368,7 +369,7 @@ public final class OwnHistory {
             }
             progress.setMessage(tr("Подходящих сообщений ", "Eligible messages ") + ledger.ordered.size()
                     + tr(" · страниц ", " · pages ") + (ledger.pages + 1));
-            if (beforeStart || limited || result.messages.isEmpty() || result instanceof TLRPC.TL_messages_messages) preview();
+            if (beforeStart || limited || result.messages.isEmpty() || result instanceof TLGen_messages_Messages_messages) preview();
             else if (ledger.pages >= 100 && !ledger.ordered.isEmpty()) { limited = true; preview(); }
             else if (cursor == Integer.MAX_VALUE || !ledger.advance(cursor)) {
                 finish(tr("Поиск не закончен. Выберите меньший период. Ничего не удалено.",
@@ -418,16 +419,16 @@ public final class OwnHistory {
         if (!running() || !ledger.sealed || !ownsWrite || inFlight) { stop(); return; }
         ArrayList<Integer> ids = ledger.batch();
         if (ids.isEmpty()) { finish(tr("Очередь завершена.", "Queue completed.")); return; }
-        TLObject request;
+        TLMethod<TLGen_messages_Messages> request;
         if (channel) {
-            TLRPC.TL_channels_getMessages lookup = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages lookup = new TLMethod_channels_getMessages();
             lookup.channel = mc.getInputChannel(-dialog);
-            if (!(lookup.channel instanceof TLRPC.TL_inputChannel) || lookup.channel.channel_id != -dialog) { changed(); return; }
-            lookup.id.addAll(ids);
+            if (!(lookup.channel instanceof TLGen_InputChannel_inputChannel) || lookup.channel.channel_id != -dialog) { changed(); return; }
+            lookup.id = MessagesController.getInputMessages(ids);
             request = lookup;
         } else {
-            TLRPC.TL_messages_getMessages lookup = new TLRPC.TL_messages_getMessages();
-            lookup.id.addAll(ids);
+            TLMethod_messages_getMessages lookup = new TLMethod_messages_getMessages();
+            lookup.id = MessagesController.getInputMessages(ids);
             request = lookup;
         }
         read(request, response -> {
@@ -456,15 +457,15 @@ public final class OwnHistory {
             stop();
             return;
         }
-        TLObject mutation;
+        TLMethod<TLGen_messages_AffectedMessages> mutation;
         if (channel) {
-            TLRPC.TL_channels_deleteMessages request = new TLRPC.TL_channels_deleteMessages();
+            TLMethod_channels_deleteMessages request = new TLMethod_channels_deleteMessages();
             request.channel = mc.getInputChannel(-dialog);
-            if (!(request.channel instanceof TLRPC.TL_inputChannel) || request.channel.channel_id != -dialog) { changed(); return; }
+            if (!(request.channel instanceof TLGen_InputChannel_inputChannel) || request.channel.channel_id != -dialog) { changed(); return; }
             request.id.addAll(ids);
             mutation = request;
         } else {
-            TLRPC.TL_messages_deleteMessages request = new TLRPC.TL_messages_deleteMessages();
+            TLMethod_messages_deleteMessages request = new TLMethod_messages_deleteMessages();
             request.revoke = forAll;
             request.id.addAll(ids);
             mutation = request;
@@ -473,9 +474,9 @@ public final class OwnHistory {
         inFlight = true;
         // Never repeat or cancel a dispatched mutation. Cache changes follow a server response only.
         cm.sendRequest(mutation, (result, error) -> {
-            final boolean ok = error == null && result instanceof TLRPC.TL_messages_affectedMessages;
+            final boolean ok = error == null && result instanceof TLGen_messages_AffectedMessages;
             if (ok && sameAccount()) {
-                TLRPC.TL_messages_affectedMessages affected = (TLRPC.TL_messages_affectedMessages) result;
+                TLGen_messages_AffectedMessages affected = (TLGen_messages_AffectedMessages) result;
                 if (channel) mc.makuOwnHistoryPts(owner, -dialog, affected);
                 else mc.processNewDifferenceParams(-1, affected.pts, -1, affected.pts_count);
             }

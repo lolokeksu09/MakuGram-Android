@@ -80,7 +80,7 @@ MEDIA_HELPERS = '''
         int tab = getSelectedTab();
         long owner = profileActivity.getUserConfig().getClientUserId();
         if (dialog_id < 0) {
-            TLRPC.Chat group = profileActivity.getMessagesController().getChat(-dialog_id);
+            TLGen_Chat group = profileActivity.getMessagesController().getChat(-dialog_id);
             if (group == null || ChatObject.isNotInChat(group) || ChatObject.isForum(group)
                     || ChatObject.isMonoForum(group)) return false;
         }
@@ -94,13 +94,13 @@ MEDIA_HELPERS = '''
         if (media == null || media.messageOwner == null || media.currentAccount != acc || media.deleted
                 || media.getDialogId() != dialog_id || media.getId() <= 0
                 || (media.getGroupId() != 0 && !org.telegram.makugram.MakuSettings.ordinaryViewerMedia(media))
-                || media.contentType != 0 || media.preview || media.scheduled || media.isQuickReply()
+                || media.contentType != org.telegram.ui.Cells.Messages.ChatItemType.MESSAGE || media.preview || media.scheduled || media.isQuickReply()
                 || media.isSecretMedia() || media.isEphemeral() || media.isPaid() || media.isSponsored()
                 || media.isStory() || media.isSending() || media.isEditing() || media.isSendError()
                 || media.isRestrictedMessage || media.messageOwner.noforwards || !media.canForwardMessage()
                 || media.isHiddenSensitive() || media.hasMediaSpoilers() || media.hasRevealedExtendedMedia()
                 || media.isPaidSuggestedPostProtected() || media.messageOwner.ttl_period > 0
-                || (media.messageOwner.action != null && !(media.messageOwner.action instanceof TLRPC.TL_messageActionEmpty))
+                || (media.messageOwner.action != null && !(media.messageOwner.action instanceof TLGen_MessageAction_messageActionEmpty))
                 || !(media.type == MessageObject.TYPE_PHOTO || media.type == MessageObject.TYPE_VIDEO
                     || media.type == MessageObject.TYPE_FILE || media.type == MessageObject.TYPE_MUSIC
                     || media.type == MessageObject.TYPE_GIF || media.type == MessageObject.TYPE_VOICE
@@ -217,7 +217,7 @@ def shared(text):
                     if (destination == 0 || dids.get(0).topicId != 0 || DialogObject.isEncryptedDialog(destination)
                             || profileActivity.getMessagesController().isMonoForum(destination)) return false;
                     if (destination < 0) {
-                        TLRPC.Chat target = profileActivity.getMessagesController().getChat(-destination);
+                        TLGen_Chat target = profileActivity.getMessagesController().getChat(-destination);
                         if (target == null || ChatObject.isForum(target) || ChatObject.isNotInChat(target)) return false;
                         for (MessageObject selected : makuConfirmedSelection) {
                             int sendError = SendMessagesHelper.canSendMessageToChat(target,selected);

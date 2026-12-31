@@ -71,7 +71,7 @@ def chat(s):
     s = s[:start] + '''        private boolean makuHiddenHistoryRow(MessageObject message) {
             return (chatMode == MODE_DEFAULT || chatMode == MODE_SEARCH) && !isFrozen && !inPreviewMode
                     && currentEncryptedChat == null && message != null && message.messageOwner != null
-                    && message.contentType == 0 && getValidGroupedMessage(message) == null && !isReport()
+                    && message.contentType == ChatItemType.MESSAGE && getValidGroupedMessage(message) == null && !isReport()
                     && org.telegram.makugram.MakuSettings.rejectRow(mContext, currentAccount, message, isFiltered || chatMode == MODE_SEARCH);''' + s[end:]
     anchor = '        public boolean makuCurrencyLinks(MessageObject message) {'
     s = change(s, anchor, '''        public boolean makuBlockAlbum(MessageObject message, MessageObject.GroupedMessages group) {

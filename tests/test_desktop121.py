@@ -111,8 +111,8 @@ public class Exercise implements SharedPreferences,SharedPreferences.Editor {
     def test_online_only_around_deliberate_outbound_requests(self):
         fixture='\n'.join([overlay.SERIALIZE,overlay.REPLY,overlay.SEND])
         result=overlay.transport(fixture)
-        self.assertIn('TL_messages_sendMultiMedia',result)
-        self.assertIn('TL_messages_forwardMessages',result)
+        self.assertIn('TLMethod_messages_sendMultiMedia',result)
+        self.assertIn('TLMethod_messages_forwardMessages',result)
         self.assertNotIn('sendEncrypted',result)
         self.assertEqual(result.count('makuAfterSend('),2)
         self.assertLess(result.index('offline = true'),result.index(overlay.SERIALIZE))

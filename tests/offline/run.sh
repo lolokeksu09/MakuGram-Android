@@ -57,3 +57,5 @@ for option in ghostHideOnline ghostMarkRead ghostHideStoriesView hideActivity gh
 done
 grep -Fq 'INSTRUMENTATION_RESULT: liveLocation=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: emoji=' "$work/status"
+grep -Fq 'INSTRUMENTATION_RESULT: editor=' "$work/status"
+grep -Fq 'INSTRUMENTATION_RESULT: shapes=' "$work/status"

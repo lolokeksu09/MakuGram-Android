@@ -228,7 +228,7 @@ MENU_METHODS = '''    private static final int MAKU_SELECT_MESSAGE = 19123;
                 || message == null || selectedObject != message || ((ChatMessageCell)source).getMessageObject() != message
                 || message.currentAccount != currentAccount || message.getDialogId() != dialog_id || message.getId() <= 0
                 || messagesDict[0].get(message.getId()) != message || message.deleted || message.messageOwner == null
-                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty))
+                || (message.messageOwner.action != null && !(message.messageOwner.action instanceof TLGen_MessageAction_messageActionEmpty))
                 || (threadMessageObjects != null && threadMessageObjects.contains(message))
                 || message.preview || message.scheduled || message.isSending() || message.isSendError() || message.isSponsored()
                 || message.type == MessageObject.TYPE_JOINED_CHANNEL || message.isEphemeral() || message.isSecretMedia()

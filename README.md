@@ -1,4 +1,6 @@
-# MakuGram Android — bootstrap / Port 004
+# MakuGram Android · Port 099
+
+[Telegram Android 13.5.0 и MakuGram Desktop 1.2.1](PORT_099.md) · установка рядом с прежними сборками, редактор видео и проверка на эмуляторе.
 
 Независимая адаптация MakuGram на базе Telegram Android. Это исходный overlay-проект, **не готовый APK**. Не связан с официальным Telegram или авторами MakuGram.
 
@@ -8,11 +10,12 @@
 
 ## Источники и лицензия
 
+- [MakuGram Desktop 1.2.1](https://github.com/MarkAdderly/MakuGram/tree/fac5116004d05239311e5272d5779544205feacc) — текущий ориентир.
 - [MakuGram 1.1.0](https://github.com/MarkAdderly/MakuGram/tree/v1.1.0), commit `d66b02157f6402bb1da3c80b4f3efbfac9e0ed11` — оригинальные авторы и GPLv3 с исключением OpenSSL.
-- [Telegram Android 13.4.4](https://github.com/TelegramMessenger/Telegram-Android/tree/7606ec2c479e52973bb7f6bee76ce30dfa925370) — базовый commit `7606ec2c479e52973bb7f6bee76ce30dfa925370`.
+- [Telegram Android 13.5.0](https://github.com/TelegramMessenger/Telegram-Android/tree/6121048fa20114a8a44534ffad0758a5587be63d) — базовый commit `6121048fa20114a8a44534ffad0758a5587be63d`.
 - [MakuGram settings](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/settings_makugram.cpp), [filter](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_filter.cpp), [settings logic](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_settings.cpp).
-- [Android SettingsActivity](https://github.com/TelegramMessenger/Telegram-Android/blob/7606ec2c479e52973bb7f6bee76ce30dfa925370/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java), blob `58639adf6146a6918c05a362f6baeb18bd579944`.
-- [Android build instructions](https://github.com/TelegramMessenger/Telegram-Android/blob/7606ec2c479e52973bb7f6bee76ce30dfa925370/README.md).
+- [Android SettingsActivity](https://github.com/TelegramMessenger/Telegram-Android/blob/6121048fa20114a8a44534ffad0758a5587be63d/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java), blob `9bd4995bf576ccb9da500d4574d13836de1cda0c`.
+- [Android build instructions](https://github.com/TelegramMessenger/Telegram-Android/blob/6121048fa20114a8a44534ffad0758a5587be63d/README.md).
 
 Код overlay — GPL-3.0-only; лицензии и уведомления upstream сохраняются. Перед любым распространением APK необходимо обеспечить предоставление полного соответствующего исходного кода и соблюдение лицензий, включая зависимости; права на бренд и графику проверяются отдельно. Не использовать оригинальный логотип Telegram для публичного продукта.
 

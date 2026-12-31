@@ -20,12 +20,12 @@ def gate(text, anchor, did):
 
 def chat(text):
     # Check before Telegram starts loading data or applying a bot/voice-chat deep link.
-    anchor = '    public boolean onFragmentCreate() {\n        joinForNews ='
+    anchor = '    public boolean onFragmentCreate() {\n        if (arguments.getBoolean("from_news", false)) {'
     text = replace(text, anchor, '''    public boolean onFragmentCreate() {
         final long makuChatId = arguments.getLong("chat_id", 0);
         if (!org.telegram.makugram.MakuDialogs.allowOpen(this, currentAccount,
                 makuChatId != 0 ? -makuChatId : arguments.getLong("user_id", 0))) return false;
-        joinForNews =''')
+        if (arguments.getBoolean("from_news", false)) {''')
     anchor = '        flagSecure = new FlagSecureReason(getParentActivity().getWindow(), () ->'
     text = replace(text, anchor, anchor + '\n            ' + D + 'isSecret(currentAccount, dialog_id) ||')
     anchor = '    public void onResume() {\n        super.onResume();'
@@ -75,8 +75,8 @@ def dialog_rows(text):
 def dialog_search(text):
     text = replace(text, '    private boolean filter(Object obj) {\n        if (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT) {',
                   '    private boolean filter(Object obj) {\n        {')
-    text = replace(text, '    private static java.util.List<TLRPC.TL_topPeer> makuHints(int account) {',
-                   '    public static java.util.List<TLRPC.TL_topPeer> makuHints(int account) {')
+    text = replace(text, '    private static java.util.List<TLGen_TopPeer> makuHints(int account) {',
+                   '    public static java.util.List<TLGen_TopPeer> makuHints(int account) {')
     return replace(text, '        return !org.telegram.makugram.MakuSettings.rejectSearch(mContext, currentAccount, msg);',
                    '        return msg != null && !' + D + 'isSecret(currentAccount, msg.getDialogId())\n                && !' +
                    S + 'rejectSearch(mContext, currentAccount, msg);')
@@ -94,7 +94,7 @@ def search_helper(text):
 
 
 def local_search(text):
-    anchor = '            final ArrayList<TLRPC.TL_contact> contactsCopy = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);'
+    anchor = '            final ArrayList<TLGen_Contact> contactsCopy = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);'
     return replace(text, anchor, anchor + '''
             final java.util.Set<String> makuPrivate = org.telegram.makugram.MakuDialogs.secretIds(currentAccount);
             if (!makuPrivate.isEmpty()) contactsCopy.removeIf(c -> makuPrivate.contains(Long.toString(c.user_id)));''')
@@ -106,13 +106,13 @@ def contacts(text):
     text, count = re.subn(pattern, lambda m: 'makuContacts(' + m.group(0) + ')', text)
     if count != 9:
         raise ValueError('Unexpected ContactsAdapter section count ' + str(count))
-    anchor = '    private ArrayList<TLRPC.TL_contact> onlineContacts;'
+    anchor = '    private ArrayList<TLGen_Contact> onlineContacts;'
     text = replace(text, anchor, anchor + '''
-    private ArrayList<TLRPC.TL_contact> makuContacts(ArrayList<TLRPC.TL_contact> rows) {
+    private ArrayList<TLGen_Contact> makuContacts(ArrayList<TLGen_Contact> rows) {
         if (rows == null || rows.isEmpty()) return rows;
         java.util.Set<String> privateIds = org.telegram.makugram.MakuDialogs.secretIds(currentAccount);
         if (privateIds.isEmpty()) return rows;
-        ArrayList<TLRPC.TL_contact> visible = new ArrayList<>(rows);
+        ArrayList<TLGen_Contact> visible = new ArrayList<>(rows);
         visible.removeIf(c -> privateIds.contains(Long.toString(c.user_id)));
         return visible;
     }''')
@@ -123,16 +123,16 @@ def contacts(text):
 def share(text):
     text = replace(text, 'MediaDataController.getInstance(currentAccount).hints.get(position)',
                    'DialogsSearchAdapter.makuHints(currentAccount).get(position)', 2)
-    text = replace(text, 'if (recentSearchObject.object instanceof TLRPC.Chat && !ChatObject.canWriteToChat((TLRPC.Chat) recentSearchObject.object)) {',
-                   'if (' + D + 'isSecret(currentAccount, recentSearchObject.did) || recentSearchObject.object instanceof TLRPC.Chat && !ChatObject.canWriteToChat((TLRPC.Chat) recentSearchObject.object)) {')
-    text = replace(text, '                dialogs.add(dialog);\n                dialogsMap.put(dialog.id, dialog);\n            }\n            ArrayList<TLRPC.Dialog> archivedDialogs',
+    text = replace(text, 'if (recentSearchObject.object instanceof TLGen_Chat && !ChatObject.canWriteToChat((TLGen_Chat) recentSearchObject.object)) {',
+                   'if (' + D + 'isSecret(currentAccount, recentSearchObject.did) || recentSearchObject.object instanceof TLGen_Chat && !ChatObject.canWriteToChat((TLGen_Chat) recentSearchObject.object)) {')
+    text = replace(text, '                dialogs.add(dialog);\n                dialogsMap.put(dialog.id, dialog);\n            }\n            ArrayList<TLGen_Dialog> archivedDialogs',
                    '''                if (!org.telegram.makugram.MakuDialogs.isSecret(currentAccount, dialog.id)) {
                     dialogs.add(dialog);
                     dialogsMap.put(dialog.id, dialog);
                 }
             }
-            ArrayList<TLRPC.Dialog> archivedDialogs''')
-    text = replace(text, '                TLRPC.Dialog dialog = allDialogs.get(a);', '''                TLRPC.Dialog dialog = allDialogs.get(a);
+            ArrayList<TLGen_Dialog> archivedDialogs''')
+    text = replace(text, '                TLGen_Dialog dialog = allDialogs.get(a);', '''                TLGen_Dialog dialog = allDialogs.get(a);
                 if (dialog != null && org.telegram.makugram.MakuDialogs.isSecret(currentAccount, dialog.id)) continue;''')
     text = replace(text, '                boolean becomeEmpty = !searchResult.isEmpty() && result.isEmpty();',
                    '                result.removeIf(r -> r instanceof DialogSearchResult && ' + D +
@@ -144,12 +144,12 @@ def share(text):
 
 
 def image_receiver(text):
-    # Mark only setForUserOrChat. Preserve the mark on reattach and background snapshots,
+    # Mark only setForUserOrChat. Preserve the mark on reattach and reload,
     # and end it before recycling the receiver for ordinary message photos or video.
     marker = '    private int currentAccount;'
     text = replace(text, marker, marker + '\n    private boolean makuPeerAvatar;')
     end = '    }\n\n    public static File getAvatarLocalFile(int currentAccount, TLObject obj) {'
-    text = replace(text, end, '        makuPeerAvatar = object instanceof TLRPC.User || object instanceof TLRPC.Chat;\n' + end)
+    text = replace(text, end, '        makuPeerAvatar = object instanceof TLGen_User || object instanceof TLGen_Chat;\n' + end)
     for anchor in ('    public void setImageBitmap(Drawable bitmap) {',
                    '    public void setImage(ImageLocation mediaLocation, String mediaFilter, ImageLocation imageLocation, String imageFilter, ImageLocation thumbLocation, String thumbFilter, Drawable thumb, long size, String ext, Object parentObject, int cacheType) {'):
         text = replace(text, anchor, anchor + '\n        makuPeerAvatar = false;')
@@ -158,22 +158,12 @@ def image_receiver(text):
         indent = line[:len(line) - len(line.lstrip())]
         text = replace(text, line, indent + 'boolean makuRestoreAvatar = makuPeerAvatar;\n' + line +
                        '\n' + indent + 'makuPeerAvatar = makuRestoreAvatar;')
-    anchor = '    public static class BackgroundThreadDrawHolder {'
-    text = replace(text, anchor, anchor + '\n        private boolean makuPeerAvatar;\n        private int makuAvatarAccount;')
-    text = replace(text, '        holder.threadIndex = threadIndex;', '''        holder.threadIndex = threadIndex;
-        holder.makuPeerAvatar = makuPeerAvatar;
-        holder.makuAvatarAccount = currentAccount;''')
-    anchor = '    public boolean draw(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {'
+    # Android 13.5 removed background draw holders and routes avatar drawing through draw(Canvas).
+    if 'BackgroundThreadDrawHolder' in text or 'setDrawInBackgroundThread(' in text:
+        raise ValueError('Recheck avatar masking on background draw paths')
+    anchor = '    public boolean draw(Canvas canvas) {'
     return replace(text, anchor, anchor + '''
-        if (backgroundThreadDrawHolder == null) {
-            if (makuPeerAvatar && isVisible && org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, this)) return true;
-        } else if (backgroundThreadDrawHolder.makuPeerAvatar) {
-            BackgroundThreadDrawHolder snapshot = backgroundThreadDrawHolder;
-            if (org.telegram.makugram.MakuSettings.streamerForAccount(ApplicationLoader.applicationContext, snapshot.makuAvatarAccount)) {
-                RectF avatarBounds = new RectF(snapshot.imageX, snapshot.imageY, snapshot.imageX + snapshot.imageW, snapshot.imageY + snapshot.imageH);
-                if (org.telegram.makugram.StreamerAvatar.draw(canvas, snapshot.makuAvatarAccount, avatarBounds)) return true;
-            }
-        }''')
+        if (makuPeerAvatar && isVisible && org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, this)) return true;''')
 
 
 def settings(text):

@@ -10,6 +10,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import java.util.ArrayList;
@@ -29,28 +30,28 @@ public final class MakuModeration {
     public static boolean canBan(int account, long owner, long chatId) {
         if (owner <= 0 || chatId <= 0 || UserConfig.getInstance(account).getClientUserId() != owner) return false;
         MessagesController mc = MessagesController.getInstance(account);
-        TLRPC.Chat chat = mc.getChat(chatId);
+        TLGen_Chat chat = mc.getChat(chatId);
         return chat != null && ChatObject.isChannel(chat) && !ChatObject.isMonoForum(chat)
                 && !ChatObject.isNotInChat(chat) && !mc.isFrozen() && ChatObject.canBlockUsers(chat)
                 && (chat.creator || (chat.admin_rights != null && chat.admin_rights.ban_users));
     }
 
-    public static boolean candidate(TLRPC.User user, long owner) {
+    public static boolean candidate(TLGen_User user, long owner) {
         return user != null && user.id > 0 && user.id != owner && !UserObject.isUserSelf(user)
                 && !UserObject.isDeleted(user) && !user.bot && user.id != 777000L;
     }
 
-    public static void confirm(BaseFragment fragment, long chatId, List<TLRPC.User> selected,
+    public static void confirm(BaseFragment fragment, long chatId, List<TLGen_User> selected,
                                boolean applicant, BooleanSupplier valid, Runnable start, Runnable finish) {
         int account = fragment.getCurrentAccount();
         long owner = UserConfig.getInstance(account).getClientUserId();
         if (!canBan(account, owner, chatId) || !valid.getAsBoolean() || fragment.isPaused()
                 || fragment.getParentActivity() == null || selected.isEmpty()
                 || selected.size() > MAX_AUTHORS || (applicant && selected.size() != 1)) return;
-        ArrayList<TLRPC.User> targets = new ArrayList<>();
+        ArrayList<TLGen_User> targets = new ArrayList<>();
         LinkedHashSet<Long> seen = new LinkedHashSet<>();
         StringBuilder names = new StringBuilder();
-        for (TLRPC.User user : selected) {
+        for (TLGen_User user : selected) {
             if (!candidate(user, owner)) return;
             if (seen.add(user.id)) {
                 targets.add(user);
@@ -79,7 +80,7 @@ public final class MakuModeration {
         final Activity activity;
         final int account;
         final long owner, chatId;
-        final List<TLRPC.User> targets;
+        final List<TLGen_User> targets;
         final boolean applicant;
         final BooleanSupplier valid;
         final Runnable finish;
@@ -87,7 +88,7 @@ public final class MakuModeration {
         boolean cancelled, ended;
         int next, applied, skipped;
         int attempted = 0;
-        Session(BaseFragment fragment, int account, long owner, long chatId, List<TLRPC.User> targets,
+        Session(BaseFragment fragment, int account, long owner, long chatId, List<TLGen_User> targets,
                 boolean applicant, BooleanSupplier valid, Runnable finish) {
             this.fragment = fragment; this.activity = fragment.getParentActivity();
             this.account = account; this.owner = owner; this.chatId = chatId;
@@ -113,32 +114,32 @@ public final class MakuModeration {
         void step() {
             if (!active()) { end(true); return; }
             if (next == targets.size()) { end(false); return; }
-            TLRPC.User user = targets.get(next++);
+            TLGen_User user = targets.get(next++);
             final int item = next;
             MessagesController mc = MessagesController.getInstance(account);
-            TLRPC.User current = mc.getUser(user.id);
+            TLGen_User current = mc.getUser(user.id);
             if (!candidate(current, owner)) { skipped++; step(); return; }
-            TLRPC.InputChannel channel = mc.getInputChannel(chatId);
-            TLRPC.InputPeer peer = mc.getInputPeer(current);
-            if (!(channel instanceof TLRPC.TL_inputChannel) || !(peer instanceof TLRPC.TL_inputPeerUser)
+            TLGen_InputChannel channel = mc.getInputChannel(chatId);
+            TLGen_InputPeer peer = mc.getInputPeer(current);
+            if (!(channel instanceof TLGen_InputChannel_inputChannel) || !(peer instanceof TLGen_InputPeer_inputPeerUser)
                     || peer.user_id != user.id) { end(true); return; }
-            TLRPC.TL_channels_getParticipant lookup = new TLRPC.TL_channels_getParticipant();
+            TLMethod_channels_getParticipant lookup = new TLMethod_channels_getParticipant();
             lookup.channel = channel;
             lookup.participant = peer;
             ConnectionsManager.getInstance(account).sendRequest(lookup, (response, error) ->
                 AndroidUtilities.runOnUIThread(() -> {
                     if (ended || next != item) return;
                     if (!active()) { end(true); return; }
-                    if (response instanceof TLRPC.TL_channels_channelParticipant && error == null) {
-                        TLRPC.ChannelParticipant p = ((TLRPC.TL_channels_channelParticipant) response).participant;
+                    if (response instanceof TLGen_channels_ChannelParticipant && error == null) {
+                        TLRPC.ChannelParticipant p = ((TLGen_channels_ChannelParticipant) response).participant;
                         if (!(p instanceof TLRPC.TL_channelParticipant) || p.peer == null
-                                || !(p.peer instanceof TLRPC.TL_peerUser) || p.peer.user_id != user.id
+                                || !(p.peer instanceof TLGen_Peer_peerUser) || p.peer.user_id != user.id
                                 || applicant) { skipped++; step(); return; }
                     } else if (!(applicant && error != null && "USER_NOT_PARTICIPANT".equals(error.text))) {
                         end(true); return;
                     }
                     if (!active()) { end(true); return; }
-                    TLRPC.TL_channels_editBanned request = new TLRPC.TL_channels_editBanned();
+                    TLMethod_channels_editBanned request = new TLMethod_channels_editBanned();
                     request.channel = channel;
                     request.participant = peer;
                     request.banned_rights = new TLRPC.TL_chatBannedRights();
@@ -148,11 +149,11 @@ public final class MakuModeration {
                     ConnectionsManager.getInstance(account).sendRequest(request, (result, failure) ->
                         AndroidUtilities.runOnUIThread(() -> {
                             if (ended || next != item) return;
-                            if (failure != null || !(result instanceof TLRPC.Updates)
+                            if (failure != null || !(result instanceof TLGen_Updates)
                                     || UserConfig.getInstance(account).getClientUserId() != owner) {
                                 end(true); return;
                             }
-                            mc.processUpdates((TLRPC.Updates) result, false);
+                            mc.processUpdates((TLGen_Updates) result, false);
                             applied++;
                             if (!active()) { end(true); return; }
                             step();

@@ -12,7 +12,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import org.telegram.messenger.*;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.DialogsActivity;
@@ -93,7 +93,7 @@ public final class SelectionForward {
             if (did == 0 || DialogObject.isEncryptedDialog(did) || controller.isMonoForum(did)
                     || MakuDialogs.isSecret(picker.getCurrentAccount(),did)) return false;
             if (did < 0) {
-                TLRPC.Chat chat = controller.getChat(-did);
+                TLGen_Chat chat = controller.getChat(-did);
                 if (chat == null || ChatObject.isForum(chat) || ChatObject.isNotInChat(chat)
                         || !ChatObject.canWriteToChat(chat) || (comment && !ChatObject.canSendPlain(chat))
                         || (chat.slowmode_enabled && !ChatObject.hasAdminRights(chat)
@@ -103,9 +103,9 @@ public final class SelectionForward {
                             || SendMessagesHelper.canSendMessageToChat(chat,item) != 0) return false;
                 }
             } else {
-                TLRPC.User user = controller.getUser(did);
+                TLGen_User user = controller.getUser(did);
                 if (user == null || UserObject.isDeleted(user)) return false;
-                TLRPC.UserFull full = controller.getUserFull(did);
+                TLGen_UserFull full = controller.getUserFull(did);
                 if (full != null && full.voice_messages_forbidden) {
                     for (MessageObject item : messages)
                         if (item.isVoice() || item.isRoundVideo()) return false;

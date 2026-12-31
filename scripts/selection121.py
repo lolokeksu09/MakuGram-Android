@@ -94,7 +94,7 @@ def chat(text):
         ('&& !isPeerNoForwards() && !getMessagesController().isFrozen()', '''&& !isPeerNoForwards() && !getMessagesController().isFrozen()
                 && currentAccount == UserConfig.selectedAccount && getUserConfig().getClientUserId() > 0
                 && !org.telegram.makugram.MakuDialogs.isSecret(currentAccount,dialog_id)'''),
-        ('&& message.contentType == 0 && message.getGroupId() == 0', '''&& message.contentType == 0 && !message.deleted && !message.preview && !message.scheduled
+        ('&& message.contentType == ChatItemType.MESSAGE && message.getGroupId() == 0', '''&& message.contentType == ChatItemType.MESSAGE && !message.deleted && !message.preview && !message.scheduled
                 && (message.getGroupId() == 0 || org.telegram.makugram.MakuSettings.ordinaryViewerMedia(message))'''),
         ('&& message.canForwardMessage()', '''&& !message.isRestrictedMessage && !message.isPaid() && !message.isSecretMedia()
                 && !message.isPaidSuggestedPostProtected() && !message.hasMediaSpoilers()

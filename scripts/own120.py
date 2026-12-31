@@ -80,22 +80,22 @@ BOUNDED_DELETE = '''    /** Confirmed private dialogs only. Keep the same upper 
                 || !DialogObject.isUserDialog(did) || did == owner || UserObject.isService(did)
                 || confirmedTop <= 0 || confirmedTop == Integer.MAX_VALUE || page >= 100
                 || isFrozen() || !active.getAsBoolean() || getMediaDataController().getDraft(did, 0) != null) return false;
-        TLRPC.Dialog local = getDialog(did);
-        if (local != null && (local.top_message != confirmedTop || local.draft instanceof TLRPC.TL_draftMessage)) return false;
-        TLRPC.InputPeer peer = getInputPeer(did);
-        if (!(peer instanceof TLRPC.TL_inputPeerUser) || peer.user_id != did) return false;
-        TLRPC.TL_messages_deleteHistory req = new TLRPC.TL_messages_deleteHistory();
+        TLGen_Dialog local = getDialog(did);
+        if (local != null && (local.top_message != confirmedTop || local.draft instanceof TLGen_DraftMessage_draftMessage)) return false;
+        TLGen_InputPeer peer = getInputPeer(did);
+        if (!(peer instanceof TLGen_InputPeer_inputPeerUser) || peer.user_id != did) return false;
+        TLMethod_messages_deleteHistory req = new TLMethod_messages_deleteHistory();
         req.peer = peer;
         req.max_id = confirmedTop;
         req.just_clear = false;
         req.revoke = false;
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (owner != getUserConfig().getClientUserId()) return;
-            if (error != null || !(response instanceof TLRPC.TL_messages_affectedHistory)) {
+            if (error != null || !(response instanceof TLGen_messages_AffectedHistory)) {
                 AndroidUtilities.runOnUIThread(() -> complete.accept(false));
                 return;
             }
-            TLRPC.TL_messages_affectedHistory result = (TLRPC.TL_messages_affectedHistory) response;
+            TLGen_messages_AffectedHistory result = (TLGen_messages_AffectedHistory) response;
             processNewDifferenceParams(-1, result.pts, -1, result.pts_count);
             if (result.offset > 0) {
                 AndroidUtilities.runOnUIThread(() -> {
@@ -142,7 +142,7 @@ def controller(text):
     if 'getMessagesStorage().getCachedMessagesInRange(dialogId, minDate, maxDate)' not in text:
         raise ValueError('own120: missing native range cache API')
     return once(text, a, BOUNDED_CACHE + BOUNDED_DELETE + '''    /** Same request callback queue as the native channel deletion handler. */
-    public void makuOwnHistoryPts(long owner, long channelId, TLRPC.TL_messages_affectedMessages result) {
+    public void makuOwnHistoryPts(long owner, long channelId, TLGen_messages_AffectedMessages result) {
         if (result != null && channelId > 0 && owner > 0 && getUserConfig().getClientUserId() == owner) {
             processNewChannelDifferenceParams(result.pts, result.pts_count, channelId);
         }

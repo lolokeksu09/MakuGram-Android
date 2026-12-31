@@ -164,6 +164,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/telegram-git
           key: makugram-source-v1-${{ runner.os }}-${{ hashFiles('prepare.sh') }}
+      # Read-only 13.4.4 fallbacks seed dependencies and content-checked compiler objects only.
+      # Source snapshots, Gradle task results and new archive keys are pinned to 13.5.0.
       - name: Cache Gradle dependencies and wrapper (personal test only)
         id: deps
         if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
@@ -172,11 +174,10 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only == 'true' && 'compile' || 'full' }}
+          key: makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-6121048f-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only == 'true' && 'compile' || 'full' }}
           restore-keys: |
+            makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-6121048f-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-
             makugram-gradle-v3-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}-
-            makugram-gradle-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2-${{ steps.config.outputs.abi || 'arm64-v8a' }}
-            makugram-gradle-v1-${{ runner.os }}-${{ runner.arch }}-ubuntu24-7606ec2c-gradle9.9.2
       - name: Prepare pinned Telegram Android checkout
         run: |
           start=$(date +%s)
@@ -188,9 +189,9 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: maku-tasks-v1-${{ runner.os }}-${{ runner.arch }}-7606ec2c-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only }}-${{ steps.scope.outputs.day }}
+          key: maku-tasks-v1-${{ runner.os }}-${{ runner.arch }}-6121048f-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only }}-${{ steps.scope.outputs.day }}
           restore-keys: |
-            maku-tasks-v1-${{ runner.os }}-${{ runner.arch }}-7606ec2c-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only }}-
+            maku-tasks-v1-${{ runner.os }}-${{ runner.arch }}-6121048f-${{ steps.config.outputs.abi || 'arm64-v8a' }}-${{ steps.config.outputs.compile_only }}-
       # ubuntu-latest moved to 26.04, where sdkmanager was not on PATH.
       - name: Set up Android command-line tools
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -232,9 +233,10 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/makugram-ccache
-          key: makugram-native-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-7606ec2c-${{ hashFiles('scripts/configure_test_build.py') }}-${{ steps.compiler.outputs.digest }}-${{ steps.scope.outputs.day }}
+          key: makugram-native-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-6121048f-${{ hashFiles('scripts/configure_test_build.py') }}-${{ steps.compiler.outputs.digest }}-${{ steps.scope.outputs.day }}
           restore-keys: |
-            makugram-native-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-7606ec2c-${{ hashFiles('scripts/configure_test_build.py') }}-${{ steps.compiler.outputs.digest }}-
+            makugram-native-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-6121048f-${{ hashFiles('scripts/configure_test_build.py') }}-${{ steps.compiler.outputs.digest }}-
+            makugram-native-v2-${{ runner.os }}-${{ runner.arch }}-ubuntu24-${{ steps.config.outputs.abi || 'arm64-v8a' }}-ndk27.2.12479018-7606ec2c-cd98eb41477af2c7933b8dd3999a5b4051d4cdff999d7a0dcd152a59169340f8-${{ steps.compiler.outputs.digest }}-
       - name: Configure native compiler cache
         if: (steps.config.outputs.mode == 'personal-test' || steps.config.outputs.mode == 'emulator-test')
         env:
@@ -316,7 +318,7 @@ jobs:
             grep -qx "native-code: 'arm64-v8a'" candidate/manifest.txt
             python3 -c 'import zipfile; z=zipfile.ZipFile("candidate/MakuGram-Android-debug.apk"); abis={n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}; print("Packaged ABIs:", sorted(abis)); assert abis == {"arm64-v8a"}'
           fi
-          printf 'Upstream: 7606ec2c479e52973bb7f6bee76ce30dfa925370\nOverlay: %s\nMode: %s\n' "$GITHUB_SHA" "$BUILD_MODE" > candidate/BUILD_INFO.txt
+          printf 'Upstream: 6121048fa20114a8a44534ffad0758a5587be63d\nOverlay: %s\nMode: %s\n' "$GITHUB_SHA" "$BUILD_MODE" > candidate/BUILD_INFO.txt
           if [[ "$BUILD_MODE" == personal-test ]]; then
             printf '%s\n' 'Private test only; sample API ID is server-limited; Firebase push disabled; do not distribute; use a test account only.' >> candidate/BUILD_INFO.txt
           fi

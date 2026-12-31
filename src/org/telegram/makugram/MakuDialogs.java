@@ -35,7 +35,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
@@ -167,7 +167,7 @@ public final class MakuDialogs {
         MessagesController controller = MessagesController.getInstance(account);
         boolean managed = false;
         if (DialogObject.isChatDialog(did)) {
-            TLRPC.Chat chat = controller.getChat(-did);
+            TLGen_Chat chat = controller.getChat(-did);
             managed = chat == null || chat.creator || ChatObject.hasAdminRights(chat);
         }
         return MakuDialogPolicy.hideStoryRing(owner, did, managed, controller.getStoriesController().hasLiveStory(did));
@@ -224,7 +224,7 @@ public final class MakuDialogs {
         private final int type;
         private final int tab;
         private final Runnable exit;
-        private final java.util.function.Supplier<ArrayList<TLRPC.Dialog>> source;
+        private final java.util.function.Supplier<ArrayList<TLGen_Dialog>> source;
         private LinearLayout surface;
         private GridView grid;
         private Runnable reload;
@@ -233,7 +233,7 @@ public final class MakuDialogs {
         private final View.OnLayoutChangeListener listener = (v,l,t,r,b,ol,ot,or,ob) -> insets();
 
         private Dock(FrameLayout page, View list, int type, int tab,
-                     java.util.function.Supplier<ArrayList<TLRPC.Dialog>> source, Runnable exit) {
+                     java.util.function.Supplier<ArrayList<TLGen_Dialog>> source, Runnable exit) {
             this.page = page;
             this.list = list;
             this.type = type;
@@ -280,7 +280,7 @@ public final class MakuDialogs {
     }
 
     public static Dock install(BaseFragment parent,int account,FrameLayout page,View list,int type,int tab,
-                               int position,java.util.function.Supplier<ArrayList<TLRPC.Dialog>> source,Runnable exit) {
+                               int position,java.util.function.Supplier<ArrayList<TLGen_Dialog>> source,Runnable exit) {
         if (!ready(parent,account) || list.getParent()!=page || list.getVisibility()!=View.VISIBLE) return null;
         MakuDialogs instance = new MakuDialogs(parent,account);
         if (!instance.valid() || instance.streaming()) return null;
@@ -543,7 +543,7 @@ public final class MakuDialogs {
     private LinkedHashSet<Long> allPeers() {
         LinkedHashSet<Long> result = new LinkedHashSet<>();
         for (int i = 0; i <= 1; i++)
-            for (TLRPC.Dialog dialog : mc.getDialogs(i)) if (dialog != null) result.add(dialog.id);
+            for (TLGen_Dialog dialog : mc.getDialogs(i)) if (dialog != null) result.add(dialog.id);
         return result;
     }
 
@@ -647,11 +647,11 @@ public final class MakuDialogs {
                 if (dock == null) {
                     pinned.addAll(favorites(PINS));
                     ordered.addAll(pinned);
-                    for (TLRPC.Dialog dialog : mc.getDialogs(0)) if (dialog != null) ordered.add(dialog.id);
+                    for (TLGen_Dialog dialog : mc.getDialogs(0)) if (dialog != null) ordered.add(dialog.id);
                 } else {
-                    ArrayList<TLRPC.Dialog> rows = dock.source.get();
+                    ArrayList<TLGen_Dialog> rows = dock.source.get();
                     LinkedHashSet<Long> ids = new LinkedHashSet<>();
-                    if (rows != null) for (TLRPC.Dialog row : rows) if (row != null) ids.add(row.id);
+                    if (rows != null) for (TLGen_Dialog row : rows) if (row != null) ids.add(row.id);
                     for (long id : favorites(PINS)) if (ids.contains(id)) pinned.add(id);
                     ordered.addAll(pinned);
                     ordered.addAll(ids);
@@ -681,7 +681,7 @@ public final class MakuDialogs {
                 if (title.isEmpty()) return item;
                 FrameLayout image = new FrameLayout(host);
                 image.addView(avatar(did, 48), new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));
-                TLRPC.Dialog data = mc.getDialog(did);
+                TLGen_Dialog data = mc.getDialog(did);
                 int count = data == null ? 0 : data.unread_count;
                 if (count > 0) {
                     TextView badge = new TextView(host);
@@ -1082,7 +1082,7 @@ public final class MakuDialogs {
         final long revision = prefs.getLong(REVISION, 0);
         Set<String> chosen = new HashSet<>(members(folder));
         Set<Long> archive = new HashSet<>();
-        for (TLRPC.Dialog row : mc.getDialogs(1)) if (row != null) archive.add(row.id);
+        for (TLGen_Dialog row : mc.getDialogs(1)) if (row != null) archive.add(row.id);
         Set<Long> candidates = allPeers();
         for (String token : chosen) {
             try { candidates.add(Long.parseLong(token)); } catch (NumberFormatException ignored) {}
@@ -1090,7 +1090,7 @@ public final class MakuDialogs {
         ArrayList<FolderPeer> rows = new ArrayList<>();
         for (long id : candidates) {
             boolean selected = chosen.contains(Long.toString(id));
-            TLRPC.Chat chat = id < 0 ? mc.getChat(-id) : null;
+            TLGen_Chat chat = id < 0 ? mc.getChat(-id) : null;
             boolean joined = id > 0 || (chat != null && !ChatObject.isNotInChat(chat));
             if (!selected && !MakuDialogPolicy.folderCandidate(owner, id, joined, isSecret(account,id))) continue;
             String name = display(id, selected ? folder : null);

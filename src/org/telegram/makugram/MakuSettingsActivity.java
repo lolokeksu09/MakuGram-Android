@@ -784,7 +784,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
             label(tr("Установленная версия недоступна", "Installed version unavailable"), false);
         }
-        label(tr("Источник: MakuGram Desktop 1.2.0; база: Telegram Android 13.4.4.", "Source: MakuGram Desktop 1.2.0; base: Telegram Android 13.4.4."), false);
+        label("MakuGram Desktop 1.2.1 · Telegram Android 13.5.0", false);
         label(tr("Автор оригинала: Mark Adderly. Благодарность за функции и улучшения: pon4ikisdonut (MakuGramR) и участники Telegram. GPLv3.", "Original author: Mark Adderly. Thanks for features and improvements: pon4ikisdonut (MakuGramR) and Telegram contributors. GPLv3."), false);
         button(tr("GitHub оригинала", "Original project on GitHub"), () -> openAboutLink("https://github.com/MarkAdderly/MakuGram"));
         button(tr("Telegram-канал автора", "Author's Telegram channel"), () -> openAboutLink("https://t.me/adderly324"));
@@ -890,7 +890,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 if (hiddenLookup != null && !hiddenCardAvailable(context, hiddenLookup.mode, hiddenLookup.key, hiddenLookup.addedAt)) cancelHiddenLookup();
                 lookupStatus.setText(hiddenLookupStatus);
                 java.util.List<String> keys = list.sortedKeys(search.getText().toString(), sort[0], key -> {
-                    org.telegram.tgnet.TLRPC.User user = cachedHiddenUser(key);
+                    org.telegram.tlgen.TLGen_User user = cachedHiddenUser(key);
                     if (user == null) return "";
                     return hiddenCardName(user) + " " + hiddenCardUsername(user) + " " + user.id;
                 });
@@ -962,12 +962,12 @@ public final class MakuSettingsActivity extends BaseFragment {
         if (old != null && old.requestId != 0) getConnectionsManager().cancelRequest(old.requestId, true);
     }
 
-    private static boolean hiddenUsernameMatches(org.telegram.tgnet.TLRPC.User user, String key) {
+    private static boolean hiddenUsernameMatches(org.telegram.tlgen.TLGen_User user, String key) {
         if (user == null || user.id <= 0 || !key.startsWith("@")) return false;
         String username = key.substring(1);
         if (user.username != null && username.equalsIgnoreCase(user.username)) return true;
         if (user.usernames != null) {
-            for (org.telegram.tgnet.TLRPC.TL_username alias : user.usernames) {
+            for (org.telegram.tlgen.TLGen_Username alias : user.usernames) {
                 if (alias != null && alias.active && username.equalsIgnoreCase(alias.username)) return true;
             }
         }
@@ -982,7 +982,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         hiddenLookupStatus = tr("Загрузка профиля…", "Loading profile…");
         refresh.run();
         if (hiddenLookup != lookup) return;
-        org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername request = new org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername();
+        org.telegram.tlgen.TLMethod_contacts_resolveUsername request = new org.telegram.tlgen.TLMethod_contacts_resolveUsername();
         request.username = key.substring(1);
         lookup.requestId = getConnectionsManager().sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (hiddenLookup != lookup) return;
@@ -992,11 +992,11 @@ public final class MakuSettingsActivity extends BaseFragment {
                 if (!isPaused() && hiddenManagerRefresh != null) hiddenManagerRefresh.run();
                 return;
             }
-            org.telegram.tgnet.TLRPC.User resolved = null;
-            if (error == null && response instanceof org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer) {
-                org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer result = (org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer) response;
-                if (result.peer instanceof org.telegram.tgnet.TLRPC.TL_peerUser && result.users != null) {
-                    for (org.telegram.tgnet.TLRPC.User candidate : result.users) {
+            org.telegram.tlgen.TLGen_User resolved = null;
+            if (error == null && response instanceof org.telegram.tlgen.TLGen_contacts_ResolvedPeer) {
+                org.telegram.tlgen.TLGen_contacts_ResolvedPeer result = (org.telegram.tlgen.TLGen_contacts_ResolvedPeer) response;
+                if (result.peer instanceof org.telegram.tlgen.TLGen_Peer_peerUser && result.users != null) {
+                    for (org.telegram.tlgen.TLGen_User candidate : result.users) {
                         if (candidate != null && candidate.id == result.peer.user_id && candidate.id != userId
                                 && hiddenUsernameMatches(candidate, key)) {
                             resolved = candidate;
@@ -1018,18 +1018,18 @@ public final class MakuSettingsActivity extends BaseFragment {
         getConnectionsManager().bindRequestToGuid(lookup.requestId, getClassGuid());
     }
 
-    private org.telegram.tgnet.TLRPC.User cachedHiddenUser(String key) {
+    private org.telegram.tlgen.TLGen_User cachedHiddenUser(String key) {
         org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(getCurrentAccount());
         if (!key.startsWith("@")) return controller.getUser(Long.parseLong(key));
-        org.telegram.tgnet.TLRPC.User user = controller.getUser(key.substring(1));
+        org.telegram.tlgen.TLGen_User user = controller.getUser(key.substring(1));
         return hiddenUsernameMatches(user, key) && user.id != userId ? user : null;
     }
 
-    private static String hiddenCardName(org.telegram.tgnet.TLRPC.User user) {
+    private static String hiddenCardName(org.telegram.tlgen.TLGen_User user) {
         return ((user.first_name == null ? "" : user.first_name) + " " + (user.last_name == null ? "" : user.last_name)).trim();
     }
 
-    private static String hiddenCardUsername(org.telegram.tgnet.TLRPC.User user) {
+    private static String hiddenCardUsername(org.telegram.tlgen.TLGen_User user) {
         String name = org.telegram.messenger.UserObject.getPublicUsername(user);
         return name == null || name.isEmpty() ? "" : "@" + name;
     }
@@ -1111,7 +1111,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.bottomMargin = AndroidUtilities.dp(8);
         cards.addView(row, rowParams);
-        org.telegram.tgnet.TLRPC.User user = cachedHiddenUser(key);
+        org.telegram.tlgen.TLGen_User user = cachedHiddenUser(key);
         org.telegram.ui.Components.AvatarDrawable placeholder = new org.telegram.ui.Components.AvatarDrawable();
         org.telegram.ui.Components.BackupImageView avatar = new org.telegram.ui.Components.BackupImageView(context);
         avatar.getImageReceiver().setCurrentAccount(getCurrentAccount());

@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.graphics.*;
 import android.net.Uri;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import android.text.TextUtils;
 import android.widget.*;
 import java.io.*;
@@ -82,7 +83,7 @@ public final class QuoteCreator {
         long sender=msg.getFromChatId();
         if(MakuDialogs.isSecret(msg.currentAccount,sender))return false;
         if(sender<=0)return true;
-        TLRPC.User u=MessagesController.getInstance(msg.currentAccount).getUser(sender);
+        TLGen_User u=MessagesController.getInstance(msg.currentAccount).getUser(sender);
         return !MakuSettings.isFullyHiddenUser(chat.getParentActivity(),msg.currentAccount,u)
                 && !MakuSettings.isMaskedUser(chat.getParentActivity(),msg.currentAccount,u);
     }
@@ -90,10 +91,10 @@ public final class QuoteCreator {
         MessagesController mc=MessagesController.getInstance(msg.currentAccount);
         long from=msg.getFromChatId();
         if(from>0){
-            TLRPC.User user=mc.getUser(from);
+            TLGen_User user=mc.getUser(from);
             return user!=null && user.photo!=null?user.photo.photo_small:null;
         }
-        TLRPC.Chat group=from<0?mc.getChat(-from):null;
+        TLGen_Chat group=from<0?mc.getChat(-from):null;
         return group!=null && group.photo!=null?group.photo.photo_small:null;
     }
     private static Bitmap portrait(Row row){
@@ -109,13 +110,13 @@ public final class QuoteCreator {
         long id=msg.getFromChatId();
         MessagesController mc=MessagesController.getInstance(msg.currentAccount);
         if(id>0){
-            TLRPC.User u=mc.getUser(id);
+            TLGen_User u=mc.getUser(id);
             if(u!=null){
                 String full=((u.first_name==null?"":u.first_name)+" "+(u.last_name==null?"":u.last_name)).trim();
                 if(!full.isEmpty())return full;
             }
         }else if(id<0){
-            TLRPC.Chat group=mc.getChat(-id);
+            TLGen_Chat group=mc.getChat(-id);
             if(group!=null && !TextUtils.isEmpty(group.title))return group.title;
         }
         return alias;

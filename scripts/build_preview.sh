@@ -32,7 +32,7 @@ for p in (root/'TMessagesProj/src/main/res').glob('values*/strings.xml'):
     s = p.read_text()
     name = '<string name="AppName">MakuGram Test</string>'
     if name in s:
-        p.write_text(s.replace(name, '<string name="AppName">MakuGram Preview</string>'))
+        p.write_text(s.replace(name, '<string name="AppName">MakuGram Preview 13.5</string>'))
         changed += 1
 if not changed:
     raise SystemExit('Missing test application label')
@@ -44,7 +44,7 @@ PY
   extra=()
   if [[ "$mode" == preview-test ]]; then extra+=("-PAPP_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))"); fi
   python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew \
-    :TMessagesProj_AppStandalone:assembleAfatDebug -PAPP_PACKAGE=dev.ventry.makugram.preview \
+    :TMessagesProj_AppStandalone:assembleAfatDebug -PAPP_PACKAGE=dev.ventry.makugram.preview135 \
     "${extra[@]}" --build-cache --no-daemon --no-scan --console=plain --max-workers=2 \
     -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 )
@@ -56,7 +56,7 @@ cp "${apks[0]}" "$apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk" > preview/SIGNER.txt
 "$tools/aapt" dump badging "$apk" > preview/manifest.txt
 grep -Fq "versionCode='$version'" preview/manifest.txt
-grep -Fq "application-label:'MakuGram Preview'" preview/manifest.txt
+grep -Fq "application-label:'MakuGram Preview 13.5'" preview/manifest.txt
 (cd preview && sha256sum MakuGram-Preview.apk | tee SHA256SUMS.txt)
 python3 scripts/build_metadata.py "$apk" preview/manifest.txt preview/SIGNER.txt \
   "$GITHUB_SHA" "$mode" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > preview/BUILD_METADATA.json

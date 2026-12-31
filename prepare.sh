@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-rev=7606ec2c479e52973bb7f6bee76ce30dfa925370
+rev=6121048fa20114a8a44534ffad0758a5587be63d
 [[ $# == 1 ]] || { echo 'Usage: ./prepare.sh /path/to/new-checkout' >&2; exit 2; }
 checkout=$1
 [[ ! -e "$checkout" ]] || { echo 'Destination already exists; refusing to overwrite' >&2; exit 2; }

@@ -72,9 +72,9 @@ public class OwnLedgerCheck {
     def test_read_only_before_consent(self):
         self.assertNotIn('deleteHistory',JAVA)
         self.assertNotIn('deleteUserHistory',JAVA)
-        self.assertEqual(JAVA.count('new TLRPC.TL_channels_deleteMessages()'),1)
+        self.assertEqual(JAVA.count('new TLMethod_channels_deleteMessages()'),1)
         self.assertIn('if (!ledger.sealed || !valid()) return;',JAVA)
-        self.assertIn('lookup.id.addAll(ids)',JAVA)
+        self.assertIn('lookup.id = MessagesController.getInputMessages(ids)',JAVA)
         self.assertIn('!ledger.same(m.id, m.date, m.edit_date)',JAVA)
         self.assertIn('!pendingIds.remove(m.id)',JAVA)
         self.assertIn('m.from_id.user_id == owner',JAVA)
@@ -82,8 +82,8 @@ public class OwnLedgerCheck {
         self.assertIn('request.id.addAll(ids)',JAVA)
         self.assertIn('ChatActivity.MODE_DEFAULT, true)',JAVA)
         self.assertIn('cm.cancelRequest(readToken, true)',JAVA)
-        self.assertIn('TLRPC.TL_messages_getMessages lookup',JAVA)
-        self.assertIn('TLRPC.TL_messages_deleteMessages request',JAVA)
+        self.assertIn('TLMethod_messages_getMessages lookup',JAVA)
+        self.assertIn('TLMethod_messages_deleteMessages request',JAVA)
         self.assertIn('request.revoke = forAll;',JAVA)
         self.assertIn('m.peer_id.user_id == dialog',JAVA)
         self.assertIn('m.peer_id.chat_id == -dialog',JAVA)
@@ -103,14 +103,12 @@ public class BoundedCheck {
     static class UserConfig { static int selectedAccount = 1; }
     static class DialogObject { static boolean isUserDialog(long did) { return did > 0; } }
     static class UserObject { static boolean isService(long did) { return did == 777000; } }
-    static class TLRPC {
-        static class TL_draftMessage {}
-        static class Dialog { int top_message; Object draft; }
-        static class InputPeer { long user_id; }
-        static class TL_inputPeerUser extends InputPeer {}
-        static class TL_messages_deleteHistory { InputPeer peer; boolean just_clear, revoke; int max_id; }
-        static class TL_messages_affectedHistory { int offset, pts, pts_count; }
-    }
+    static class TLGen_DraftMessage_draftMessage {}
+    static class TLGen_Dialog { int top_message; Object draft; }
+    static class TLGen_InputPeer { long user_id; }
+    static class TLGen_InputPeer_inputPeerUser extends TLGen_InputPeer {}
+    static class TLMethod_messages_deleteHistory { TLGen_InputPeer peer; boolean just_clear, revoke; int max_id; }
+    static class TLGen_messages_AffectedHistory { int offset, pts, pts_count; }
     static class MessageObject { boolean deleted; long getDialogId() { return 7; } }
     static class NotificationCenter { static int messagesDeleted; }
     static class AndroidUtilities {
@@ -120,7 +118,7 @@ public class BoundedCheck {
     static class ConnectionsManager { static int RequestFlagInvokeAfter = 1, RequestFlagFailOnServerErrors = 2; }
     final Map<Integer, MessageObject> dialogMessagesByIds = new HashMap<>();
     final ArrayList<Integer> cached = new ArrayList<>(Arrays.asList(-3,0,1,6,9));
-    final TLRPC.Dialog local = new TLRPC.Dialog();
+    final TLGen_Dialog local = new TLGen_Dialog();
     int currentAccount = 1, sent, callbacks;
     boolean enabled = true, success;
     long owner = 42;
@@ -135,9 +133,9 @@ public class BoundedCheck {
     BoundedCheck getNotificationCenter() { return this; }
     long getClientUserId() { return owner; }
     boolean isFrozen() { return false; }
-    TLRPC.Dialog getDialog(long did) { return local; }
+    TLGen_Dialog getDialog(long did) { return local; }
     Object getDraft(long did, long id) { return draft; }
-    TLRPC.InputPeer getInputPeer(long did) { TLRPC.InputPeer p = new TLRPC.TL_inputPeerUser(); p.user_id = did; return p; }
+    TLGen_InputPeer getInputPeer(long did) { TLGen_InputPeer p = new TLGen_InputPeer_inputPeerUser(); p.user_id = did; return p; }
     void postRunnable(Runnable r) { r.run(); }
     void processNewDifferenceParams(int a,int b,int c,int d) {}
     void onDeleteQueryComplete(long id) { check(id == 7); }
@@ -149,11 +147,11 @@ public class BoundedCheck {
     void postNotificationName(Object... args) {}
     void updateDialogsWithDeletedMessages(long did,long channel,ArrayList<Integer> ids,Object unused) { check(did == 7 && channel == 0); }
     ArrayList<Integer> getCachedMessagesInRange(long did,int a,int b) { check(did == 7); return cached; }
-    void sendRequest(TLRPC.TL_messages_deleteHistory req, java.util.function.BiConsumer<Object,Object> handler, int flags) {
+    void sendRequest(TLMethod_messages_deleteHistory req, java.util.function.BiConsumer<Object,Object> handler, int flags) {
         check(req.peer.user_id == 7 && req.max_id == 9 && !req.revoke && !req.just_clear);
         sent++;
         answer = () -> {
-            TLRPC.TL_messages_affectedHistory result = new TLRPC.TL_messages_affectedHistory();
+            TLGen_messages_AffectedHistory result = new TLGen_messages_AffectedHistory();
             result.offset = offset;
             handler.accept(result, error);
         };
@@ -217,7 +215,7 @@ public class BoundedCheck {
                       'TL_messageEntitySpoiler', 'TL_messageMediaPaidMedia', 'shown.isHiddenSensitive()',
                       'p.preview.clear()', 'p.hits = null', 'if (visualGeneration != token || !active()) return;']:
             self.assertIn(guard, tools)
-        for hook in ['TL_inputMessagesFilterDocument()', 'item.score < (item.exact ? 74 : 76)',
+        for hook in ['TLGen_MessagesFilter_inputMessagesFilterDocument()', 'item.score < (item.exact ? 74 : 76)',
                      'getStrippedPhotoBitmap(size.bytes, "")', 'referenceVideo(reader, ms, refs)',
                      'q.users_only = true;', 'fastSearch.isChecked()', 'incoming.isChecked() && m.out',
                      'mc.getAllDialogs()', 'q.offset_rate = rate;', 'mc.getChatFull(-id)',

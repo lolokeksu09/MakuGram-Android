@@ -6,7 +6,7 @@ import android.content.*;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import org.telegram.messenger.*;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public final class Port120 {
     private static Context app(){return ApplicationLoader.applicationContext;}
@@ -40,14 +40,14 @@ public final class Port120 {
     }
     public static void makuAfterSend(int account,long captured) {
         if (!DesktopOptions.canSignal(captured,owner(account),ghost(account,"ghostHideOnline"))) return;
-        org.telegram.tgnet.tl.TL_account.updateStatus request = new org.telegram.tgnet.tl.TL_account.updateStatus();
+        TLMethod_account_updateStatus request = new TLMethod_account_updateStatus();
         request.offline=true;
         org.telegram.tgnet.ConnectionsManager.getInstance(account).sendRequest(request,
                 (response,error)->{});
     }
     public static String registration(int a,long user){
         if(user<=0 || !flag(a,"estimateRegistration",false) || MakuSettings.streamerForAccount(app(),a)) return "";
-        TLRPC.User u=MessagesController.getInstance(a).getUser(user);
+        TLGen_User u=MessagesController.getInstance(a).getUser(user);
         if(u==null || u.bot || u.deleted) return "";
         return tr(" · оценка ≈ "," · estimate ≈ ")+PortPolicy.year(user);
     }
@@ -60,7 +60,7 @@ public final class Port120 {
         MessagesController mc=MessagesController.getInstance(a);
         if(uid<=0||uid==owner(a)||uid==777000L||mc.isPeerNoForwards(msg.getDialogId())||
                 mc.getSendPaidMessagesStars(uid)>0||mc.blockePeers.indexOfKey(uid)>=0||MakuDialogs.isSecret(a,uid))return 0;
-        TLRPC.User user=mc.getUser(uid);
+        TLGen_User user=mc.getUser(uid);
         return user!=null && !user.deleted && !user.bot && !MakuSettings.isMaskedUser(app(),a,user)
                 && !MakuSettings.isFullyHiddenUser(app(),a,user)?uid:0;
     }

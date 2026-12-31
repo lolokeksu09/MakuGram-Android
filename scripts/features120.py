@@ -8,18 +8,18 @@ JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
 PKG = 'org.telegram.makugram.'
 PORT = PKG + 'Port120.'
 EXTRA = {
-         'messenger/LocationController.java': '6f24de9ac180e360082a38db65767ecdf75afb39',
-         'ui/LocationActivity.java': 'e03aae0d6e2de0f09c92e77ffeb28ec599551d5c',
-         'ui/EmojiAnimationsOverlay.java': '47c0db1a58f887c7dc5f6452b0d69a3633544774',
-         'ui/LoginActivity.java': '9f026766507a89bca07f66abb7b89bfeeb584a27',
-         'messenger/ApplicationLoader.java': 'd26ff7d04043f2ded2c5be1f363bdf644a91dda4',
-         'ui/TopicsFragment.java': '2be1deee8b8e341bffb33b7768bb7f80e1e27cfb',
-         'ui/Components/ShareAlert.java': '984eafd201d81e9e74c55c31276710d2d0724343',
-         'ui/Adapters/SearchAdapterHelper.java': '33456d25e18a2b229d4c2a14ee5914b317bfb57d',
-         'messenger/ImageReceiver.java': '0a607423503971bc6ac44d97e6fd5c75ea6a77c5',
-         'tgnet/ConnectionsManager.java': '56b762ca4ed672fa51d31ef3cd577f9c028d965e',
-         'messenger/SendMessagesHelper.java': '3e5dc560f14e2308fee2fb4e837c68f880313cbe',
-         'ui/LaunchActivity.java': '52638cf0e5e6f6b64fccf1ec8540d457feb7a30c','ui/Stories/StoriesController.java': '3e0b6b5bad994b793730e7e1db845c8597730ead',
+         'messenger/LocationController.java': '0975af0d36a4d034603986210fe61146ea8619ac',
+         'ui/LocationActivity.java': 'efe30bd6a38c26fdc378a67c0e2f7016a40f7788',
+         'ui/EmojiAnimationsOverlay.java': '66b14344874f3edf16a14b056b4015bf9262bd23',
+         'ui/LoginActivity.java': 'a31ccd58663090e838ceb58d611f654f97445758',
+         'messenger/ApplicationLoader.java': '1857c289f44a1d83fbc07cf406603d53c657c34b',
+         'ui/TopicsFragment.java': 'eac3596de309341af20158e4ebc8555906e689f3',
+         'ui/Components/ShareAlert.java': '6ce930420d1fd703f547e0d2cda34506e65db498',
+         'ui/Adapters/SearchAdapterHelper.java': '84e6156ef5fbe1e0413aab8cbcfd08115cc2bb49',
+         'messenger/ImageReceiver.java': '02c11d3f83659317a616f420ca8d682ee462052e',
+         'tgnet/ConnectionsManager.java': '3efcf9c3658dace4dd9f06cc98683d92bdaf8bf6',
+         'messenger/SendMessagesHelper.java': '35f52052a4daf9d7bc5ccda9e87e9b12e453f0e0',
+         'ui/LaunchActivity.java': '27edf0861cd1d4c320b48e6e26159690d6fea3c8','ui/Stories/StoriesController.java': '26b62070230d539215db7f5b088706166b4e4986',
          'messenger/NotificationDismissReceiver.java': 'ab7c91db9be5af2e0ed33a07f1d03944488ff3d6'}
 
 
@@ -85,7 +85,7 @@ def apply(root):
         return s
 
     def stories(s):
-        for decl in ['public boolean markStoryAsRead(TL_stories.PeerStories userStories, TL_stories.StoryItem storyItem, boolean profile) {','protected boolean markAsRead(int storyId) {\n            if (seenStories.contains(storyId)) return false;']:
+        for decl in ['public boolean markStoryAsRead(TLGen_PeerStories userStories, TL_stories.StoryItem storyItem, boolean profile) {','protected boolean markAsRead(int storyId) {\n            if (seenStories.contains(storyId)) return false;']:
             s=once(s,decl,decl+'\n            if ('+PORT+'ghost(currentAccount, "ghostHideStoriesView")) return false;')
         return s
 

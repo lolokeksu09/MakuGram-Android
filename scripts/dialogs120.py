@@ -134,7 +134,7 @@ def _compact_adapter(source):
                          source.index('private boolean makuCompactFor('))
     end = source.index('        return org.telegram.makugram.CompactDialogPolicy.eligible',begin)
     source = source[:begin] + '''        // Archive, forum and community summaries use the same compact height as peers.
-        boolean special = item.isFolder && !(item.dialog instanceof TLRPC.TL_dialogFolder);
+        boolean special = item.isFolder && !(item.dialog instanceof TLGen_Dialog_dialogFolder);
 ''' + source[end:]
     source = _replace(source, '''    private boolean makuCompactFor(ItemInternal item) {
         if (item.dialog == null || item.viewType != VIEW_TYPE_DIALOG) return false;
@@ -196,9 +196,9 @@ def _cell(source):
         }
         if (makuCompactLayout) messageTop = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 36 : 34);''')
     # Archive preview and top message may otherwise expose folder member names.
-    for marker in ('ArrayList<TLRPC.Dialog> dialogs = messagesController.getDialogs(currentDialogFolderId);',
-                   'ArrayList<TLRPC.Dialog> dialogs = messagesController.getDialogsByCommunity(-currentDialogId);',
-                   'ArrayList<TLRPC.Dialog> dialogs = parentFragment.getDialogsArray(currentAccount, dialogsType, currentDialogFolderId, false);'):
+    for marker in ('ArrayList<TLGen_Dialog> dialogs = messagesController.getDialogs(currentDialogFolderId);',
+                   'ArrayList<TLGen_Dialog> dialogs = messagesController.getDialogsByCommunity(-currentDialogId);',
+                   'ArrayList<TLGen_Dialog> dialogs = parentFragment.getDialogsArray(currentAccount, dialogsType, currentDialogFolderId, false);'):
         source = _replace(source,marker,marker+f'''
         final java.util.Set<String> makuProtectedIds = {CLASS}.secretIds(currentAccount);
         if (dialogs != null && !makuProtectedIds.isEmpty()) {{
@@ -226,7 +226,7 @@ def _profile(source):
         if (owner <= 0 || did == 0 || did == owner || myProfile || isTopic || initialStoryAlbum >= 0
                 || !org.telegram.makugram.MakuSettings.disableStories(getContext(), owner)) return false;
         if (did < 0) {
-            TLRPC.Chat chat = getMessagesController().getChat(-did);
+            TLGen_Chat chat = getMessagesController().getChat(-did);
             if (chat == null || chat.creator || ChatObject.hasAdminRights(chat)) return false;
         }
         return !getMessagesController().getStoriesController().hasLiveStory(did);''',
@@ -276,8 +276,8 @@ def _search(source):
     anchor = '    private boolean filter(Object obj) {'
     source = _replace(source, anchor, anchor+f'''
         if (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT) {{
-            long makuPeerId = obj instanceof TLRPC.Chat ? -((TLRPC.Chat) obj).id
-                : obj instanceof TLRPC.User ? ((TLRPC.User) obj).id : 0;
+            long makuPeerId = obj instanceof TLGen_Chat ? -((TLGen_Chat) obj).id
+                : obj instanceof TLGen_User ? ((TLGen_User) obj).id : 0;
             if ({CLASS}.isSecret(currentAccount, makuPeerId)) return false;
         }}''')
     source = _replace(source, 'makuSearchProjection.add(msg, value -> !makuHiddenDialogs.contains(value.getDialogId())',
@@ -289,15 +289,15 @@ def _search(source):
     marker = '        public int getItemCount() {\n            return MediaDataController.getInstance(currentAccount).hints.size();'
     source = _replace(source, marker, '''        public int getItemCount() {
             return makuHints(currentAccount).size();''')
-    source = _replace(source, 'TLRPC.TL_topPeer peer = MediaDataController.getInstance(currentAccount).hints.get(position);',
-                      'TLRPC.TL_topPeer peer = makuHints(currentAccount).get(position);')
+    source = _replace(source, 'TLGen_TopPeer peer = MediaDataController.getInstance(currentAccount).hints.get(position);',
+                      'TLGen_TopPeer peer = makuHints(currentAccount).get(position);')
     return _replace(source, '    private boolean hasHints() {\n        return !searchWas && !MediaDataController.getInstance(currentAccount).hints.isEmpty()',
-        f'''    private static java.util.List<TLRPC.TL_topPeer> makuHints(int account) {{
-        java.util.List<TLRPC.TL_topPeer> source = MediaDataController.getInstance(account).hints;
+        f'''    private static java.util.List<TLGen_TopPeer> makuHints(int account) {{
+        java.util.List<TLGen_TopPeer> source = MediaDataController.getInstance(account).hints;
         java.util.Set<String> excluded = {CLASS}.secretIds(account);
         if (excluded.isEmpty()) return source;
-        java.util.ArrayList<TLRPC.TL_topPeer> visible = new java.util.ArrayList<>();
-        for (TLRPC.TL_topPeer p : source) {{
+        java.util.ArrayList<TLGen_TopPeer> visible = new java.util.ArrayList<>();
+        for (TLGen_TopPeer p : source) {{
             if (p != null && p.peer != null && !excluded.contains(Long.toString(DialogObject.getPeerDialogId(p.peer)))) visible.add(p);
         }}
         return visible;

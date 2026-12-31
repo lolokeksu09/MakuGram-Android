@@ -17,6 +17,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.telegram.messenger.*;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 
@@ -57,9 +58,9 @@ public final class RecentReads {
         return a==UserConfig.selectedAccount && did<0 && user>0 && user==Port120.owner(a) && Port120.flag(a,"recentReadPostsEnabled",false)
                 && !MakuSettings.streamerForAccount(ApplicationLoader.applicationContext,a) && !MakuDialogs.isSecret(a,did);
     }
-    private static TLRPC.Chat channel(int a,long user,long did) {
+    private static TLGen_Chat channel(int a,long user,long did) {
         if (!allowed(a,user,did)) return null;
-        TLRPC.Chat chat=MessagesController.getInstance(a).getChat(-did);
+        TLGen_Chat chat=MessagesController.getInstance(a).getChat(-did);
         return chat==null || !chat.broadcast || chat.noforwards || ChatObject.isNotInChat(chat)
                 || android.text.TextUtils.isEmpty(ChatObject.getPublicUsername(chat)) ? null : chat;
     }
@@ -195,7 +196,7 @@ public final class RecentReads {
             avatar.setImageDrawable(null); avatar.setVisibility(GONE);
             label.setText(Port120.tr("Нет записей","No posts"));
             if (row==null) return;
-            TLRPC.Chat chat=channel(a,user,row.peer);
+            TLGen_Chat chat=channel(a,user,row.peer);
             if (chat==null) return;
             AvatarDrawable fallback=new AvatarDrawable();
             fallback.setInfo(a,chat);
@@ -266,11 +267,11 @@ public final class RecentReads {
                 LinearLayout body=new LinearLayout(c); body.setOrientation(LinearLayout.VERTICAL);
                 EditText search=new EditText(c); search.setHint(Port120.tr("Поиск по тексту и каналам","Search text and channels"));search.setSingleLine(true);body.addView(search);
                 Map<Long,Integer> counts=new LinkedHashMap<>();
-                Map<Long,TLRPC.Chat> channelsById=new HashMap<>();
+                Map<Long,TLGen_Chat> channelsById=new HashMap<>();
                 List<Row> visible=new ArrayList<>();
                 for(Row r:rows){
                     if (!channelsById.containsKey(r.peer)) channelsById.put(r.peer,channel(a,user,r.peer));
-                    TLRPC.Chat channel=channelsById.get(r.peer);
+                    TLGen_Chat channel=channelsById.get(r.peer);
                     if(channel==null)continue;
                     counts.put(r.peer,counts.getOrDefault(r.peer,0)+1);
                     r.label=channel.title+" @"+ChatObject.getPublicUsername(channel)+" #"+r.id+" "+r.label;

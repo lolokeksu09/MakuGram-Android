@@ -4,9 +4,15 @@ package dev.ventry.makugram.offlinetest;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.graphics.Path;
+import android.graphics.PathMeasure;
+import android.media.MediaExtractor;
 import android.net.ConnectivityManager;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.Base64;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
@@ -23,15 +29,27 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.VideoEditedInfo;
+import org.telegram.messenger.video.MediaCodecVideoConvertor;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stories;
+import org.telegram.tlgen.TLGen_PeerStories_peerStories;
+import org.telegram.tlgen.TLGen_Peer_peerUser;
+import org.telegram.tlgen.TLGen_User_user;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.Components.VideoTimelinePlayView;
+import org.telegram.utils.roundvideo.RoundVideoShapes;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 
 /** CI only. No Telegram sessions, login, server responses or assertions about remote visibility. */
 public final class PrivacyCheck extends Instrumentation {
@@ -56,7 +74,7 @@ public final class PrivacyCheck extends Instrumentation {
                     check(!UserConfig.isValidAccount(i), "requires empty account slots");
                 check(UserConfig.selectedAccount == 0, "fresh profile");
                 for (int i = 0; i < 2; i++) {
-                    TLRPC.TL_user u = new TLRPC.TL_user();
+                    TLGen_User_user u = new TLGen_User_user();
                     u.id = OWNER + i;
                     u.first_name = "Offline";
                     u.self = true;
@@ -64,11 +82,20 @@ public final class PrivacyCheck extends Instrumentation {
                 }
                 checkCategories();
                 checkGhost();
+                checkShapes();
                 requireOffline();
             } catch (Throwable error) {
                 failure = error;
             }
         });
+        if (failure == null) {
+            try {
+                checkEditor();
+                requireOffline();
+            } catch (Throwable error) {
+                failure = error;
+            }
+        }
         if (failure != null) {
             report.putString("failure", android.util.Log.getStackTraceString(failure));
             finish(Activity.RESULT_CANCELED, report);
@@ -277,8 +304,8 @@ public final class PrivacyCheck extends Instrumentation {
         check(!inbox.containsKey(peer), "fresh inbox");
         mc.markDialogAsRead(peer, 41, 0, 0, false, 0, 0, false, 0);
         check(hide ? !inbox.containsKey(peer) : Integer.valueOf(41).equals(inbox.get(peer)), "inbox");
-        TL_stories.TL_peerStories stories = new TL_stories.TL_peerStories();
-        stories.peer = new TLRPC.TL_peerUser();
+        TLGen_PeerStories_peerStories stories = new TLGen_PeerStories_peerStories();
+        stories.peer = new TLGen_Peer_peerUser();
         stories.peer.user_id = peer;
         TL_stories.TL_storyItem story = new TL_stories.TL_storyItem();
         story.id = 42;
@@ -307,5 +334,129 @@ public final class PrivacyCheck extends Instrumentation {
             nc.removeObserver(listener, NotificationCenter.messagesReadContent);
         }
         report.putString(hide ? "hidden" : "normal", "11 activity types, cancel, inbox, story, ordinary and disappearing media");
+    }
+
+    // Test only the native outline geometry. Never enable the camera or change server/entitlement flags.
+    private void checkShapes() {
+        int[] shapes = {RoundVideoShapes.CIRCLE, RoundVideoShapes.HEART,
+                RoundVideoShapes.HEXAGON, RoundVideoShapes.SQUIRCLE};
+        for (int i = 0; i < shapes.length; i++) {
+            float[] profile = RoundVideoShapes.profile(shapes[i]);
+            for (int j = 0; j < i; j++) {
+                check(!Arrays.equals(profile, RoundVideoShapes.profile(shapes[j])), "duplicate shape " + i);
+            }
+            Path outline = new Path();
+            RoundVideoShapes.outline(outline, profile, 64, 64, 64);
+            PathMeasure measure = new PathMeasure(outline, false);
+            check(measure.isClosed() && measure.getLength() > 0, "empty shape " + i);
+        }
+        report.putString("shapes", "4 distinct closed contours, local geometry only");
+    }
+
+    // Eight synthetic black H.264 frames, no audio. Reproduce the gzip+base64 fixture with:
+    // ffmpeg -f lavfi -i color=black:s=1920x1080:r=2:d=4 -vcodec libx264 -bf 0 -threads 1
+    //   -bsf:v filter_units=remove_types=6 -fflags +bitexact -flags:v +bitexact -an clip.mp4
+    // gzip -n -9c clip.mp4 | base64
+    private static final String CLIP =
+            "H4sIAAAAAAACA2NgYFBIK6ksyCzOz2VgYGIA0UBslFiWbJhbYGLIwMDAkVaUmsrAwHwwNyWxhIGBcXlqRwtr/b/vJ98fWPb6" +
+            "9r2t+yef9/ijs93ukJZ9XrTwlldApciIMTz7jvN0wcPtv/hhYnUNDAyiExgY2DkYGFh0gELMASBCBUR0gIgfQPETQJszGBgE" +
+            "BBgYJBYwMFijGTuK8CNGRmDUuTjOshYI///v2tIAcg0yA4Y9g7vjLH+OlFOJwGinxKiFQKM8HGcVVTifnHKgaT/FzgKaNQli" +
+            "1vx/13o2kGtWriPErE1UNOsStcwCBv0niFnx/7ZqNZBpFuNqIKmRm59fBjQyJ7csI4UBBTC/YGDgX8AATDOMyMKMqKrQ+Q4M" +
+            "eAETEJWXFCVmA9kxJdlgO5kxTeNfgKGTCHvZgUHBYgHmqqSmlBQDaZnUnOIShA6ouWC9jO9zUzITgQyF3BR0vzuA1YQeAXN0" +
+            "M1JyimAyZZkpqcgqw4D8fI/EvJScVJAaxlm5mXlpQIZIWS7YUGRnqqRA5GRSilLTkLzBU1qUowBhM0YVlyTlANmHikuKU5DU" +
+            "bAKVvjiCAuhxoLc9QKkMpoLHB6heISczqcLIzARbREj8/w8kLYCqnBlTGDT+P2SQTgfSazYxfGDxP90AKnIZOECEQsXBSQ6M" +
+            "DGwZrw+fVjrw98cPkG6BgsTiAqhLQFgkqaQIGszssKCSKC4BRwHMxUDTQJ5kEAH6DFkchGWAYsloYhxQ2gQoV4XkcqA4KOmC" +
+            "/eoNxD5o2BtiR3I+knkGQGxbmlICim7T3FQwDQKKyFELTA5FiQUFOcjBxJEJTD8A1L6QNxEHAAA=";
+
+    private static void drag(VideoTimelinePlayView timeline, float from, float to) throws Exception {
+        Method position = VideoTimelinePlayView.class.getDeclaredMethod("progressToX", float.class);
+        position.setAccessible(true);
+        long down = SystemClock.uptimeMillis();
+        for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP}) {
+            float x = (float) position.invoke(timeline, action == MotionEvent.ACTION_DOWN ? from : to);
+            MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, 60f, 0);
+            try {
+                check(timeline.onTouchEvent(event), "trim gesture " + action);
+            } finally {
+                event.recycle();
+            }
+        }
+    }
+
+    private static void checkFrames(File clip, int expected) throws Exception {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(clip.getPath());
+            check(extractor.getTrackCount() == 1, "clip tracks");
+            extractor.selectTrack(0);
+            int count = 0;
+            while (extractor.getSampleTime() >= 0) {
+                check(++count <= expected, "extra frame");
+                if (!extractor.advance()) break;
+            }
+            check(count == expected, "clip frames " + count);
+        } finally {
+            extractor.release();
+        }
+    }
+
+    private void checkEditor() throws Throwable {
+        requireOffline();
+        File input = File.createTempFile("source-", ".mp4", context.getCacheDir());
+        File output = File.createTempFile("trim-", ".mp4", context.getCacheDir());
+        try {
+            try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(Base64.decode(CLIP, Base64.DEFAULT)));
+                 FileOutputStream out = new FileOutputStream(input)) {
+                in.transferTo(out);
+            }
+            checkFrames(input, 8);
+            // Use the MakuGram quality overload, without posting any send request.
+            Method preset = Class.forName("org.telegram.messenger.SendMessagesHelper")
+                    .getDeclaredMethod("createCompressionSettings", String.class, long.class, boolean.class);
+            preset.setAccessible(true);
+            VideoEditedInfo info = (VideoEditedInfo) preset.invoke(null, input.getPath(), 0L, true);
+            check(info != null && info.originalWidth == 1920 && info.originalHeight == 1080, "source dimensions");
+            check(info.resultWidth == 1280 && info.resultHeight == 720 && info.estimatedSize > 0, "HD preset");
+            runOnMainSync(() -> {
+                try {
+                    checkTimeline(input, info);
+                } catch (Throwable error) {
+                    failure = error;
+                }
+            });
+            if (failure != null) throw failure;
+            VideoEditedInfo saved = new VideoEditedInfo();
+            check(saved.parseString(info.getString()) && saved.startTime == 1_000_000L && saved.endTime == 3_000_000L
+                    && saved.resultWidth == 1280 && saved.resultHeight == 720, "saved edit parameters");
+            // Exercise the real end-trim/remux path at original resolution. No hardware encoder is required.
+            long cut = saved.endTime - saved.startTime;
+            MediaCodecVideoConvertor.ConvertVideoParams trim = MediaCodecVideoConvertor.ConvertVideoParams.of(
+                    input.getPath(), output, 0L, 0, false, 1920, 1080, 1920, 1080,
+                    2, info.bitrate, info.bitrate, -1L, cut, -1L, false, cut, null, new VideoEditedInfo());
+            check(!new MediaCodecVideoConvertor().convertVideo(trim), "trim export");
+            checkFrames(output, 4);
+            report.putString("editor", "timeline 1-3s, HD preset 1280x720, original-size end trim 8 to 4 frames");
+        } finally {
+            input.delete();
+            output.delete();
+        }
+    }
+
+    private void checkTimeline(File input, VideoEditedInfo info) throws Exception {
+        VideoTimelinePlayView timeline = new VideoTimelinePlayView(context);
+        new FrameLayout(context).addView(timeline);
+        try {
+            timeline.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY));
+            timeline.layout(0, 0, 1080, 120);
+            timeline.setVideoPath(input.getPath(), 0L, 0f, 1f, 0L);
+            check(timeline.getLength() == 4000, "timeline length " + timeline.getLength());
+            drag(timeline, 0f, 0.25f);
+            drag(timeline, 1f, 0.75f);
+            info.startTime = Math.round(timeline.getLength() * timeline.getLeftProgress()) * 1000L;
+            info.endTime = Math.round(timeline.getLength() * timeline.getRightProgress()) * 1000L;
+        } finally {
+            timeline.destroy();
+        }
     }
 }

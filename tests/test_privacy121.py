@@ -25,7 +25,7 @@ class Screen {
     void onResume() {}
 }
 class Activity extends Screen {
-    static class Args {long chat, user; long getLong(String key,int fallback){return "chat_id".equals(key)?chat:user;}}
+    static class Args {long chat, user; boolean getBoolean(String key,boolean fallback){return "from_news".equals(key);} long getLong(String key,int fallback){return "chat_id".equals(key)?chat:user;}}
     static class MakuDialogs {
         static boolean granted;
         static boolean isSecret(int account,long did){return account==0 && (did==17 || did==-18);}
@@ -49,7 +49,9 @@ class Activity extends Screen {
     boolean isPaused(){return false;}
     void finishFragment(boolean animate){finished=true;}
     public boolean onFragmentCreate() {
-        joinForNews = true;
+        if (arguments.getBoolean("from_news", false)) {
+            joinForNews = true;
+        }
         started++;
         dialog_id=arguments.chat!=0 ? -arguments.chat : arguments.user;
         flagSecure = new FlagSecureReason(getParentActivity().getWindow(), () ->
@@ -67,7 +69,7 @@ class Activity extends Screen {
         a.arguments.chat=18; a.arguments.user=7;
         if(a.onFragmentCreate() || a.started!=0)throw new AssertionError();
         MakuDialogs.granted=true;
-        if(!a.onFragmentCreate() || !a.flagSecure.state)throw new AssertionError();
+        if(!a.onFragmentCreate() || !a.joinForNews || !a.flagSecure.state)throw new AssertionError();
         a.onResume(); MakuDialogs.granted=false; a.onResume();
         if(a.resumed!=1 || !a.finished || a.fragmentView.state!=4)throw new AssertionError();
         Activity b=new Activity(); b.currentAccount=1; b.arguments.chat=18;
@@ -141,7 +143,7 @@ class Receiver {
     static class Drawable {}
     static class ImageLocation {}
     static class ApplicationLoader {static Object applicationContext;}
-    static class TLRPC {static class User {} static class Chat {}}
+    static class TLGen_User {} static class TLGen_Chat {}
     static class MakuSettings {
         static boolean streamerForAccount(Object c,int a){return a==0;}
     }
@@ -167,32 +169,29 @@ class Receiver {
     void reload(ImageLocation currentMediaLocation) {
         setImage(currentMediaLocation,null,null,null,null,null,null,0,null,null,0);
     }
-    public static class BackgroundThreadDrawHolder {
-        int threadIndex;float imageX,imageY,imageW,imageH;
-    }
-    void snapshot(BackgroundThreadDrawHolder holder,int threadIndex) {
-        holder.threadIndex = threadIndex;
-    }
-    public boolean draw(Canvas canvas, BackgroundThreadDrawHolder backgroundThreadDrawHolder) {
+    public boolean draw(Canvas canvas) {
         unmasked++;
         return true;
     }
     public static void main(String[] args) {
         Receiver r=new Receiver();
-        BackgroundThreadDrawHolder snapshot=new BackgroundThreadDrawHolder();
-        r.avatar(new TLRPC.User()); r.restore(new Temp()); r.reload(null); r.draw(null,null);
-        r.avatar(new TLRPC.Chat()); r.draw(null,null); r.snapshot(snapshot,0);
+        r.avatar(new TLGen_User()); r.restore(new Temp()); r.reload(null); r.draw(null);
+        r.avatar(new TLGen_Chat()); r.draw(null);
         if(r.unmasked!=0)throw new AssertionError();
         r.setImage(null,null,null,null,null,null,null,0,null,null,0);
-        r.draw(null,null); r.draw(null,snapshot);
+        r.draw(null);
         if(r.unmasked!=1)throw new AssertionError();
-        r.avatar(new TLRPC.User()); r.setImageBitmap(new Drawable()); r.draw(null,null);
-        r.currentAccount=1; r.avatar(new TLRPC.User()); r.draw(null,null); r.draw(null,snapshot);
+        r.avatar(new TLGen_User()); r.setImageBitmap(new Drawable()); r.draw(null);
+        r.currentAccount=1; r.avatar(new TLGen_User()); r.draw(null);
+        if(r.unmasked!=3)throw new AssertionError();
+        r.currentAccount=0; r.draw(null);
         if(r.unmasked!=3)throw new AssertionError();
     }
 }
 """
         self.run_java('Receiver', privacy121.image_receiver(source))
+        with self.assertRaisesRegex(ValueError, 'background draw paths'):
+            privacy121.image_receiver(source + 'class BackgroundThreadDrawHolder {}')
 
     def test_overlay_fails_closed(self):
         for patch in privacy121.PATCHES.values():

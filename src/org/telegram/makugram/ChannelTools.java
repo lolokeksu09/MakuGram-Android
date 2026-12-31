@@ -37,8 +37,10 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -292,7 +294,7 @@ public final class ChannelTools extends BaseFragment {
                 || did == UserObject.VERIFY || did == UserObject.OAUTH || UserObject.isReplyUser(did)
                 || MakuDialogs.isSecret(account, did)
                 || MakuSettings.hiddenDialogs(root.getContext(), owner).contains(did)) return false;
-        TLRPC.User user = did > 0 ? mc.getUser(did) : null;
+        TLGen_User user = did > 0 ? mc.getUser(did) : null;
         return did < 0 || user != null && !MakuSettings.isFullyHiddenUser(root.getContext(), account, user)
                 && !MakuSettings.isMaskedUser(root.getContext(), account, user);
     }
@@ -525,14 +527,14 @@ public final class ChannelTools extends BaseFragment {
         LinkedHashSet<Long> selected = selectedPeers(scope.getText().toString());
         ArrayList<Peer> available = new ArrayList<>(), shown = new ArrayList<>();
         HashSet<Long> visited = new HashSet<>();
-        for (TLRPC.Dialog dialog : mc.getAllDialogs()) {
-            if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder || dialog.peer == null) continue;
+        for (TLGen_Dialog dialog : mc.getAllDialogs()) {
+            if (dialog == null || dialog instanceof TLGen_Dialog_dialogFolder || dialog.peer == null) continue;
             long id = DialogObject.getPeerDialogId(dialog.peer);
             if (!visited.add(id) || !visible(id) || media() && mc.isPeerNoForwards(id)) continue;
             Peer p = new Peer();
             p.id = id;
             if (DialogObject.isChatDialog(id)) {
-                TLRPC.Chat ch = mc.getChat(-id);
+                TLGen_Chat ch = mc.getChat(-id);
                 if (ch == null || ChatObject.isNotInChat(ch) || ChatObject.isMonoForum(ch) || ranked() && !ch.broadcast) continue;
                 p.name = ChannelToolsPolicy.safeName(ch.title);
             } else if (DialogObject.isUserDialog(id) && media()) {
@@ -594,9 +596,9 @@ public final class ChannelTools extends BaseFragment {
         available.add("");
         for (long id : selectedPeers(scope.getText().toString())) {
             if (id >= 0) continue;
-            TLRPC.ChatFull full = mc.getChatFull(-id);
-            if (full == null || !(full.available_reactions instanceof TLRPC.TL_chatReactionsSome)) continue;
-            for (TLRPC.Reaction reaction : ((TLRPC.TL_chatReactionsSome) full.available_reactions).reactions) {
+            TLGen_ChatFull full = mc.getChatFull(-id);
+            if (full == null || !(full.available_reactions instanceof TLGen_ChatReactions_chatReactionsSome)) continue;
+            for (TLRPC.Reaction reaction : ((TLGen_ChatReactions_chatReactionsSome) full.available_reactions).reactions) {
                 String key = reactionKey(reaction);
                 if (!key.isEmpty()) available.add(key);
             }
@@ -815,7 +817,7 @@ public final class ChannelTools extends BaseFragment {
     }
 
     private interface Reply { void accept(TLObject response); }
-    private void request(TLObject request, Reply reply) {
+    private void request(TLMethod<?> request, Reply reply) {
         if (!active()) return;
         int token = generation;
         requestId = cm.sendRequest(request, (result, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -840,24 +842,24 @@ public final class ChannelTools extends BaseFragment {
     private void dialogs() {
         if (seen.size() >= 50000) { incomplete = true; folder = 1; nextFolder(); return; }
         status.setText(tr("Чаты и архив… ", "Chats and archive… ") + seen.size());
-        TLRPC.TL_messages_getDialogs req = new TLRPC.TL_messages_getDialogs();
+        TLMethod_messages_getDialogs req = new TLMethod_messages_getDialogs();
         req.flags = 2;
         req.folder_id = folder;
         req.exclude_pinned = offsetPeer != 0;
         req.limit = 100;
         req.offset_date = offsetDate;
         req.offset_id = offset;
-        req.offset_peer = offsetPeer == 0 ? new TLRPC.TL_inputPeerEmpty() : mc.getInputPeer(offsetPeer);
+        req.offset_peer = offsetPeer == 0 ? new TLGen_InputPeer_inputPeerEmpty() : mc.getInputPeer(offsetPeer);
         request(req, result -> {
-            if (!(result instanceof TLRPC.messages_Dialogs)) { incomplete = true; nextFolder(); return; }
-            TLRPC.messages_Dialogs data = (TLRPC.messages_Dialogs) result;
+            if (!(result instanceof TLGen_messages_Dialogs)) { incomplete = true; nextFolder(); return; }
+            TLGen_messages_Dialogs data = (TLGen_messages_Dialogs) result;
             mc.putUsers(data.users, false);
             mc.putChats(data.chats, false);
             HashMap<Long, TLRPC.Message> tops = new HashMap<>();
             for (TLRPC.Message m : data.messages) tops.put(MessageObject.getDialogId(m), m);
             TLRPC.Message cursor = null;
-            for (TLRPC.Dialog d : data.dialogs) {
-                if (d.peer == null || d instanceof TLRPC.TL_dialogFolder) continue;
+            for (TLGen_Dialog d : data.dialogs) {
+                if (d.peer == null || d instanceof TLGen_Dialog_dialogFolder) continue;
                 long id = DialogObject.getPeerDialogId(d.peer);
                 TLRPC.Message top = tops.get(id);
                 if (top != null && !d.pinned && top.id > 0 && top.date > 0) cursor = top;
@@ -871,7 +873,7 @@ public final class ChannelTools extends BaseFragment {
                 p.read = d.read_inbox_max_id;
                 if (DialogObject.isUserDialog(id)) {
                     if (ranked() || tool == Tool.STALE || tool == Tool.ADMIN) continue;
-                    TLRPC.User u = mc.getUser(id);
+                    TLGen_User u = mc.getUser(id);
                     if (u == null || UserObject.isUserSelf(u)) continue;
                     p.bot = u.bot;
                     p.deleted = UserObject.isDeleted(u);
@@ -879,7 +881,7 @@ public final class ChannelTools extends BaseFragment {
                     p.name = UserObject.getUserName(u);
                 } else if (DialogObject.isChatDialog(id)) {
                     if (tool == Tool.BOTS || tool == Tool.EMPTY || tool == Tool.TERMS) continue;
-                    TLRPC.Chat chat = mc.getChat(-id);
+                    TLGen_Chat chat = mc.getChat(-id);
                     if (chat == null || ChatObject.isNotInChat(chat) || ChatObject.isMonoForum(chat)) continue;
                     if ((ranked() || tool == Tool.STALE) && (!ChatObject.isChannel(chat) || !chat.broadcast)) continue;
                     if (tool == Tool.ADMIN && !ChatObject.hasAdminRights(chat) && !chat.creator) continue;
@@ -892,7 +894,7 @@ public final class ChannelTools extends BaseFragment {
                 if (!ChannelToolsPolicy.inScope(scopeTerms, p.name, id)) continue;
                 peers.add(p);
             }
-            if (result instanceof TLRPC.TL_messages_dialogsSlice && !data.dialogs.isEmpty()) {
+            if (result instanceof TLGen_messages_Dialogs_dialogsSlice && !data.dialogs.isEmpty()) {
                 if (cursor != null && (cursor.id != offset || MessageObject.getDialogId(cursor) != offsetPeer)
                         && (offsetDate == 0 || cursor.date <= offsetDate)) {
                     offsetPeer = MessageObject.getDialogId(cursor);
@@ -960,21 +962,21 @@ public final class ChannelTools extends BaseFragment {
         if (!visible(p.id)) { advance(); return; }
         status.setText(index + "/" + peers.size() + tr(" чатов · страниц ", " chats · pages ") + (++pages)
                 + tr(" · найдено ", " · matches ") + rows.size());
-        TLRPC.InputPeer peer = mc.getInputPeer(p.id);
-        if (peer == null || peer instanceof TLRPC.TL_inputPeerEmpty) { skipped++; advance(); return; }
+        TLGen_InputPeer peer = mc.getInputPeer(p.id);
+        if (peer == null || peer instanceof TLGen_InputPeer_inputPeerEmpty) { skipped++; advance(); return; }
         if (media()) {
-            TLRPC.TL_messages_search q = new TLRPC.TL_messages_search();
+            TLMethod_messages_search q = new TLMethod_messages_search();
             q.peer = peer;
             q.q = "";
             q.saved_reaction = null;
             q.min_date = Math.max(0, since - 1);
             q.max_date = (int) Math.min(Integer.MAX_VALUE, (long) until + 1);
-            q.filter = documentPass ? new TLRPC.TL_inputMessagesFilterDocument() : tool == Tool.PHOTO ? new TLRPC.TL_inputMessagesFilterPhotos() : new TLRPC.TL_inputMessagesFilterVideo();
+            q.filter = documentPass ? new TLGen_MessagesFilter_inputMessagesFilterDocument() : tool == Tool.PHOTO ? new TLGen_MessagesFilter_inputMessagesFilterPhotos() : new TLGen_MessagesFilter_inputMessagesFilterVideo();
             q.offset_id = older;
             q.limit = 100;
             request(q, result -> scan(p, result));
         } else {
-            TLRPC.TL_messages_getHistory q = new TLRPC.TL_messages_getHistory();
+            TLMethod_messages_getHistory q = new TLMethod_messages_getHistory();
             q.peer = peer;
             q.offset_id = older;
             q.limit = tool == Tool.EMPTY ? 10 : tool == Tool.BOTS ? 20 : 100;
@@ -1028,18 +1030,18 @@ public final class ChannelTools extends BaseFragment {
         }
         status.setText(tr("Слово ", "Keyword ") + (index + 1) + "/" + terms.length
                 + tr(" · страница ", " · page ") + (keywordPage + 1));
-        TLRPC.TL_messages_searchGlobal q = new TLRPC.TL_messages_searchGlobal();
+        TLMethod_messages_searchGlobal q = new TLMethod_messages_searchGlobal();
         q.users_only = true;
         q.q = terms[index];
-        q.filter = new TLRPC.TL_inputMessagesFilterEmpty();
+        q.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
         q.limit = 100;
         q.offset_rate = rate;
         q.offset_id = offset;
-        q.offset_peer = offsetPeer == 0 ? new TLRPC.TL_inputPeerEmpty() : mc.getInputPeer(offsetPeer);
+        q.offset_peer = offsetPeer == 0 ? new TLGen_InputPeer_inputPeerEmpty() : mc.getInputPeer(offsetPeer);
         request(q, result -> {
             boolean more = false;
-            if (result instanceof TLRPC.messages_Messages && !(result instanceof TLRPC.TL_messages_messagesNotModified)) {
-                TLRPC.messages_Messages data = (TLRPC.messages_Messages) result;
+            if (result instanceof TLGen_messages_Messages && !(result instanceof TLGen_messages_Messages_messagesNotModified)) {
+                TLGen_messages_Messages data = (TLGen_messages_Messages) result;
                 mc.putUsers(data.users, false);
                 mc.putChats(data.chats, false);
                 long lastPeer = 0;
@@ -1055,7 +1057,7 @@ public final class ChannelTools extends BaseFragment {
                     if (p.hits == null) p.hits = new ChannelToolsPolicy.KeywordHits();
                     p.hits.accept(index, m.id, m.date, preview(m));
                 }
-                if (!data.messages.isEmpty() && !(result instanceof TLRPC.TL_messages_messages)) {
+                if (!data.messages.isEmpty() && !(result instanceof TLGen_messages_Messages_messages)) {
                     if (++keywordPage >= 30 || lastId == 0 || lastId == offset && lastPeer == offsetPeer && data.next_rate == rate) {
                         incomplete = true;
                     } else {
@@ -1072,9 +1074,9 @@ public final class ChannelTools extends BaseFragment {
     }
 
     private void scan(Peer p, TLObject result) {
-        if (!(result instanceof TLRPC.messages_Messages) || result instanceof TLRPC.TL_messages_messagesNotModified
+        if (!(result instanceof TLGen_messages_Messages) || result instanceof TLGen_messages_Messages_messagesNotModified
                 || !visible(p.id)) { incomplete = true; advance(); return; }
-        TLRPC.messages_Messages data = (TLRPC.messages_Messages) result;
+        TLGen_messages_Messages data = (TLGen_messages_Messages) result;
         mc.putUsers(data.users, false);
         mc.putChats(data.chats, false);
         if (!visible(p.id)) { advance(); return; }
@@ -1133,7 +1135,7 @@ public final class ChannelTools extends BaseFragment {
             }
         }
         boolean more = !exhausted && tool != Tool.BOTS && !data.messages.isEmpty()
-                && !(result instanceof TLRPC.TL_messages_messages);
+                && !(result instanceof TLGen_messages_Messages_messages);
         if (more && older == previous) { incomplete = true; skipped++; advance(); return; }
         if (candidates.isEmpty()) pageFinished(p, more);
         else compareThumbnails(p, candidates, more);
@@ -1320,39 +1322,39 @@ public final class ChannelTools extends BaseFragment {
         Peer p = queue.get(index++);
         status.setText(tr("Повторная проверка ", "Rechecking ") + index + "/" + queue.size());
         if (p.top <= 0 || p.top == Integer.MAX_VALUE || !visible(p.id)) { skipped++; later(this::verifyNext); return; }
-        TLRPC.TL_inputDialogPeer lookup = new TLRPC.TL_inputDialogPeer();
+        TLGen_InputDialogPeer_inputDialogPeer lookup = new TLGen_InputDialogPeer_inputDialogPeer();
         lookup.peer = mc.getInputPeer(p.id);
         if (lookup.peer == null || DialogObject.getPeerDialogId(lookup.peer) != p.id) {
             skipped++; later(this::verifyNext); return;
         }
-        TLRPC.TL_messages_getPeerDialogs req = new TLRPC.TL_messages_getPeerDialogs();
+        TLMethod_messages_getPeerDialogs req = new TLMethod_messages_getPeerDialogs();
         req.peers.add(lookup);
         request(req, result -> {
-            if (!(result instanceof TLRPC.TL_messages_peerDialogs)) {
+            if (!(result instanceof TLGen_messages_PeerDialogs)) {
                 finish(tr("Невозможно проверить чат", "Cannot verify chat")); return;
             }
-            TLRPC.TL_messages_peerDialogs response = (TLRPC.TL_messages_peerDialogs) result;
+            TLGen_messages_PeerDialogs response = (TLGen_messages_PeerDialogs) result;
             mc.putChats(response.chats, false);
             mc.putUsers(response.users, false);
-            TLRPC.Dialog fresh = response.dialogs.size() == 1 ? response.dialogs.get(0) : null;
-            TLRPC.Dialog local = mc.getDialog(p.id);
+            TLGen_Dialog fresh = response.dialogs.size() == 1 ? response.dialogs.get(0) : null;
+            TLGen_Dialog local = mc.getDialog(p.id);
             if (fresh == null || fresh.peer == null || !visible(p.id) || mc.isFrozen()
                     || !ChannelToolsPolicy.unchanged(owner, UserConfig.getInstance(account).getClientUserId(),
                     p.id, DialogObject.getPeerDialogId(fresh.peer), p.top, fresh.top_message,
-                    local == null ? 0 : local.top_message, fresh.draft instanceof TLRPC.TL_draftMessage
-                            || local != null && local.draft instanceof TLRPC.TL_draftMessage)) {
+                    local == null ? 0 : local.top_message, fresh.draft instanceof TLGen_DraftMessage_draftMessage
+                            || local != null && local.draft instanceof TLGen_DraftMessage_draftMessage)) {
                 skipped++; later(this::verifyNext); return;
             }
             if (tool == Tool.STALE) {
-                TLRPC.Chat chat = mc.getChat(-p.id);
+                TLGen_Chat chat = mc.getChat(-p.id);
                 if (p.id >= 0 || chat == null || !p.name.equals(ChannelToolsPolicy.safeName(chat.title)) || !ChatObject.isChannel(chat) || !chat.broadcast
                         || ChatObject.isNotInChat(chat) || chat.creator || ChatObject.hasAdminRights(chat)
                         || p.oldestUnread > 0 && (fresh.read_inbox_max_id != p.read || fresh.unread_count <= 0)) {
                     skipped++; later(this::verifyNext); return;
                 }
-                TLRPC.TL_channels_leaveChannel leave = new TLRPC.TL_channels_leaveChannel();
+                TLMethod_channels_leaveChannel leave = new TLMethod_channels_leaveChannel();
                 leave.channel = mc.getInputChannel(-p.id);
-                if (!(leave.channel instanceof TLRPC.TL_inputChannel) || leave.channel.channel_id != -p.id) {
+                if (!(leave.channel instanceof TLGen_InputChannel_inputChannel) || leave.channel.channel_id != -p.id) {
                     skipped++; later(this::verifyNext); return;
                 }
                 int token = generation;
@@ -1360,8 +1362,8 @@ public final class ChannelTools extends BaseFragment {
                 // Never cancel an already dispatched write. Process its acknowledgement even if the UI closed.
                 cm.sendRequest(leave, (value, error) -> {
                     if (owner != UserConfig.getInstance(account).getClientUserId()) return;
-                    boolean success = error == null && value instanceof TLRPC.Updates;
-                    if (success) mc.processUpdates((TLRPC.Updates) value, false);
+                    boolean success = error == null && value instanceof TLGen_Updates;
+                    if (success) mc.processUpdates((TLGen_Updates) value, false);
                     AndroidUtilities.runOnUIThread(() -> {
                         if (token != generation || !active()) return;
                         if (!success) { finish(tr("Не удалось выйти из канала", "Could not leave channel")); return; }
@@ -1370,12 +1372,12 @@ public final class ChannelTools extends BaseFragment {
                     });
                 });
             } else {
-                TLRPC.User u = mc.getUser(p.id);
+                TLGen_User u = mc.getUser(p.id);
                 if (!DialogObject.isUserDialog(p.id) || u == null || UserObject.isUserSelf(u)
                         || p.deleted != UserObject.isDeleted(u) || p.bot != u.bot
                         || tool == Tool.BOTS && (fresh.read_inbox_max_id != p.read || fresh.unread_count != p.unread)
                         || !p.name.equals(ChannelToolsPolicy.safeName(UserObject.getUserName(u)))
-                        || !(lookup.peer instanceof TLRPC.TL_inputPeerUser)) {
+                        || !(lookup.peer instanceof TLGen_InputPeer_inputPeerUser)) {
                     skipped++; later(this::verifyNext); return;
                 }
                 int token = generation;

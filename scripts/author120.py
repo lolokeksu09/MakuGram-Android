@@ -23,11 +23,11 @@ SCOPE = '''    private static boolean makuAuthorScope(boolean topic, boolean for
 
 
 def chat(src):
-    start = src.index('    private TLRPC.User makuSearchableAuthor(MessageObject message) {')
+    start = src.index('    private TLGen_User makuSearchableAuthor(MessageObject message) {')
     end = src.index('\n    }', start)
     method = src[start:end]
     if ('searchMessagesInChat(searchingQuery = "", dialog_id, mergeDialogId, classGuid, 0, threadMessageId, searchingUserMessages,' not in src
-            or 'TLRPC.User author = makuSearchableAuthor(selectedObject);' not in src):
+            or 'TLGen_User author = makuSearchableAuthor(selectedObject);' not in src):
         raise ValueError("author120: native search scope or menu revalidation changed")
     method = change(method, '|| isThreadChat() || ChatObject.isMonoForum(currentChat) || ChatObject.isForum(currentChat)', '''|| currentAccount != UserConfig.selectedAccount || getUserConfig().getClientUserId() <= 0
                 || currentChat.id <= 0 || dialog_id != -currentChat.id || ChatObject.isNotInChat(currentChat)
@@ -35,7 +35,7 @@ def chat(src):
                 || (savedMessagesHint != null && savedMessagesHint.shown())
                 || (savedMessagesSearchHint != null && savedMessagesSearchHint.shown())''')
     method = change(method, '|| message.messageOwner == null || !message.isFromUser()', '''|| message.messageOwner == null || message.deleted || messagesDict[0].get(message.getId()) != message
-                || !message.isFromUser() || !(message.messageOwner.from_id instanceof TLRPC.TL_peerUser)
+                || !message.isFromUser() || !(message.messageOwner.from_id instanceof TLGen_Peer_peerUser)
                 || !makuAuthorScope(isTopic, ChatObject.isForum(currentChat) && currentChat.megagroup,
                        isThreadChat(), isComments, threadMessageId, getTopicId(),
                        isTopic ? MessageObject.getTopicId(currentAccount, message.messageOwner, true) : 0L, mergeDialogId)
@@ -110,14 +110,14 @@ def period(src):
 
 
 def members(src):
-    anchor = '            final ArrayList<TLRPC.TL_channels_getParticipants> requests = loadChatParticipantsRequests(offset, count, reset);'
+    anchor = '            final ArrayList<TLMethod_channels_getParticipants> requests = loadChatParticipantsRequests(offset, count, reset);'
     src = change(src, anchor, '''            final long makuRequestOwner = getUserConfig().getClientUserId();
 ''' + anchor)
     anchor = '''                    getMessagesController().putChats(res.chats, false);
                     long selfId = getUserConfig().getClientUserId();'''
     return change(src, anchor, anchor + '''
                     if (type == TYPE_USERS && selectType == SELECT_TYPE_MEMBERS && req.channel != null
-                            && req.channel.channel_id == chatId && req.filter instanceof TLRPC.TL_channelParticipantsRecent
+                            && req.channel.channel_id == chatId && req.filter instanceof TLGen_ChannelParticipantsFilter_channelParticipantsRecent
                             && selfId == makuRequestOwner) {
                         org.telegram.makugram.MakuSettings.rememberMembership(
                                 getContext(), currentAccount, makuRequestOwner, chatId, res.participants);
@@ -130,7 +130,7 @@ def settings(src):
 
     private static int membershipDate(org.telegram.tgnet.TLRPC.ChannelParticipant member, long user) {
         return member instanceof org.telegram.tgnet.TLRPC.TL_channelParticipant && !member.left
-                && member.peer instanceof org.telegram.tgnet.TLRPC.TL_peerUser && member.peer.user_id == user
+                && member.peer instanceof org.telegram.tlgen.TLGen_Peer_peerUser && member.peer.user_id == user
                 ? member.date : 0;
     }
 
@@ -143,8 +143,8 @@ def settings(src):
                 || !showNewbieBadge(context, owner) || streamerForAccount(context, account)
                 || MakuDialogs.isSecret(account, -group) || hiddenDialogs(context, owner).contains(-group)) return;
         org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
-        org.telegram.tgnet.TLRPC.Chat chat = controller.getChat(group);
-        org.telegram.tgnet.TLRPC.ChatFull full = controller.getChatFull(group);
+        org.telegram.tlgen.TLGen_Chat chat = controller.getChat(group);
+        org.telegram.tlgen.TLGen_ChatFull full = controller.getChatFull(group);
         if (chat == null || chat.id != group || !chat.megagroup || chat.broadcast
                 || org.telegram.messenger.ChatObject.isNotInChat(chat) || org.telegram.messenger.ChatObject.isMonoForum(chat)
                 || full == null || full.id != group || full.participants_hidden) return;
@@ -152,7 +152,7 @@ def settings(src):
             RECENT_MEMBERS.reset(account, owner, group, org.telegram.tgnet.ConnectionsManager.getInstance(account).getCurrentTime());
             if (page.size() > 200) return;
             for (org.telegram.tgnet.TLRPC.ChannelParticipant member : page) {
-                if (member == null || !(member.peer instanceof org.telegram.tgnet.TLRPC.TL_peerUser)) continue;
+                if (member == null || !(member.peer instanceof org.telegram.tlgen.TLGen_Peer_peerUser)) continue;
                 long uid = member.peer.user_id;
                 RECENT_MEMBERS.record(uid, membershipDate(member, uid));
             }
@@ -162,7 +162,7 @@ def settings(src):
 ''' + anchor)
     src = change(src, 'if (owner == user.id || !showNewbieBadge(context, owner)', '''if (owner == user.id || !showNewbieBadge(context, owner)
                 || account != org.telegram.messenger.UserConfig.selectedAccount || message.deleted
-                || !(message.messageOwner.from_id instanceof org.telegram.tgnet.TLRPC.TL_peerUser)
+                || !(message.messageOwner.from_id instanceof org.telegram.tlgen.TLGen_Peer_peerUser)
                 || message.messageOwner.from_id.user_id != user.id || org.telegram.messenger.UserObject.isService(user.id)
                 || org.telegram.messenger.UserObject.isDeleted(user) || streamerForAccount(context, account)
                 || MakuDialogs.isSecret(account, message.getDialogId()) || hiddenDialogs(context, owner).contains(message.getDialogId())

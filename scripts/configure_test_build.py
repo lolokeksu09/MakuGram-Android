@@ -5,14 +5,14 @@ import re
 import subprocess
 import sys
 from apply_overlay import once
+from build_metadata import UPSTREAM
 from google_repo_first import prioritize_google
 
-PIN = "7606ec2c479e52973bb7f6bee76ce30dfa925370"
 if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("arm64-v8a", "x86_64")):
     raise SystemExit("Usage: configure_test_build.py CHECKOUT [arm64-v8a|x86_64]")
 abi = sys.argv[2] if len(sys.argv) == 3 else "arm64-v8a"
 root = pathlib.Path(sys.argv[1]).resolve()
-if subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() != PIN:
+if subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip() != UPSTREAM:
     raise SystemExit("Unexpected upstream revision")
 pending = {}
 
