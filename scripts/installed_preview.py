@@ -103,10 +103,12 @@ if __name__ == '__main__':
     require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('GITHUB_EVENT_NAME') == 'push'
             and os.environ.get('GITHUB_REF') == 'refs/heads/port/026-forward-without-author', 'Isolated CI only')
     pair = json.loads(Path('quality/arm64-preview.json').read_text())
-    require(len(pair) == 2 and all(entry['package'] == PREVIEW_PACKAGE and entry['version'] == VERSION
-            for entry in pair) and pair[0]['revision'] == pair[1]['revision']
-            and [entry['name'] for entry in pair] == ['VentryGram-update-base.apk', 'MakuGram-Preview.apk']
-            and 0 < pair[0]['code'] < pair[1]['code'], 'Expected pinned lower and higher version codes')
+    require(len(pair) == 2 and all(entry['package'] == PREVIEW_PACKAGE for entry in pair)
+            and pair[0]['version'] == '3.0.0' and pair[1]['version'] == VERSION
+            and pair[0]['signed_sha256'] == '7d64ae256d89c67344b150def2bb41ac43852c08e3f58cdba425c79f93beac90'
+            and pair[0]['revision'] != pair[1]['revision']
+            and [entry['name'] for entry in pair] == ['MakuGram-Preview.apk', 'MakuGram-Preview.apk']
+            and 1000849 == pair[0]['code'] < pair[1]['code'], 'Expected the delivered 3.0.0 APK and its update')
     paths = [Path(os.environ['RUNNER_TEMP']) / ('preview-%d.apk' % i) for i in range(2)]
     if sys.argv[1:] == ['fetch']:
         for data, path in zip(pair, paths):
