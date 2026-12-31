@@ -23,6 +23,11 @@ for version in 102 101; do
   if [[ "$version" == 101 ]]; then
     cp "$work/check-102.apk" "$work/assets/newer.apk"
     (cd "$work" && zip -q ui.apk assets/newer.apk assets/untrusted.apk)
+  else
+    # Never use a real developer identity in this offline fixture.
+    mkdir -p "$work/assets/ventry"
+    printf '67890\n%s' 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd' > "$work/assets/ventry/telegram-api-v1"
+    (cd "$work" && zip -q ui.apk assets/ventry/telegram-api-v1)
   fi
   (cd "$work/dex" && zip -q "$work/ui.apk" classes.dex)
   "$tools/zipalign" -f 4 "$work/ui.apk" "$work/aligned.apk"

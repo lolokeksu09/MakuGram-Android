@@ -26,6 +26,10 @@ public final class LoginHelp {
         BuildVars.LOGS_ENABLED=false;
         try {
             String[] pair=TelegramAppConfig.read(app);
+            if(pair==null && VentryRelease.PACKAGE.equals(app.getPackageName())){
+                pair=TelegramAppConfig.bundled(app.getApplicationInfo().sourceDir);
+                if(pair!=null)sample=false;
+            }
             if(pair!=null){
                 BuildVars.APP_ID=Integer.parseInt(pair[0]);
                 BuildVars.APP_HASH=pair[1];

@@ -241,6 +241,9 @@ public final class UpgradeCheck extends Activity {
 
     private void verifyLocalApi(String stage) throws Exception {
         String dummy="abababababababababababababababab";
+        String[] bundled=TelegramAppConfig.bundled(getApplicationInfo().sourceDir);
+        check("seed".equals(stage) ? bundled==null : java.util.Arrays.equals(bundled,
+                new String[]{"67890","cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}),"signed base configuration");
         check(!TelegramAppConfig.valid("4",dummy) && !TelegramAppConfig.valid("2147483648",dummy)
                 && !TelegramAppConfig.valid("12345","12345"),"reject sample and malformed API pairs");
         if("seed".equals(stage)) {

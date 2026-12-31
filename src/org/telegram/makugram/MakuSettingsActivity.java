@@ -1009,8 +1009,8 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void updates() {
         brand(null);
         label(tr("Что нового", "What's new"), true);
-        label(tr("Упростили настройки и убрали лишние подписи.",
-                 "Simplified settings and removed unnecessary labels."), false);
+        label(tr("При первом входе можно использовать настройки подключения из приложения.",
+                 "Sign in using the connection settings bundled with the app."), false);
         label(tr("Обновления", "Updates"), true);
         instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
         button(tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this, true));

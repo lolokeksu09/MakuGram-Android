@@ -7,6 +7,9 @@ import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.DataInputStream;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Arrays;
@@ -29,6 +32,27 @@ public final class TelegramAppConfig {
         return id!=null && id.matches("[1-9][0-9]{0,9}") && Long.parseLong(id)<=Integer.MAX_VALUE
                 && !id.equals("4") && hash!=null && hash.matches("[A-Fa-f0-9]{32}")
                 && !hash.equalsIgnoreCase("014b35b6184100b085b0d0572f9b5103");
+    }
+
+    private static String[] parse(byte[] value) {
+        String[] parts=new String(value,StandardCharsets.US_ASCII).split("\n",-1);
+        if(parts.length!=2 || !valid(parts[0],parts[1]))throw new IllegalStateException();
+        return parts;
+    }
+
+    // Read only from the installed base APK. No external files, intent data or backups.
+    static String[] bundled(String source) throws Exception {
+        try(ZipFile apk=new ZipFile(source)){
+            ZipEntry entry=apk.getEntry("assets/ventry/telegram-api-v1");
+            if(entry==null)return null;
+            if(entry.getSize()<34 || entry.getSize()>43)throw new IllegalStateException();
+            byte[] data=new byte[(int)entry.getSize()];
+            try(DataInputStream input=new DataInputStream(apk.getInputStream(entry))){
+                input.readFully(data);
+                if(input.read()!=-1)throw new IllegalStateException();
+            }
+            return parse(data);
+        }
     }
 
     private static SecretKey key(boolean create) throws Exception {
@@ -70,8 +94,6 @@ public final class TelegramAppConfig {
         if(data.length<62 || data.length>71)throw new IllegalStateException();
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Arrays.copyOf(data,12)));
-        String[] parts=new String(cipher.doFinal(data,12,data.length-12),StandardCharsets.US_ASCII).split("\n",-1);
-        if(parts.length!=2 || !valid(parts[0],parts[1]))throw new IllegalStateException();
-        return parts;
+        return parse(cipher.doFinal(data,12,data.length-12));
     }
 }
