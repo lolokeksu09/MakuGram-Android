@@ -1103,15 +1103,14 @@ class HiddenUsernameLookupSourceTest(unittest.TestCase):
 class AboutPageSourceTest(unittest.TestCase):
     def test_licenses_version_and_client_identity(self):
         source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
-        about = source.split('private void showAbout(Context context)', 1)[1].split('private void hiddenManager(', 1)[0]
-        self.assertIn('case ABOUT:\n                showAbout(context);', source)
+        about = source.split('private void showAbout()', 1)[1].split('private void hiddenManager(', 1)[0]
+        self.assertIn('case ABOUT:\n                showAbout();', source)
         for url in ('https://www.gnu.org/licenses/gpl-3.0.html',
                     'https://github.com/TelegramMessenger/Telegram-Android',
                     'https://github.com/lolokeksu09/MakuGram-Android',
-                    'https://github.com/lolokeksu09/MakuGram-Android/releases',
-                    'https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml'):
+                    'https://github.com/lolokeksu09/MakuGram-Android/releases'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('action(R.drawable.'), 8)
+        self.assertEqual(about.count('action(R.drawable.'), 7)
         general, credits = about.split('private void showCredits()', 1)
         self.assertIn('open(Page.CREDITS)', general)
         for token in ('makugram', 'adderly', 'youtube.com', 't.me/', 'boosty.to', 'makuadarii'):
@@ -1122,17 +1121,36 @@ class AboutPageSourceTest(unittest.TestCase):
             self.assertIn(token, readme)
         self.assertIn('page != Page.CREDITS', credits)
         self.assertIn('PortUpdater.pick(this)', about)
-        self.assertIn('compatible signing identity', about)
-        self.assertIn('Do not uninstall the existing client', about)
-        self.assertIn('A CI build is not a release', about)
-        for marker in ('getPackageInfo(context.getPackageName(), 0)', 'info.versionName',
-                       'info.getLongVersionCode()', 'info.versionCode', 'page != Page.ABOUT',
+        for token in ('/actions/workflows/', 'Test builds', 'Тестовые сборки', 'A CI build',
+                      'getLongVersionCode()', 'info.versionCode', 'Сборка ', 'Build '):
+            self.assertNotIn(token, about)
+        self.assertIn('VentryRelease.VERSION', general)
+        self.assertIn('Unofficial Telegram client', general)
+        self.assertIn('UpdatePackage.inspect(', (pathlib.Path(__file__).resolve().parents[1]
+                      / 'src/org/telegram/makugram/PortUpdater.java').read_text(encoding='utf-8'))
+        for marker in ('page != Page.ABOUT',
                        '!accountValid()', 'isPaused()', 'Intent.ACTION_VIEW', 'Intent.CATEGORY_BROWSABLE',
                        'ActivityNotFoundException | SecurityException', 'PortUpdater.check(this,true)'):
             self.assertIn(marker, about)
         for forbidden in ('sendRequest(', 'putExtra(', 'DownloadManager', 'ACTION_INSTALL_PACKAGE',
                           'ACTION_SEND', 'http://'):
             self.assertNotIn(forbidden, about)
+
+    def test_version_only_on_about_and_no_internal_notes(self):
+        src = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        screen = (src / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        home = screen.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
+        self.assertIn('homeBanner = brand(null)', home)
+        self.assertIn('identity.setOnClickListener(v -> open(Page.ABOUT))', screen)
+        self.assertIn('identity.setContentDescription("VentryGram. " + tr(', screen)
+        self.assertEqual(screen.count('VentryRelease.VERSION'), 1)
+        for token in ('VentryGram 3', 'Telegram 13.', 'UTF-16', 'внутреннем формате', 'штатные',
+                      'в поддерживаемых списках', 'тестовых сборок', 'github.com/lolokeksu09/MakuGram-Android/actions'):
+            self.assertNotIn(token, screen)
+        updater = (src / 'PortUpdater.java').read_text(encoding='utf-8')
+        self.assertNotIn('offer(p,user,host,verified,code)', updater)
+        self.assertIn('VentryRelease.version(archive.versionName)', updater)
+        self.assertIn('Не удаляйте приложение', updater)
 
 class PhonePrivacyNavigationTest(unittest.TestCase):
     def test_phone_privacy_uses_native_account_scoped_screen(self):

@@ -182,20 +182,8 @@ def sender(text):
                         || a == messages.size() - 1 ||''')
 
 
-def settings(text):
-    for old,new in [
-        ('Для пакета выберите один обычный чат: откроется штатный черновик.', 'Для одного чата открывается черновик. Пересылка нескольким получателям требует подтверждения.'),
-        ('For a batch, choose one ordinary chat to open the native draft.', 'A single chat opens a draft. Multiple recipients require confirmation.'),
-        ('В обычном чате можно переслать до 1000 отдельных сообщений в один чат или удалить их с подтверждением, если есть права.', 'Можно выбрать до 1000 сообщений в чате или общих медиа, включая целые фото- и видеоальбомы. Пересылка нескольким получателям и удаление требуют подтверждения и необходимых прав.'),
-        ('Forward up to 1000 individual messages to one chat or delete them with confirmation and permission.', 'Select up to 1000 messages in a chat or shared media, including complete photo and video albums. Forwarding to multiple recipients and deletion require confirmation and permissions.'),
-        ('Для 2–100 разрешённых медиа', 'Для 1–100 разрешённых медиа'),
-        ('For 2–100 eligible media items','For 1–100 eligible media items')]:
-        text = once(text,old,new)
-    return text
-
-
 def apply(root):
     for name, operation in [('ui/ChatActivity.java',chat), ('ui/PhotoViewer.java',viewer),
-                            ('messenger/SendMessagesHelper.java',sender), ('makugram/MakuSettingsActivity.java',settings)]:
+                            ('messenger/SendMessagesHelper.java',sender)]:
         path = root / JAVA / name
         path.write_text(operation(path.read_text()))

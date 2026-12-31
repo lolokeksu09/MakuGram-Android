@@ -211,8 +211,8 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         host.label(tr("Плавность", "Motion"), true);
         if (Build.VERSION.SDK_INT >= 35) {
             option(FAST, "Высокая частота прокрутки", "High refresh rate while scrolling");
-            host.label(tr("Для чатов, списка диалогов, профилей и настроек. Частоту выбирает Android. При облегчённом режиме запрос снимается.",
-                    "For chats, conversations, profiles and settings. Android chooses the rate. Disabled in lite mode."), false);
+            host.label(tr("Частоту выбирает Android. В облегчённом режиме функция отключена.",
+                    "Android chooses the rate. Disabled in lite mode."), false);
         } else {
             host.label(tr("Управление частотой отдельных списков доступно с Android 15.",
                     "Per-list refresh preferences require Android 15."), false);
@@ -223,7 +223,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     private void diagnostics() {
         host.label(tr("Соединение", "Connection"), true);
         network = host.label("", false);
-        host.label(tr("Память и отрисовка", "Memory and rendering"), true);
+        host.label(tr("Память и плавность", "Memory and smoothness"), true);
         memory = host.label("", false);
         frames = host.label("", false);
         host.label(tr("Заряд и нагрев", "Battery and heat"), true);
@@ -248,7 +248,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         if (network == null) return;
         set(network, "Telegram  ·  " + connection() + "\n" + transport());
         Runtime vm = Runtime.getRuntime();
-        String used = tr("Память Java  ·  ", "Java heap  ·  ")
+        String used = tr("Память приложения  ·  ", "App memory  ·  ")
                 + bytes(vm.totalMemory() - vm.freeMemory()) + " / " + bytes(vm.maxMemory());
         ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
         if (am != null) {
@@ -263,8 +263,8 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             display += tr("Среднее время кадра  ·  ", "Mean frame time  ·  ")
                     + String.format(Locale.ROOT, "%.1f", m.meanMs()) + tr(" мс\nЗадержаны  ·  ", " ms\nLate frames  ·  ")
                     + m.slow() + " / " + m.count();
-        } else display += Build.VERSION.SDK_INT < 24 ? tr("Метрики кадров недоступны", "Frame metrics unavailable")
-                : tr("Прокрутите экран для замера кадров", "Scroll to sample frames");
+        } else display += Build.VERSION.SDK_INT < 24 ? tr("Нет данных о плавности", "Frame metrics unavailable")
+                : tr("Прокрутите экран, чтобы оценить плавность", "Scroll to sample frames");
         set(frames, display);
         set(battery, battery());
         set(failures, tr("Сбои загрузки и отправки при открытом экране  ·  ", "Download and upload failures while this page is open  ·  ") + errors);

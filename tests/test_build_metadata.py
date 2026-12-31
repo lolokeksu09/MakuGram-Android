@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
-from build_metadata import PREVIEW_PACKAGE, app_label_edits, describe
+from build_metadata import VERSION, PREVIEW_PACKAGE, app_label_edits, describe
 
 BADGING = ("package: name='dev.ventry.makugram.web' versionCode='74949' versionName='13.5.0' compileSdkVersion='36'\n"
            "application-label:'VentryGram Test'\n"
@@ -112,12 +112,13 @@ class MetadataTest(unittest.TestCase):
 
     def test_preview_is_not_a_standard_candidate(self):
         preview = BADGING.replace("dev.ventry.makugram.web", PREVIEW_PACKAGE)
-        preview = preview.replace("13.5.0","3.0.0").replace("application-debuggable\n","")
+        preview = preview.replace("13.5.0",VERSION).replace("application-debuggable\n","")
         preview = preview.replace("VentryGram Test", "VentryGram")
         for mode, abi in (("preview-test","arm64-v8a"),("preview-emulator","x86_64")):
             badging = preview.replace("arm64-v8a", abi)
             verified = self.info(badging, mode=mode)
             self.assertEqual(verified["package"], "dev.ventry.gram.web")
+            self.assertEqual(verified["version_name"], "3.0.1")
             self.assertFalse(verified["debuggable"])
             with self.assertRaisesRegex(ValueError, "debuggable"):
                 self.info(badging + "application-debuggable\n",mode=mode)

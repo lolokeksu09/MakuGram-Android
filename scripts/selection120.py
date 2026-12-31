@@ -247,8 +247,5 @@ def apply(root):
     for rel,operation in [('ChatActivity.java',chat),('PhotoViewer.java',viewer),('Components/SharedMediaLayout.java',shared)]:
         path = paths / rel
         pending[path] = operation(path.read_text())
-    settings = root / JAVA / 'makugram/MakuSettingsActivity.java'
-    source = once(settings.read_text(), 'Выбор сохраняется в чате. Неполные альбомы', 'Выбор сохраняется в чате. При расширенном выделении можно переслать до 1000 медиа, включая целые альбомы, нескольким получателям. Неполные альбомы')
-    pending[settings] = once(source, 'Selection is retained in the chat. Partial albums', 'Selection is retained in the chat. Expanded selection supports up to 1000 media items including complete albums and multiple recipients. Partial albums')
     for path,content in pending.items():
         path.write_text(content)

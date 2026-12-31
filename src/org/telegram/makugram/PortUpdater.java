@@ -57,7 +57,7 @@ public final class PortUpdater {
         Activity host=p.getParentActivity();
         if(host==null||user<=0)return;
         if(!VentryRelease.PACKAGE.equals(host.getPackageName())){
-            if(manual)notice(host,"Обновления доступны в основной сборке VentryGram", "Use the main VentryGram build for updates");
+            if(manual)notice(host,"Обновления здесь недоступны", "Updates are unavailable here");
             return;
         }
         SharedPreferences pref=MakuSettings.prefs(host,user);
@@ -76,13 +76,11 @@ public final class PortUpdater {
                 ByteArrayOutputStream body=new ByteArrayOutputStream();
                 long bytes=transfer(API,body,1048576);
                 if(bytes==-1){
-                    if(manual)notice(host,"Открытый релиз не найден. Репозиторий может быть закрыт. Можно выбрать подписанный APK на устройстве.",
-                            "No public release found. The repository may be private. You can select a signed APK from this device.");
+                    if(manual)notice(host,"Обновление не найдено. Можно выбрать файл на устройстве.", "No update found. You can choose a file on your device.");
                     return;
                 }
                 if(bytes==-2){
-                    if(manual)notice(host,"GitHub ограничил доступ. Повторите позже или выберите подписанный APK.",
-                            "GitHub restricted access. Try later or choose a signed APK.");
+                    if(manual)notice(host,"Попробуйте позже или выберите файл на устройстве.", "Try again later or choose a file on your device.");
                     return;
                 }
                 JSONObject rel=new JSONObject(body.toString("UTF-8"));
@@ -90,7 +88,7 @@ public final class PortUpdater {
                 String current=host.getPackageManager().getPackageInfo(host.getPackageName(),0).versionName;
                 if(rel.optBoolean("draft",true) || rel.optBoolean("prerelease",true)
                         || VentryRelease.version(tag).isEmpty() || VentryRelease.version(current).isEmpty()){
-                    if(manual)notice(host,"Стабильный релиз не найден","No stable release found");
+                    if(manual)notice(host,"Новых версий нет", "No new versions available");
                     return;
                 }
                 if(!VentryRelease.newer(current,tag)){
@@ -110,7 +108,7 @@ public final class PortUpdater {
                         break;
                     }
                 }
-                if(file==null){if(manual)notice(host,"Подходящего APK в релизе нет","No compatible APK in this release");return;}
+                if(file==null){if(manual)notice(host,"Для этого устройства обновлений нет", "No update is available for this device");return;}
                 String url=file.getString("browser_download_url");
                 long size=file.getLong("size");
                 String notes=VentryRelease.notes(rel.isNull("body") ? "" : rel.optString("body"));
@@ -120,18 +118,17 @@ public final class PortUpdater {
                             +String.format(java.util.Locale.getDefault(),"%.1f MB",size/1048576.0);
                     String message=notes.isEmpty()?summary:Port120.tr("Что нового","What's new")
                             +"\n"+notes+"\n\n"+summary;
-                    if(p.showDialog(new AlertDialog.Builder(host).setTitle("VentryGram · "+tag)
+                    if(p.showDialog(new AlertDialog.Builder(host).setTitle("VentryGram "+VentryRelease.version(tag))
                             .setMessage(message)
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(android.R.string.ok,(d,w)->{
                                 if(valid(p,user,host)&&busy.compareAndSet(false,true)){
-                                    notice(host,"Загрузка APK…","Downloading APK…");
+                                    notice(host,"Загружаем обновление…", "Downloading update…");
                                     queue.execute(()->prepare(p,user,host,url,size,null,tag));
                                 }
                             }).create())!=null)pref.edit().putString("updateSeen",tag).apply();
                 });
-            }catch(Exception e){if(manual)notice(host,"Не удалось получить релиз. Проверьте подключение или выберите подписанный APK.",
-                    "Unable to fetch the release. Check your connection or choose a signed APK.");}
+            }catch(Exception e){if(manual)notice(host,"Не удалось проверить обновления. Проверьте подключение.", "Could not check for updates. Check your connection.");}
             finally{pref.edit().putLong("updateCheck",System.currentTimeMillis()).apply();busy.set(false);}
         });
     }
@@ -145,7 +142,7 @@ public final class PortUpdater {
                     .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),PICK);
         } catch(RuntimeException e) {
             pending.remove(p);
-            notice(host,"Выбор APK недоступен","Cannot open package picker");
+            notice(host,"Не удалось открыть список файлов", "Could not open the file picker");
         }
     }
 
@@ -159,7 +156,7 @@ public final class PortUpdater {
         host.getWindow().getDecorView().post(()->{
             if(!valid(p,user,host))return;
             if(!busy.compareAndSet(false,true)){notice(host,"Проверка уже идёт","Update in progress");return;}
-            notice(host,"Проверяю APK…","Checking package…");
+            notice(host,"Проверяем файл…", "Checking file…");
             queue.execute(()->prepare(p,user,host,null,0,uri,null));
         });
         return true;
@@ -188,7 +185,7 @@ public final class PortUpdater {
             }
             long code=UpdatePackage.inspect(host,file);
             if(code<=0){
-                notice(host,"Эта сборка уже установлена или устарела","Already installed or out of date");
+                notice(host,"Уже установлена эта или более новая версия", "This version or a newer one is already installed");
                 return;
             }
             android.content.pm.PackageManager pm=host.getPackageManager();
@@ -196,27 +193,27 @@ public final class PortUpdater {
             String current=pm.getPackageInfo(host.getPackageName(),0).versionName;
             if(archive==null || !VentryRelease.PACKAGE.equals(archive.packageName)
                     || !VentryRelease.candidate(current,archive.versionName,expected)){
-                notice(host,"Версия APK не подходит для обновления","The APK version is not a compatible update");
+                notice(host,"Этот файл не подходит для обновления", "This file is not a compatible update");
                 return;
             }
             File verified=file;
-            AndroidUtilities.runOnUIThread(()->offer(p,user,host,verified,code));
+            AndroidUtilities.runOnUIThread(()->offer(p,user,host,verified,VentryRelease.version(archive.versionName)));
             file=null; // The confirmation dialog now owns this private copy.
         }catch(SecurityException e){
-            notice(host,"Проверьте доступ к APK, имя пакета и подпись. Установка отменена.","Check APK access, package and signing key. Install cancelled.");
+            notice(host,"Файл не прошёл проверку. Не удаляйте приложение, чтобы не потерять данные.", "File verification failed. Keep the app installed to avoid losing data.");
         }catch(Exception e){
-            notice(host,"Не удалось проверить APK","Unable to check APK");
+            notice(host,"Не удалось проверить файл", "Could not verify the file");
         }finally{
             if(file!=null)file.delete();
             busy.set(false);
         }
     }
 
-    private static void offer(BaseFragment p,long user,Activity host,File file,long version) {
+    private static void offer(BaseFragment p,long user,Activity host,File file,String version) {
         if(!valid(p,user,host)){file.delete();return;}
         boolean[] launched={false};
-        AlertDialog confirm=new AlertDialog.Builder(host).setTitle("VentryGram · "+version)
-                .setMessage(Port120.tr("Подпись совпадает. Открыть установщик Android?", "Signing key matches. Open Android installer?"))
+        AlertDialog confirm=new AlertDialog.Builder(host).setTitle("VentryGram "+version)
+                .setMessage(Port120.tr("Установить обновление?", "Install this update?"))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(android.R.string.ok,(d,w)->{
                     if(!valid(p,user,host))return;

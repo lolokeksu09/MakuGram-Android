@@ -152,12 +152,11 @@ def controller(text):
 
 
 def settings(text):
-    a = '                label(tr("В меню обычной супергруппы: сегодня, 7 дней, 30 дней или вся загруженная история.'
-    matches = [line for line in text.splitlines() if line.startswith(a)]
-    if len(matches) != 1:
-        raise ValueError('own120: ambiguous settings label')
-    return once(text, matches[0], '''                label(tr("В личной переписке или группе можно выбрать загруженные сообщения или поиск на сервере, период и режим «Только медиа». До 1000 своих сообщений за подтверждение. Альбомы, закреплённые и защищённые сообщения исключены. Удаление необратимо.",
-                        "In a private chat or group, choose loaded messages or search Telegram by date. You can limit the search to media and files. Up to 1000 of your messages per confirmation. Albums, pinned and protected messages are excluded. Deletion is irreversible."), false);''')
+    # The translated text lives with the setting. Guard both irreversible deletion warnings.
+    for warning in ('Удаление необратимо.', 'Deletion is irreversible.'):
+        if text.count(warning) != 1:
+            raise ValueError('own120: missing or ambiguous deletion warning')
+    return text
 
 
 def apply(root):

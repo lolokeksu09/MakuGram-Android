@@ -69,14 +69,6 @@ def patch(text, operations):
     return text
 
 
-SETTINGS.extend([
-    ('небольшие обычные фотографии открываются', 'небольшие фото и видео открываются'),
-    ('Видео и редактор работают штатно.', 'Для редактора и видео в отдельном окне сохраняется штатный масштаб.'),
-    ('ordinary small photos do not upscale', 'small photos and videos do not upscale'),
-    ('Video and editor keep native behavior.', 'The editor and picture-in-picture keep native behavior.'),
-])
-
-
 def fit_video(text):
     helper = '        return org.telegram.makugram.MakuSettings.photoFitScale(parentActivity, currentAccount, message, bitmapWidth, bitmapHeight, nativeFit);'
     text = patch(text, [(helper, '''        if (message != null && message.type == MessageObject.TYPE_VIDEO) {
@@ -142,14 +134,6 @@ ENTRY = [
                     else if (entry.highQuality == null) info.highQuality = true;
                 }'''),
 ]
-
-
-SETTINGS.extend([
-    ('Расширяет предпросмотр и поле подписи', 'Расширяет галерею, предпросмотр и поле подписи'),
-    ('Expands the preview and caption', 'Expands the gallery, preview and caption'),
-    ('для нового обычного видео в предпросмотре чата', 'для обычного видео из галереи и предпросмотра чата'),
-    ('for a new ordinary video in chat preview', 'for ordinary video from the gallery and chat preview'),
-])
 
 
 def apply(root):

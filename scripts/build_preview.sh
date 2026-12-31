@@ -73,7 +73,8 @@ if [[ "$mode" == preview-test ]]; then
   "$tools/apksigner" verify --print-certs "$base" > preview/baseline-cert.txt
   grep -Fq "SHA-256 digest: $EXPECTED_SIGNER" preview/baseline-cert.txt
   "$tools/aapt" dump badging "$base" > preview/baseline.txt
-  grep -Fq "package: name='dev.ventry.gram.web' versionCode='1000009' versionName='3.0.0'" preview/baseline.txt
+  app_version=$(PYTHONPATH=scripts python3 -c 'from ventry_build import VERSION; print(VERSION)')
+  grep -Fq "package: name='dev.ventry.gram.web' versionCode='1000009' versionName='$app_version'" preview/baseline.txt
   if grep -q '^application-debuggable' preview/baseline.txt; then exit 1; fi
   sha256sum "$base"
 fi

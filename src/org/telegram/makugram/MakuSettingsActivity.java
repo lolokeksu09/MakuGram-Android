@@ -260,7 +260,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         switch (page) {
             case HOME:
-                FrameLayout homeBanner = brand("3.0.0  ·  Telegram 13.5.0");
+                FrameLayout homeBanner = brand(null);
                 FrameLayout quick = shortcuts();
                 compactAtOpen = prefs.getBoolean(COMPACT, false);
                 pinsAtOpen = prefs.getString(PINS, "");
@@ -331,7 +331,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 category(tr("Поиск по чатам и каналам", "Search chats and channels"), R.drawable.msg_search, Page.TOOLS, 0xff2b8597);
                 category(tr("О клиенте", "About VentryGram"), R.drawable.ventry_glyph, Page.ABOUT, 0xff2045dd);
 
-                group("VentryGram 3");
+                group(tr("Дополнительно", "More"));
                 category(tr("Режимы и таймер", "Modes and timer"), R.drawable.msg_recent, Page.PROFILES, 0xff6750ce);
                 category(tr("Стиль VentryGram", "VentryGram style"), R.drawable.msg_customize, Page.DESIGN, 0xff356be0);
                 category(tr("Элементы интерфейса", "Interface elements"), R.drawable.msg_list, Page.CLEAN, 0xff2b8597);
@@ -360,22 +360,19 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MESSAGES:
                 instant("replyPrivatelyEnabled",false,"Ответить лично из группы","Reply privately from a group");
                 CheckBox unread = toggle(tr("Кнопка непрочитанных чатов", "Unread chats button"), prefs.getBoolean("showUnreadFilterButton", true));
-                label(tr("Кнопка в основном списке переключает все чаты и непрочитанные. Фильтр действует временно и сохраняет настройки папок.", "A main-list button switches between all chats and unread chats. The temporary filter preserves your folder settings."), false);
+                label(tr("Показывает только непрочитанные чаты, не меняя папки.", "Show only unread chats without changing your folders."), false);
                 CheckBox withoutAuthor = toggle(tr("Переслать без автора", "Forward without author"), prefs.getBoolean("forwardWithoutAuthor", true));
-                label(tr("Одиночные сообщения, целые фото/видеоальбомы и выделение до 1000 допустимых сообщений при расширенном выделении. Для пакета выберите один обычный чат: откроется штатный черновик.", "Single messages, complete photo/video albums and selections of up to 1000 eligible messages with expanded selection. For a batch, choose one ordinary chat to open the native draft."), false);
-                label(tr("Добавляет отдельное действие в меню обычного одиночного текста, фото или видео. Штатные запреты пересылки сохраняются.", "Adds a separate action to the menu of ordinary standalone text, photo or video. Native forwarding restrictions are retained."), false);
+                label(tr("Работает с сообщениями и альбомами, если автор разрешил пересылку.", "Works with messages and albums that allow forwarding."), false);
                 CheckBox expandedSelection = toggle(tr("Выделение до 1000 сообщений", "Select up to 1000 messages"), prefs.getBoolean("increaseMessageSelectLimit", true));
-                label(tr("В обычном чате можно переслать до 1000 отдельных сообщений в один чат или удалить их с подтверждением, если есть права. Для некоторых действий остаётся лимит 100.", "Forward up to 1000 individual messages to one chat or delete them with confirmation and permission. Some actions keep the limit of 100."), false);
+                label(tr("Пересылку в несколько чатов и удаление нужно подтвердить. Для некоторых действий лимит остаётся 100.", "Confirm before forwarding to multiple chats or deleting. Some actions still have a limit of 100."), false);
                 CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
-                label(tr("Время отправки обычных сообщений в формате ЧЧ:ММ:СС. Применяется при повторном открытии чата. Особые метки времени сохраняются.", "Ordinary message send times use HH:mm:ss. Reopen the chat to apply. Special timestamp labels are preserved."), false);
                 CheckBox periodDelete = toggle(tr("Удаление моих сообщений за период", "Delete my messages by period"), MakuSettings.quickMassDeleteMyMessages(context, userId));
-                label(tr("В меню обычной супергруппы: сегодня, 7 дней, 30 дней или вся загруженная история. До 1000 уже загруженных собственных сообщений за подтверждение. Удаление для всех; восстановление не гарантируется.", "In ordinary supergroup menus: today, 7 days, 30 days or all loaded history. Up to 1000 loaded messages of your own per confirmation. Deletes for everyone; recovery is not guaranteed."), false);
+                label(tr("Можно найти сообщения по дате и удалить до 1000 своих сообщений за раз. Удаление необратимо.", "You can search Telegram by date and delete up to 1,000 of your messages at once. Deletion is irreversible."), false);
                 CheckBox historySpam = toggle(tr("Скрывать спам в истории", "Hide spam in chat history"), prefs.getBoolean("spamFilterEnabled", false));
-                label(tr("Локальная фильтрация входящих сообщений. Исходная история не удаляется.", "Filter incoming messages locally. Original history is retained."),false);
+                label(tr("Скрывает сообщения по вашим правилам. История сохраняется.", "Hides matching messages without deleting them."),false);
                 CheckBox enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
-                label(tr("Локальный фильтр текста сообщений. Не удаляет историю и не меняет серверные данные. Применяется при новом поиске.", "Local message text filter. Does not delete history or change server data. Applies to a new search."), false);
                 CheckBox currencies = toggle(tr("Конвертер валют", "Currency converter"), prefs.getBoolean("currencyConverter", false));
-                label(tr("Нажмите на подчёркнутую сумму или откройте пункт конвертации в меню сообщения. Распознаются суммы в обычных и форматированных текстах, исключая скрытые и семантические фрагменты. По выбору суммы загружаются общие курсы ExchangeRate-API; текст и сумма не отправляются.", "Tap an underlined amount or use the message context menu. Recognizes amounts in ordinary and formatted text, excluding hidden or semantic spans. Selecting an amount fetches general ExchangeRate-API rates; text and amount are not sent."), false);
+                label(tr("Нажмите на подчёркнутую сумму или откройте меню сообщения. При загрузке курсов текст и сумма остаются на устройстве.", "Tap an underlined amount or open the message menu. Rate requests never include your message or amount."), false);
                 EditText currencyTargets = field(tr("Целевые валюты (USD,RUB,KZT)", "Target currencies (USD,RUB,KZT)"), String.join(",", MakuSettings.currencyTargets(context, userId)), 256);
                 button(tr("Выбрать валюты", "Choose currencies"), () -> {
                     java.util.List<String> draft;
@@ -415,7 +412,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 sample.setSaveEnabled(false);
                 TextView result = label("", false);
                 result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                label(tr("До 256 правил, не более 256 символов UTF-16 в нормализованном правиле. Пустой список допустим.", "Up to 256 rules, at most 256 UTF-16 code units per normalized rule. An empty list is allowed."), false);
+                label(tr("До 256 правил по 256 символов.", "Up to 256 rules, each up to 256 characters."), false);
                 TextWatcher invalidatePreview = new TextWatcher() {
                     @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                     @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -463,19 +460,19 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MODERATION:
                 instant("showAdminLogButtonInTopBar",false,"Журнал действий в шапке чата","Admin log in chat header");
                 CheckBox newbieBadge = toggle(tr("Бейдж «Новичок» в чатах", "Newbie badge in chats"), MakuSettings.showNewbieBadge(context, userId));
-                label(tr("Показывает статус рядом с именем, если известна дата вступления. Применяется при повторном открытии чата; неизвестные даты не угадываются.", "Shows a badge next to the name when a join date is available. Reopen the chat to apply; unknown dates are not inferred."), false);
+                label(tr("Метка появится, если известна дата вступления.", "The badge appears if the join date is known."), false);
                 instant("newbieIdEstimate",false,"«Новичок?» по ID при неизвестной дате","Estimate by ID when join date is unknown");
-                label(tr("Знак вопроса указывает на приблизительную дату. ID не подтверждает дату вступления.", "A question mark indicates an estimated date. An ID cannot establish the date someone joined."),false);
+                label(tr("Знак вопроса означает, что дата вступления приблизительная.", "A question mark indicates an estimated join date."),false);
                 EditText newbieDays = field(tr("Период новичка (1–36500 дней)", "Newbie period (1–36500 days)"), Integer.toString(MakuSettings.newbiePeriodDays(context, userId)), 5);
                 newbieDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 newbieDays.setSingleLine(true);
                 CheckBox quickBan = toggle(tr("Блокировка заявителя", "Ban applicant"), prefs.getBoolean("quickBanInRequests", false));
                 CheckBox massBan = toggle(tr("Блокировка авторов выделенных сообщений", "Ban selected message authors"), prefs.getBoolean("massBanSelectedMessages", true));
-                label(tr("До 100 уникальных авторов обычных сообщений супергруппы. Требуется подтверждение и проверка прав/статуса на сервере. Сообщения не удаляются.", "Up to 100 unique ordinary-message authors in a supergroup. Requires confirmation and server-side rights/status checks. Messages are not deleted."), false);
+                label(tr("До 100 авторов за раз. Потребуется подтверждение. Сообщения сохранятся.", "Up to 100 authors at a time. Confirmation is required. Messages are kept."), false);
                 CheckBox massRequests = toggle(tr("Принять всех / Отклонить всех", "Accept all / Decline all"), prefs.getBoolean("massJoinRequests", true));
-                label(tr("Добавляет действия и ручное обновление в полный список заявок канала или супергруппы для администраторов с правом приглашения. Массовое действие требует подтверждения; после успеха список перечитывается.", "Adds actions and manual refresh to the full request list of a channel or supergroup for admins with invite rights. Bulk actions require confirmation; the list refreshes after success."), false);
+                label(tr("Для администраторов с правом приглашать участников. Массовое действие нужно подтвердить.", "For admins who can invite members. Bulk actions require confirmation."), false);
                 CheckBox authorSearch = toggle(tr("Найти сообщения этого автора", "Find messages from this user"), prefs.getBoolean("searchUserMessagesInChat", true));
-                label(tr("Добавляет поиск по автору в меню обычного сообщения группы. Использует штатный поиск Telegram; анонимные авторы и скрытые сообщения исключены.", "Adds author search to ordinary group-message menus. Uses native Telegram search; anonymous authors and hidden messages are excluded."), false);
+                label(tr("Внутри темы поиск ограничен этой темой. Анонимные авторы и скрытые сообщения исключены.", "In a topic, results stay within that topic. Anonymous authors and hidden messages are excluded."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     int days = NewbiePeriod.parse(newbieDays.getText().toString());
@@ -490,7 +487,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case PRIVACY:
                 button(tr("Секретные папки в архиве","Secret archive folders"),()->MakuDialogs.folders(this,getCurrentAccount()));
                 CheckBox blocked = toggle(tr("Скрывать сообщения заблокированных в группах и каналах", "Hide blocked users' messages in groups and channels"), prefs.getBoolean("hideMessagesFromBlocked", false));
-                label(tr("Использует известный клиенту список блокировок автора и бота-посредника. Личные чаты и специальные режимы не затрагиваются.", "Uses the client's known block list for authors and via-bots. Private chats and special modes are unaffected."), false);
+                label(tr("Личные чаты останутся без изменений.", "Private chats are unaffected."), false);
                 CheckBox phone = toggle(tr("Скрывать номер в шапке настроек", "Hide phone in settings header"), prefs.getBoolean("hidePhoneNumberInSettings", false));
                 label(tr("Локальная настройка не меняет видимость номера для других пользователей Telegram.", "This local setting does not change who can see your phone number in Telegram."), false);
                 button(tr("Кто видит мой номер в Telegram", "Who can see my phone number in Telegram"), () -> {
@@ -510,14 +507,14 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case PROFILE:
                 instant("estimateRegistration",false,"Показывать оценку года регистрации рядом с ID","Estimate registration year alongside ID");
-                label(tr("Оценка по диапазону ID приблизительна и может быть ошибочной.","ID ranges provide rough estimates and can be inaccurate."),false);
+                label(tr("Дата приблизительная и может отличаться от настоящей.", "The estimate may differ from the actual date."),false);
                 instant("showChannelForwards",true,"Число пересылок на постах","Show forward counts on posts");
                 CheckBox ids = toggle(tr("Показывать числовой ID в профиле", "Show numeric ID in profile"), prefs.getBoolean("showProfileDetails", true));
-                label(tr("Нажмите на ID для копирования. ID чатов отображается во внутреннем формате Telegram Android. Режим стримера скрывает ID.", "Tap the ID to copy. Chat IDs use Telegram Android internal format. Streamer mode hides IDs."), false);
+                label(tr("Коснитесь ID, чтобы скопировать. В режиме стримера он скрыт.", "Tap the ID to copy it. Streamer mode hides it."), false);
                 CheckBox stories = toggle(tr("Скрывать истории", "Hide stories"), prefs.getBoolean("disableStories", false));
-                label(tr("Скрывает панель и кольца в чатах, архиве, поиске, контактах и профилях. Остаются свои истории, управление каналом, эфиры и открытые вручную альбомы.", "Hide story bars and rings in chats, archive, search, contacts and profiles. Keep your own stories, channel management, live streams and explicitly opened albums."),false);
+                label(tr("Ваши истории, эфиры и управление каналом останутся доступны.", "Your stories, live streams and channel controls stay available."),false);
                 CheckBox subscribers = toggle(tr("Автообновление подписчиков в канале и профиле", "Auto-refresh subscribers in chat and profile"), prefs.getBoolean("autoRefreshChannelSubscribers", true));
-                label(tr("Работает в открытом канале и его профиле, если вы состоите в канале. Обычный интервал — 10 секунд, при отсутствии нового результата — 60 секунд. При уходе с экрана таймер останавливается.", "Applies to the visible chat and profile of a joined broadcast channel. Normal interval: 10 seconds; without a new result: 60 seconds. Stops when leaving the screen."), false);
+                label(tr("Число подписчиков обновляется, пока открыт канал или его профиль.", "The subscriber count updates while the channel or its profile is open."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("showProfileDetails", ids.isChecked()).putBoolean("disableStories", stories.isChecked()).putBoolean("autoRefreshChannelSubscribers", subscribers.isChecked()).apply();
@@ -525,11 +522,11 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case HIDDEN_DIALOGS:
-                label(tr("Скрытые пользователи (спойлер и маска)", "Hidden users (spoiler and mask)"), true);
-                label(tr("Маскирует имя и аватар в обычных личных диалогах и строках поиска, глушит обычные входящие уведомления. В обычном списке участников и поиске по нему вместо имени показывается маска. Текст и одиночные фото, видео, GIF, документы, аудио и стикеры закрываются локальной маской с раскрытием по нажатию; превью входящих сообщений скрываются в списке чатов. В групповых индикаторах набора имя заменяется маской. Фото и видео в общей сетке также закрываются маской. В альбомах документов маску можно раскрыть нажатием. При изменении списка полноэкранный просмотр может закрыться.", "Masks names and avatars in ordinary private dialog rows and search profile rows, and mutes ordinary incoming notifications. Ordinary member rows and member search use a hidden label. Text and standalone photos, videos, GIFs, documents, audio and stickers use a tap-to-reveal local cover; incoming previews are hidden in chat rows. Group typing labels use the hidden name. Photo/video grid tiles also use a local cover. Tap to reveal covered document album items. Changing the list may close fullscreen media."), false);
+                label(tr("Маскировка", "Masking"), true);
+                label(tr("Имя и фото будут скрыты, уведомления отключены. Чтобы увидеть скрытое сообщение или медиа, коснитесь его.", "Hides the name and photo and mutes notifications. Tap a masked message or media item to reveal it."), false);
                 button(tr("Настроить скрытых пользователей…", "Manage hidden users…"), () -> open(Page.MASK_USERS));
-                label(tr("Полное скрытие пользователей (исчезновение)", "Fully hidden users (disappearance)"), true);
-                label(tr("Исключает пользователя из обычного поиска профилей, автора и личный диалог из глобального поиска сообщений, основного списка чатов и обычных входящих уведомлений. В обычной истории скрывает отдельные входящие сообщения и загруженные цитаты скрытых авторов. Также скрывает участников во встроенном списке профиля группы, их входящие индикаторы набора текста и результаты поиска файлов, ссылок и музыки. Фото и видео в альбомах закрываются без удаления ячеек. Документы в альбомах закрыты без раскрытия. Строки участников скрыты в обычном списке и поиске по нему. Счётчики и экраны управления остаются без изменений.", "Excludes users from ordinary peer search, authors and private dialogs from global message search, the main chat list and ordinary incoming notifications. Ordinary history hides individual incoming messages and loaded replies to hidden authors. Also hides users in the inline group profile member list, their incoming typing indicators and file, link and music search results. Photo/video album tiles are covered without removing cells. Document album items stay covered. Ordinary member rows and member search results are hidden. Counts and management screens remain unchanged."), false);
+                label(tr("Полное скрытие", "Full hiding"), true);
+                label(tr("Убирает чат из списка и поиска, скрывает сообщения и отключает уведомления. Счётчики и списки управления могут выдать пользователя.", "Hides the chat in lists and search, hides messages and mutes notifications. Counts and management screens may still reveal the user."), false);
                 button(tr("Настроить полностью скрытых…", "Manage fully hidden users…"), () -> open(Page.FULL_USERS));
                 button(tr("Прежний фильтр диалогов", "Legacy dialog filter"), () -> open(Page.LEGACY_HIDDEN_DIALOGS));
                 break;
@@ -541,7 +538,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case LEGACY_HIDDEN_DIALOGS:
                 CheckBox hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
-                label(tr("Введите внутренние числовые ID из меню профиля: положительные для пользователей, отрицательные для чатов. Скрываются только результаты поиска по диалогу, не авторы внутри групп. История и серверные данные не изменяются.", "Enter internal numeric IDs from the profile menu: positive for users, negative for chats. Only search results belonging to those dialogs are hidden, not authors inside groups. History and server data are unchanged."), false);
+                label(tr("Введите ID из профиля. Для чата поставьте минус перед числом. Фильтр скрывает диалог в поиске, но не удаляет сообщения.", "Enter the ID from the profile. Use a minus sign for chats. The filter hides search results without deleting messages."), false);
                 EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
                 TextView dialogPreview = label("", false);
                 dialogPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -606,9 +603,9 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("disableNewsFeed",false,"Убрать ленту новостей и команды добавления каналов","Hide the news feed and add-to-feed actions");
                 instant("disableReactionNotifications",false,"Скрыть индикаторы непросмотренных реакций","Hide unread reaction indicators");
                 CheckBox compact = toggle(tr("Компактный список чатов", "Compact chat list"), prefs.getBoolean("compactChatList", false));
-                label(tr("Уменьшает высоту диалогов в списке, папках и архиве, в том числе у форумов и сообществ. После сохранения перезапустите клиент.", "Compact rows in dialogs, folders, archive, forum and community summaries. Restart after saving."), false);
+                label(tr("После сохранения перезапустите приложение.", "Restart the app after saving."), false);
                 CheckBox reactionEffects = toggle(tr("Отключить анимации реакций", "Disable reaction animations"), prefs.getBoolean("disableReactionAnimations", false));
-                label(tr("Отключает большие эмодзи, эффекты частиц и обычные встроенные эффекты реакций в чатах. Реакции отправляются как обычно; эффекты платных реакций, тегов, викторин, кубиков и историй не меняются.", "Disables large emoji, particle overlays and ordinary inline chat reaction effects. Reactions are sent normally; paid reaction, tag, quiz, dice and story effects are unchanged."), false);
+                label(tr("Реакции будут отправляться как обычно. Некоторые особые эффекты останутся.", "Reactions still work. Some special effects may remain."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("compactChatList", compact.isChecked()).putBoolean("disableReactionAnimations", reactionEffects.isChecked()).apply();
@@ -618,17 +615,15 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MEDIA:
                 label(tr("Просмотр и отправка медиа", "Media viewing and sending"), true);
                 CheckBox mediaFit = toggle(tr("Всегда открывать медиа по размеру экрана", "Always open media fit to screen"), MakuSettings.alwaysZoomMediaToScreen(context, userId));
-                label(tr("При выключении небольшие обычные фотографии открываются без увеличения сверх известного размера. Большие изображения вписываются в экран; ручной зум доступен. Видео и редактор работают штатно.", "When disabled, ordinary small photos do not upscale beyond their known dimensions. Large photos fit the screen; manual zoom remains available. Video and editor keep native behavior."), false);
+                label(tr("Без увеличения маленькие фото и видео откроются в исходном размере.", "Turn off to open small photos and videos at their original size."), false);
                 CheckBox mediaResolution = toggle(tr("Показывать разрешение медиа", "Show media resolution"), prefs.getBoolean("showMediaResolution", false));
-                label(tr("Добавляет размер фото или метаданные видео в просмотрщике сообщений и предпросмотре неизменённых локальных медиа перед отправкой.", "Adds photo dimensions or video metadata to the message viewer and unedited local media preview before sending."), false);
                 CheckBox mediaWheel = toggle(tr("Громкость колесом мыши", "Mouse wheel volume control"), prefs.getBoolean("videoVolumeWheel", false));
-                label(tr("Внешняя мышь регулирует системную громкость медиа при просмотре обычного видео. Жесты пальцем не меняются.", "An external mouse adjusts system media volume while viewing ordinary video. Touch gestures are unchanged."), false);
                 CheckBox fullscreenSelection = toggle(tr("Выделение медиа в просмотрщике", "Fullscreen media selection"), prefs.getBoolean("fullscreenMediaSelection", false));
-                label(tr("В обычном просмотрщике можно выделять фото и видео. Для 2–100 разрешённых медиа, включая целые загруженные фото- и видеоальбомы, доступна штатная пересылка. Выбор сохраняется в чате. Неполные альбомы и смешанное выделение остаются штатными в чате.", "Select photos and videos in the ordinary viewer. For 2–100 eligible media items, including complete loaded photo/video albums, use native forwarding. Selection is retained in the chat. Partial albums and mixed selections remain native in the chat."), false);
+                label(tr("Можно переслать до 100 фото и видео, а с расширенным выделением — до 1000.", "Forward up to 100 items, or 1,000 with expanded selection."), false);
                 CheckBox mediaExpand = toggle(tr("Расширенный предпросмотр отправки", "Expanded send preview"), prefs.getBoolean("expandMediaSendDialog", false));
-                label(tr("Расширяет предпросмотр и поле подписи до 6–8 строк при достаточном свободном месте, включая широкие альбомные окна. Учитывает клавиатуру, панель эмодзи и системные отступы. Лимит текста не меняется.", "Expands the preview and caption to 6–8 lines when enough free space is available, including wide landscape windows. Accounts for keyboard, emoji panel and system insets. The text limit is unchanged."), false);
+                label(tr("Больше места для фото и подписи.", "More room for the photo and caption."), false);
                 CheckBox mediaHd = toggle(tr("HD-фото по умолчанию", "HD photos by default"), prefs.getBoolean("sendMediaHighQuality", false));
-                label(tr("Включает штатное HD для обычных фото и максимальный штатный пресет для нового обычного видео в предпросмотре чата. Ручной выбор сохраняется. Размер и ограничения определяет Telegram Android.", "Uses native HD for ordinary photos and the highest native preset for a new ordinary video in chat preview. Manual choices remain. Telegram Android determines output size and limits."), false);
+                label(tr("Для видео также выбирается высокое качество. Его можно изменить перед отправкой.", "High quality also applies to videos. You can change it before sending."), false);
                 button(tr("Сохранить", "Save"), () -> {
                     if (!accountValid()) return;
                     prefs.edit().putBoolean("alwaysZoomMediaToScreen", mediaFit.isChecked()).putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).putBoolean("expandMediaSendDialog", mediaExpand.isChecked()).putBoolean("fullscreenMediaSelection", fullscreenSelection.isChecked()).apply();
@@ -638,9 +633,9 @@ public final class MakuSettingsActivity extends BaseFragment {
             case GHOST:
                 ghostControls(prefs);
                 label(tr("Что остаётся видимым", "What stays visible"), true);
-                label(tr("Отправка сообщений, другие устройства и сервер могут раскрыть активность. В секретных чатах и для исчезающих медиа действуют обычные отметки. После отключения режима чат может стать прочитанным.", "Sending messages, other devices and the server may reveal activity. Secret chats and disappearing media keep their usual read receipts. Turning the mode off may mark a chat as read."), false);
+                label(tr("Сообщения и другие устройства могут выдать вашу активность. В секретных чатах и у исчезающих медиа отметки сохраняются. После отключения чат может стать прочитанным.", "Messages and other devices can reveal your activity. Secret chats and disappearing media still use receipts. Turning this off may mark chats as read."), false);
                 label(tr("Последняя активность и время прочтения", "Last seen and read time"), true);
-                label(tr("Откройте настройки Telegram, чтобы выбрать видимость последней активности и доступное скрытие времени прочтения. Это не отключает отметки о прочтении сообщений.", "Open Telegram settings to choose last-seen visibility and available read-time privacy. This does not disable read acknowledgements."), false);
+                label(tr("Эта настройка Telegram меняет видимость времени, но не отключает отметки о прочтении.", "This Telegram setting controls timestamps. Read receipts still apply."), false);
                 button(tr("Настройки приватности Telegram", "Telegram privacy settings"), () -> {
                     if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()) return;
                     getContactsController().loadPrivacySettings();
@@ -649,7 +644,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     presentFragment(nativePrivacy);
                 });
                 label(tr("Истории", "Stories"), true);
-                label(tr("Официальный режим скрытого просмотра действует по условиям Telegram Premium и с серверным ограничением времени. Не включается автоматически.", "Official story stealth mode follows Telegram Premium eligibility and server time limits. It is not activated automatically."), false);
+                label(tr("Для скрытого просмотра нужен Telegram Premium. Режим включается отдельно и действует ограниченное время.", "Stealth Mode requires Telegram Premium. It is temporary and must be turned on separately."), false);
                 button(tr("Открыть режим историй Telegram", "Open Telegram story stealth mode"), () -> {
                     if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()
                             || getParentActivity() == null || getUserConfig().getCurrentUser() == null) return;
@@ -668,7 +663,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 final boolean repairStreamer = storedStreamerInvalid;
                 CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), MakuSettings.streamerMode(context, userId));
                 if (repairStreamer) label(tr("Повреждена настройка режима стримера. До явного сохранения поддерживаемые данные скрыты. Сохранение заменит только настройку режима стримера.", "Streamer preference is invalid. Supported data stays hidden until you explicitly save. Saving replaces only the streamer preference."), false);
-                label(tr("Скрывает истории на поддерживаемых экранах, сохраняя настройку профиля. В настройках скрывает имя, @username и напоминание с номером телефона. В списке аккаунтов и стандартном окне выбора вместо имён показывает номера слотов. Скрывает телефон в шапке настроек и обычных строках профиля, ID профиля и аватары в списках чатов, поиске, обычной истории, шапках, поддерживаемых списках контактов и участников, основном профиле, окне пересылки, быстрых контактах и заявках на вступление (включая предпросмотр). Используются непрозрачные заглушки. Системные уведомления о сообщениях и историях заменяются общим уведомлением без текста и имени. В меню сообщения виден только счётчик прочтений. В обычном списке реакций скрыты имена и фотографии, переходы к профилям отключены. Контакты телефона и результаты поиска по номеру скрыты. Приглашения из телефонной книги и отправка карточек через меню вложений недоступны. Имена на других экранах, сообщения, открытые фото, старые записи системной истории уведомлений, другие виды уведомлений и переходы могут раскрывать данные. Перезапустите клиент после изменения. Не является полной защитой при трансляции.", "Hides stories on supported screens without changing the saved preference. Masks the settings name, username and phone reminder. Settings and the standard account picker use numbered aliases. Hides the phone in the settings header and ordinary profile rows, profile IDs, and avatars in chat lists, search rows, ordinary history, chat headers, supported contacts/member lists, main profile views, share picker, quick contacts and member requests (including preview). Uses opaque placeholders. System message and story notifications are replaced with a generic alert without message text or sender. Message read receipts show counts only. The standard reaction list hides names and images and disables profile shortcuts. Phonebook and phone search rows are hidden. Phonebook invitations and the contact attachment picker are unavailable. Names elsewhere, messages, opened photos, existing OS notification history, other notification types and transitions may expose data. Restart the client after changing. Not complete protection while streaming."), false);
+                label(tr("Скрывает личные данные в настройках, списках и новых уведомлениях. Сообщения, открытые фото, имена на других экранах и старые уведомления могут остаться видны. Перед трансляцией перезапустите приложение и проверьте экран.", "Hides personal details in settings, lists and new notifications. Messages, open photos, names on other screens and earlier notifications may still be visible. Restart the app and check the screen before sharing."), false);
                 TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
                 streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 streamer.setOnCheckedChangeListener((view, checked) -> {
@@ -781,7 +776,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(d,w)->{if(accountValid())RecentReads.clear(userId);}).create()));
                 break;
             case ABOUT:
-                showAbout(context);
+                showAbout();
                 break;
             case PROFILES: VentryProfiles.render(this); break;
             case DESIGN: design(prefs); break;
@@ -1006,26 +1001,22 @@ public final class MakuSettingsActivity extends BaseFragment {
         label(tr("Чаты и профиль", "Chats and profile"), true);
         styleOption(prefs, "v3ChatStyle", "Стиль списка чатов", "Chat list style", false);
         styleOption(prefs, "v3ProfileStyle", "Стиль профиля", "Profile style", false);
-        label(tr("Акцент выделяет закреплённые чаты, аватары становятся скруглёнными. Чёрный фон в Telegram применяется к тёмным темам при повторном открытии экрана.",
-                "Pinned chats use the accent color and avatars gain rounded corners. Telegram applies black backgrounds to dark themes when screens reopen."), false);
+        label(tr("В тёмной теме чёрный фон появится при следующем открытии экрана.",
+                "In dark mode, reopen the screen to see the black background."), false);
         button(tr("Скрыть элементы интерфейса", "Hide interface elements"), () -> open(Page.CLEAN));
     }
 
     private void updates() {
-        brand("3.0.0  ·  Telegram 13.5.0");
+        brand(null);
         label(tr("Что нового", "What's new"), true);
-        label(tr("Режимы для работы и стримов, невидимка по таймеру и поиск отдельных настроек.",
-                 "Privacy and streaming presets, timed ghost mode and search for individual settings."), false);
-        label(tr("Чёрная тема, пять акцентов, настройка профиля и списка чатов.",
-                 "Black theme, five accent colors, new profile and chat list styles."), false);
-        label(tr("Очередь загрузок, диагностика, экономия энергии и перенос настроек.",
-                 "Download queue, diagnostics, power saving and settings transfer."), false);
+        label(tr("Упростили настройки и убрали лишние подписи.",
+                 "Simplified settings and removed unnecessary labels."), false);
         label(tr("Обновления", "Updates"), true);
         instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
         button(tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this, true));
-        button(tr("Выбрать APK на устройстве", "Choose an APK on this device"), () -> PortUpdater.pick(this));
-        label(tr("Проверка ищет доступные релизы на GitHub. Загрузка и установка требуют подтверждения.",
-                 "Checks for accessible GitHub releases. Download and installation require confirmation."), false);
+        button(tr("Обновить из файла", "Update from file"), () -> PortUpdater.pick(this));
+        label(tr("Загрузка и установка начнутся только после подтверждения.",
+                 "Downloads and installation require your confirmation."), false);
     }
 
     private TextView ghostHint(String text) {
@@ -1120,44 +1111,26 @@ public final class MakuSettingsActivity extends BaseFragment {
         return option;
     }
 
-    private void showAbout(Context context) {
-        String version;
-        try {
-            android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-            String name = info.versionName == null || info.versionName.isEmpty() ? "—" : info.versionName;
-            version = name + tr("  ·  Сборка ", "  ·  Build ") + code;
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            version = tr("Версия недоступна", "Version unavailable");
-        }
-        brand(version);
+    private void showAbout() {
+        brand(tr("Версия ", "Version ") + VentryRelease.VERSION);
         label(tr("Неофициальный клиент Telegram для Android.", "Unofficial Telegram client for Android."), false);
         label(tr("Обновления", "Updates"), true);
         instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
         label(tr("Загрузка начнётся только после подтверждения.", "Downloads require your confirmation."), false);
         action(R.drawable.msg_retry, tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this,true));
-        action(R.drawable.msg_download, tr("Выбрать APK на устройстве", "Choose an APK on this device"), () -> PortUpdater.pick(this));
-        label(tr("Для обновления нужны тот же пакет и совместимая подпись. У тестовых сборок ключи могут отличаться. Не удаляйте приложение, чтобы не потерять локальные данные.",
-                "Updates require the same package and a compatible signing identity. Test keys may differ. Do not uninstall the existing client or you may lose local data."), false);
+        action(R.drawable.msg_download, tr("Обновить из файла", "Update from file"), () -> PortUpdater.pick(this));
         label(tr("О приложении", "About"), true);
         action(R.drawable.msg_info, tr("Лицензии и исходный код", "Licenses and source code"), () -> open(Page.CREDITS));
-        action(R.drawable.msg_openin, tr("Релизы на GitHub", "Releases on GitHub"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
-        action(R.drawable.msg_openin, tr("Тестовые сборки", "Test builds"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml"));
-        label(tr("Для доступа к GitHub может потребоваться вход. Тестовые сборки публикуются отдельно от релизов.",
-                "You may need to sign in to GitHub. A CI build is not a release."), false);
+        action(R.drawable.msg_openin, tr("История версий", "Version history"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/releases"));
     }
 
     private void showCredits() {
         brand(tr("Открытый код", "Open source"));
         label(tr("Лицензия", "License"), true);
-        label(tr("Условия использования, изменения и распространения исходного кода доступны по ссылкам ниже.",
-                "See the links below for terms of use, modification and distribution."), false);
         action(R.drawable.msg_openin, "GNU GPL v3", () -> openAboutLink("https://www.gnu.org/licenses/gpl-3.0.html"));
         label(tr("Исходный код", "Source code"), true);
         action(R.drawable.ventry_glyph, "VentryGram", () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android"));
         action(R.drawable.msg_openin, "Telegram Android", () -> openAboutLink("https://github.com/TelegramMessenger/Telegram-Android"));
-        label(tr("Сведения об авторах, лицензиях и сторонних компонентах приведены в репозиториях проектов.",
-                "See the project repositories for contributors, licenses and third-party notices."), false);
     }
 
     private void openAboutLink(String url) {
@@ -1177,7 +1150,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         enabled.setOnCheckedChangeListener((v, checked) -> {
             if (accountValid() && !syncingHiddenToggle && !MakuSettings.streamerMode(context, userId)) MakuSettings.setHiddenUsersEnabled(context, userId, mode, checked);
         });
-        label(tr("Добавляйте по @username или положительному ID. Изменения сохраняются сразу. Для нового глобального поиска повторите запрос.", "Add by @username or positive user ID. Changes save immediately. Restart a global search to refresh results."), false);
+        label(tr("Введите @username или ID пользователя. Изменения сохраняются сразу.", "Enter a username or user ID. Changes are saved automatically."), false);
         EditText identifier = field("@username / ID", "", 64);
         identifier.setSaveEnabled(false);
         // Keep the add control above the list, as in Desktop.
@@ -1198,7 +1171,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         sortButton.setAllCaps(false);
         sortButton.setText(hiddenSortLabel(sort[0]));
         content.addView(sortButton, new LinearLayout.LayoutParams(-1, -2));
-        label(tr("Неизвестный @username можно проверить через Telegram вручную. Отправляется только выбранный username, не весь список. Поиск по неизвестному числовому ID не выполняется.", "An unknown @username can be checked manually via Telegram. Only the chosen username is sent, not the full list. Unknown numeric IDs are not resolved."), false);
+        label(tr("Для проверки Telegram получит только выбранное имя пользователя.", "Only the selected username is sent to Telegram for verification."), false);
         TextView lookupStatus = label("", false);
         lookupStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         TextView count = label("", false);
@@ -1543,7 +1516,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case RAW_INPUT_TOO_LONG:
                 return tr("Список правил слишком длинный.", "The rule list is too long.");
             case RULE_TOO_LONG:
-                return tr("Правило превышает 256 символов UTF-16 после нормализации.", "A rule exceeds 256 UTF-16 code units after normalization.");
+                return tr("Сократите правило до 256 символов.", "Shorten the rule to 256 characters.");
             case TOO_MANY_RULES:
                 return tr("Допускается не более 256 правил.", "At most 256 rules are allowed.");
             default:
@@ -1561,17 +1534,17 @@ public final class MakuSettingsActivity extends BaseFragment {
                 configuredPhoneHidden, configuredProfileVisible, streamer);
         boolean phoneHidden = (visibility & PrivacyPolicy.PHONE_HEADER_HIDDEN) != 0;
         boolean profileIdVisible = (visibility & PrivacyPolicy.PROFILE_ID_VISIBLE) != 0;
-        return tr("Предпросмотр: видимость после сохранения", "Preview: visibility after saving") + "\n"
-                + tr("Истории: ", "Stories: ")
+        return tr("После сохранения", "After saving") + "\n"
+                + tr("Истории · ", "Stories · ")
                 + (streamer ? tr("скрыты", "hidden") : tr("по настройке профиля", "profile preference")) + "\n"
-                + tr("Номер телефона в шапке настроек: ", "Phone number in settings header: ")
+                + tr("Номер в настройках · ", "Number in settings · ")
                 + (phoneHidden ? tr("скрыт", "hidden") : tr("виден", "visible")) + "\n"
-                + tr("ID в меню профиля: ", "ID in profile menu: ")
+                + tr("ID профиля · ", "Profile ID · ")
                 + (profileIdVisible ? tr("виден", "visible") : tr("скрыт", "hidden")) + "\n"
-                + tr("Телефонные строки профиля: ", "Profile phone rows: ")
-                + (streamer ? tr("скрыты", "hidden") : tr("штатные", "native")) + "\n"
-                + tr("Аватары в поддерживаемых списках: ", "Avatars in supported lists: ")
-                + (streamer ? tr("заглушки", "placeholders") : tr("штатные", "native"));
+                + tr("Телефон в профиле · ", "Phone in profile · ")
+                + (streamer ? tr("скрыт", "hidden") : tr("по настройкам Telegram", "as in Telegram")) + "\n"
+                + tr("Фото в списках · ", "Photos in lists · ")
+                + (streamer ? tr("скрыты", "hidden") : tr("как в Telegram", "as in Telegram"));
     }
     private String title() {
         switch (page) {
@@ -1655,12 +1628,12 @@ public final class MakuSettingsActivity extends BaseFragment {
         if (style != null && style.index != 0)
             banner.setColorFilter(new android.graphics.PorterDuffColorFilter(
                     (VentryStyle.DAY[style.index] & 0x00ffffff) | 0x9a000000, android.graphics.PorterDuff.Mode.SRC_ATOP));
-        identity.setMinimumHeight(dp(108));
+        identity.setMinimumHeight(dp(subtitle == null ? 90 : 108));
         if (page == Page.HOME) {
             identity.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
                     banner, round(Color.WHITE, 22, 22)));
             identity.setOnClickListener(v -> open(Page.ABOUT));
-            identity.setContentDescription("VentryGram. " + subtitle + ". " + tr("О клиенте", "About the app"));
+            identity.setContentDescription("VentryGram. " + tr("О клиенте", "About the app"));
             identity.setFocusable(true);
         } else {
             identity.setBackground(banner);
@@ -1671,15 +1644,14 @@ public final class MakuSettingsActivity extends BaseFragment {
         words.setPaddingRelative(dp(21), dp(18), dp(12), dp(18));
         TextView name = type("VentryGram", 28, Color.WHITE, true);
         name.setLetterSpacing(-0.035f);
-        TextView byline = type(subtitle, 14, 0xffd9e7ff, false);
-        byline.setPaddingRelative(0, dp(5), 0, 0);
+        words.addView(name);
         if (page == Page.HOME) {
             android.graphics.drawable.Drawable arrow = content.getContext().getDrawable(R.drawable.settings_arrow).mutate();
             arrow.setTint(0xffd9e7ff);
             arrow.setBounds(0, 0, dp(8), dp(12));
             arrow.setAutoMirrored(true);
-            byline.setCompoundDrawablesRelative(null, null, arrow, null);
-            byline.setCompoundDrawablePadding(dp(7));
+            name.setCompoundDrawablesRelative(null, null, arrow, null);
+            name.setCompoundDrawablePadding(dp(9));
         }
         if (style != null && style.glass) {
             // Blur just the translucent highlight. Text and the vector mark remain crisp.
@@ -1703,8 +1675,11 @@ public final class MakuSettingsActivity extends BaseFragment {
             rim.setBackground(highlight);
             identity.addView(rim, new FrameLayout.LayoutParams(glass));
         }
-        words.addView(name);
-        words.addView(byline);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView byline = type(subtitle, 14, 0xffd9e7ff, false);
+            byline.setPaddingRelative(0, dp(5), 0, 0);
+            words.addView(byline);
+        }
         LinearLayout column = new LinearLayout(content.getContext());
         column.addView(words, new LinearLayout.LayoutParams(0, -2, 0.72f));
         column.setWeightSum(1f);
@@ -1949,7 +1924,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case DOWNLOADS: return tr("Скорость, очередь и трафик", "Speed, queue and data usage");
             case DIAGNOSTICS: return tr("Подключение и плавность", "Connection and rendering");
             case PERFORMANCE: return tr("Частота экрана и экономия энергии", "Refresh rate and power saving");
-            case UPDATES: return tr("Версия и список изменений", "Version and changelog");
+            case UPDATES: return tr("Что нового", "What’s new");
             case ABOUT: return tr("Версия, обновления, лицензии", "Version, updates, licenses");
             default: return "";
         }

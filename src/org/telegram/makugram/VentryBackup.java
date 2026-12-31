@@ -44,15 +44,15 @@ public final class VentryBackup {
 
     public static void render(MakuSettingsActivity host) {
         host.label(host.tr("Что сохраняется", "What gets saved"), true);
-        host.label(host.tr("Оформление, закреплённые разделы, настройки меню, медиа и производительности. Файл можно перенести на другое устройство.",
-                "Appearance, pinned sections, menus, media and performance preferences. You can move the file to another device."), false);
+        host.label(host.tr("Оформление, закреплённые разделы, настройки меню, медиа и производительности.",
+                "Appearance, pinned sections, menus, media and performance settings."), false);
         host.button(host.tr("Сохранить в файл", "Save to file"), () -> pick(host, EXPORT));
         host.button(host.tr("Восстановить из файла", "Restore from file"), () -> pick(host, IMPORT));
         host.label(host.tr("Приватность", "Privacy"), true);
-        host.label(host.tr("Копия не содержит аккаунты, переписку, ключи входа, скрытые чаты или профили приватности. При восстановлении меняются только параметры из файла и только для текущего аккаунта.",
-                "No accounts, messages, credentials, hidden chats or privacy profiles are included. Restore only updates the settings in the file for the current account."), false);
-        host.label(host.tr("Файл хранится в открытом виде. Выберите локальную папку и используйте только собственные копии.",
-                "The file is plain text. Choose a local folder and restore only your own backups."), false);
+        host.label(host.tr("Аккаунты, переписка и настройки приватности в копию не входят. Восстановление затронет только текущий аккаунт.",
+                "Accounts, messages and privacy settings are excluded. Only this account will change."), false);
+        host.label(host.tr("Файл не зашифрован. Храните его в надёжном месте и открывайте только свои копии.",
+                "The file is unencrypted. Store it safely and open only your own backups."), false);
         host.button(host.tr("Проверить копию без сохранения", "Test backup without saving"), () -> {
             if (!active(host)) return;
             try {

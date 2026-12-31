@@ -16,7 +16,7 @@ public final class SettingsCategorySearch {
             case "DOWNLOADS": return "загрузки файлы скорость очередь трафик сеть хранилище downloads files speed queue data usage storage";
             case "DIAGNOSTICS": return "диагностика показатели память нагрузка diagnostics readings memory performance";
             case "PERFORMANCE": return "производительность облегчённый режим энергосбережение батарея прокрутка частота performance lite power saving battery scroll refresh rate";
-            case "UPDATES": return "обновления журнал изменений проверить версия updates changelog releases check daily version apk";
+            case "UPDATES": return "обновления журнал изменений проверить файл updates changelog releases check daily file apk";
             case "GHOST": return "невидимка невидимки инкогнито онлайн прочтение галочки набор текста прослушивание просмотры историй ghost stealth online presence read receipts typing played stories";
             case "PRIVACY": return "приватность безопасность телефон номер блокировки заблокированные privacy security phone number blocked";
             case "HIDDEN_DIALOGS": return "скрытие пользователей фильтр диалогов маскировка hidden users mask full search filter";
@@ -33,7 +33,7 @@ public final class SettingsCategorySearch {
             case "PROFILE": return "профиль информация истории подписчики id profile info stories subscribers";
             case "MODERATION": return "модерация заявки бан участники группы администратор moderation members requests admin group ban";
             case "TOOLS": return "поиск переписок постов каналов медиа статистика очистка search chats posts channels media statistics cleanup";
-            case "ABOUT": return "о клиенте версия обновления лицензии исходники сборки about version updates licenses source builds github apk ventrygram";
+            case "ABOUT": return "о клиенте версия обновления лицензии исходники about version updates licenses source github apk ventrygram";
             default: return "";
         }
     }

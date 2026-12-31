@@ -52,7 +52,7 @@ final class VentrySearch {
         new Entry("DOWNLOADS", "Очередь и недавние файлы", "Queue and recent files"),
         new Entry("DOWNLOADS", "Статистика трафика", "Data usage"),
         new Entry("DOWNLOADS", "Данные и память", "Data and storage"),
-        new Entry("DIAGNOSTICS", "Память и отрисовка", "Memory and rendering"),
+        new Entry("DIAGNOSTICS", "Память и плавность", "Memory and smoothness"),
         new Entry("DIAGNOSTICS", "Заряд и нагрев", "Battery and heat"),
         new Entry("DIAGNOSTICS", "Ошибки передачи", "Transfer errors"),
         new Entry("DIAGNOSTICS", "Соединение", "Connection"),

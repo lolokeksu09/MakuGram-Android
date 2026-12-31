@@ -211,6 +211,14 @@ public final class PrivacyCheck extends Instrumentation {
                 "boosty.to", "youtube.com", "поддержать автора", "support the original author"}) {
             check(!text.contains(token), "old label or promotion on " + name);
         }
+        for (String token : new String[]{"сборка ", " · build ", "тестовые сборки", "test builds", "a ci build",
+                "telegram 13.", "utf-16", "память java", "java heap", "ventrygram 3", "тестовых сборок"}) {
+            check(!text.contains(token), "developer label on " + name + " (" + token + ")");
+        }
+        if ("HOME".equals(name) || "UPDATES".equals(name)) {
+            check(!java.util.regex.Pattern.compile("[0-9]+[.][0-9]+[.][0-9]+").matcher(text).find(),
+                    "version outside About on " + name);
+        }
     }
 
     private static void checkSettingsCopy(View view, String name) {

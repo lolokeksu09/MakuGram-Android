@@ -1,8 +1,11 @@
 """Configure the separate, non-debuggable owner APK without changing the protocol version."""
 from pathlib import Path
 import sys
+import re
 
-VERSION = "3.0.0"
+# Use the same version on the About page and in the standalone package.
+_RELEASE = Path(__file__).resolve().parents[1] / "src/org/telegram/makugram/VentryRelease.java"
+VERSION, = re.findall(r'(?m)^    static final String VERSION = "([0-9]+[.][0-9]+[.][0-9]+)";$', _RELEASE.read_text())
 APP = "dev.ventry.gram"
 CERT = "359c0e70b962ae19bf8b0866c4aaf14ed9d791806a3e44f97d2d1d34e7b4488e"
 

@@ -202,10 +202,12 @@ def settings(src):
 
 
 def labels(src):
-    src = change(src, 'Добавляет поиск по автору в меню обычного сообщения группы. Использует штатный поиск Telegram; анонимные авторы и скрытые сообщения исключены.', 'Поиск по автору в группах и форумах. В открытой теме поиск ограничен этой темой. Для анонимных авторов и скрытых сообщений недоступен.')
-    src = change(src, 'Adds author search to ordinary group-message menus. Uses native Telegram search; anonymous authors and hidden messages are excluded.', 'Search by author in groups and forums. In a topic, results stay within that topic. Hidden messages and anonymous authors are excluded.')
-    src = change(src, 'Показывает статус рядом с именем, если известна дата вступления. Применяется при повторном открытии чата; неизвестные даты не угадываются.', 'Метка появится, если Telegram передал дату вступления участника. Список участников можно открыть в профиле группы.')
-    return change(src, 'Shows a badge next to the name when a join date is available. Reopen the chat to apply; unknown dates are not inferred.', 'The badge requires a join date from Telegram. You can open the member list from the group profile.')
+    # Settings own the copy, the overlay only checks for the corresponding controls.
+    for key in ('Найти сообщения этого автора', 'In a topic, results stay within that topic.',
+                'Метка появится, если известна дата вступления.', 'The badge appears if the join date is known.'):
+        if src.count(key) != 1:
+            raise ValueError('author120: missing or ambiguous settings label')
+    return src
 
 
 def apply(root):
