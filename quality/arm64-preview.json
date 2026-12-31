@@ -1,16 +1,16 @@
 [
   {
-    "artifact": 18322095767,
-    "revision": "5b71c9903e4bc72413f2458a062c2e67d469186d",
-    "sha256": "b7b5612a6bb9736ebb039cb41c000a96a39f27219d4d62d0d0ed2593ffe05fb3",
-    "package": "dev.ventry.makugram.preview135.web",
-    "version": "13.5.0"
-  },
-  {
     "artifact": 18325329222,
     "revision": "a0fdc750a481b0f5556813b520685fd17586bd86",
     "sha256": "8a545c4b523fc46d0b1a79fd4bd40255c9076bf69932e1b9a58b550ba7f20ff2",
     "package": "dev.ventry.ventrygram.web",
+    "version": "13.5.0"
+  },
+  {
+    "artifact": 18328630385,
+    "revision": "6e5a8021ba1a6659d5a80433f7fb7f14a385b487",
+    "sha256": "2b3fcf9387263ed038361e2b48c6720ba1266fbfa69ecfd02b022c6e44428813",
+    "package": "dev.ventry.ventrygram.v2.web",
     "version": "13.5.0"
   }
 ]
