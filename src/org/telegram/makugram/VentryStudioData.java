@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Only these six bounded numbers cross the SAF boundary. No account data or arbitrary preferences. */
+/** Only bounded style settings cross the SAF boundary. No account data or arbitrary preferences. */
 final class VentryStudioData {
     static final String[] NAMES = {"Graphite", "Midnight", "Obsidian", "Glacier", "Ventry Glass"};
     static final int[] MIN = {4, 55, 40, 0}, MAX = {28, 100, 56, 150};
@@ -18,7 +18,13 @@ final class VentryStudioData {
     private static final Pattern FILE = Pattern.compile("VentryGram Theme 1\\r?\\n"
             + "preset=([1-5])\\r?\\naccent=([0-4])\\r?\\nradius=([0-9]{1,2})\\r?\\n"
             + "opacity=([0-9]{1,3})\\r?\\navatar=([0-9]{1,2})\\r?\\nmotion=([0-9]{1,3})\\r?\\n?");
+    private static final Pattern EXTRA = Pattern.compile("hex=(-|[0-9A-Fa-f]{6})\\r?\\nshape=([0-2])\\r?\\ntabs=([0-2])\\r?\\n"
+            + "density=([0-2])\\r?\\nin=([0-9]|1[0-7])\\r?\\nout=([0-9]|1[0-7])\\r?\\n"
+            + "spacing=([0-6])\\r?\\nmini=([01])\\r?\\nclock=([0-2])\\r?\\n?");
     final int preset, accent;
+    int hex = -1, shape, navigation, density, inBubble = 12, outBubble = 12, spacing, clock;
+    boolean mini;
+    boolean legacy; // v1 documents never owned the global compact-list preference.
     final int[] values;
 
     VentryStudioData(int preset, int accent, int... settings) {
@@ -37,11 +43,37 @@ final class VentryStudioData {
     }
 
     VentryStudioData copy() {
-        return new VentryStudioData(preset, accent, values);
+        return copyOptions(new VentryStudioData(preset, accent, values));
+    }
+
+    VentryStudioData copyOptions(VentryStudioData next) {
+        next.hex = hex;
+        next.shape = shape;
+        next.navigation = navigation;
+        next.density = density;
+        next.inBubble = inBubble;
+        next.outBubble = outBubble;
+        next.spacing = spacing;
+        next.mini = mini;
+        next.clock = clock;
+        return next;
+    }
+
+    static int parseHex(String text) {
+        String code = text.trim();
+        if (code.startsWith("#")) code = code.substring(1);
+        return code.matches("[A-Fa-f0-9]{6}") ? Integer.parseInt(code, 16) : -1;
+    }
+
+    String hexLabel() {
+        return hex < 0 ? "-" : String.format(java.util.Locale.ROOT, "%06X", hex);
     }
 
     boolean matches(VentryStudioData other) {
-        return preset == other.preset && accent == other.accent && java.util.Arrays.equals(values, other.values);
+        return preset == other.preset && accent == other.accent && java.util.Arrays.equals(values, other.values)
+                && hex == other.hex && shape == other.shape && navigation == other.navigation
+                && density == other.density && inBubble == other.inBubble && outBubble == other.outBubble
+                && spacing == other.spacing && mini == other.mini && clock == other.clock;
     }
 
     // Same sRGB interpolation as the native chat_outBubble in design20.py.
@@ -56,9 +88,15 @@ final class VentryStudioData {
     }
 
     byte[] encode() {
-        return ("VentryGram Theme 1\npreset=" + preset + "\naccent=" + accent
+        // Original documents remain byte-for-byte compatible with Studio 1.
+        boolean v2 = hex >= 0 || shape != 0 || navigation != 0 || density != 0
+                || inBubble != 12 || outBubble != 12 || spacing != 0 || mini || clock != 0;
+        String extra = v2 ? "hex=" + hexLabel() + "\nshape=" + shape + "\ntabs=" + navigation
+                + "\ndensity=" + density + "\nin=" + inBubble + "\nout=" + outBubble
+                + "\nspacing=" + spacing + "\nmini=" + (mini ? "1" : "0") + "\nclock=" + clock + "\n" : "";
+        return ("VentryGram Theme " + (v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
                 + "\nradius=" + values[0] + "\nopacity=" + values[1] + "\navatar=" + values[2]
-                + "\nmotion=" + values[3] + "\n").getBytes(StandardCharsets.US_ASCII);
+                + "\nmotion=" + values[3] + "\n" + extra).getBytes(StandardCharsets.US_ASCII);
     }
 
     static VentryStudioData decode(InputStream input) throws IOException {
@@ -72,12 +110,34 @@ final class VentryStudioData {
             size += read;
         }
         if (size == buffer.length) throw new IOException();
-        Matcher m = FILE.matcher(new String(buffer, 0, size, StandardCharsets.US_ASCII));
+        String source = new String(buffer, 0, size, StandardCharsets.US_ASCII);
+        Matcher extra = null;
+        if (source.startsWith("VentryGram Theme 2")) {
+            int split = source.indexOf("\nhex=");
+            if (split < 0) throw new IOException();
+            extra = EXTRA.matcher(source.substring(split + 1));
+            if (!extra.matches()) throw new IOException();
+            source = source.substring(0, split + 1).replace("Theme 2", "Theme 1");
+        }
+        Matcher m = FILE.matcher(source);
         if (!m.matches()) throw new IOException();
         try {
-            return new VentryStudioData(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+            VentryStudioData result = new VentryStudioData(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
                     Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)),
                     Integer.parseInt(m.group(5)), Integer.parseInt(m.group(6)));
+            result.legacy = extra == null;
+            if (extra != null) {
+                result.hex = parseHex(extra.group(1));
+                result.shape = Integer.parseInt(extra.group(2));
+                result.navigation = Integer.parseInt(extra.group(3));
+                result.density = Integer.parseInt(extra.group(4));
+                result.inBubble = Integer.parseInt(extra.group(5));
+                result.outBubble = Integer.parseInt(extra.group(6));
+                result.spacing = Integer.parseInt(extra.group(7));
+                result.mini = extra.group(8).equals("1");
+                result.clock = Integer.parseInt(extra.group(9));
+            }
+            return result;
         } catch (IllegalArgumentException invalid) {
             throw new IOException(invalid);
         }

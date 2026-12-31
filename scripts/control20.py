@@ -61,7 +61,7 @@ def dialogs(source):
 
 
 def stories(source):
-    anchor = '    public void refreshVentryLogo(boolean styled) {'
+    anchor = '    public void refreshVentryLogo() {'
     return once(source, anchor, """    public android.view.View ventryHeaderLogo() {
         return telegramLogoView != null && telegramLogoView.isShown() && telegramLogoView.getAlpha() > .5f
                 ? telegramLogoView : null;

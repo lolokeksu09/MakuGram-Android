@@ -84,6 +84,9 @@ public final class VentryControl {
         VentryFocus.quick(page, p);
         page.action(R.drawable.msg_recent, page.tr("Расписание фокуса", "Focus schedule"), () -> page.openV3("FOCUS"));
         page.label(page.tr("Персональное", "Personal"), true);
+        page.action(R.drawable.msg_list, page.tr("Переключить набор", "Quick switch"),
+                () -> page.openSetting("BACKUP", page.tr("Мои наборы", "My presets"), "back-presets"));
+        page.action(R.drawable.msg_discussion, page.tr("Инструменты чатов", "Chat tools"), () -> page.openV3("WORKSPACE"));
         page.action(R.drawable.msg_colors, "Ventry Studio", () -> page.openV3("STUDIO"));
         page.action(R.drawable.msg_secret, "Ventry Vault", () -> page.openV3("VAULT"));
         page.action(R.drawable.msg_stats, "Ventry Insights", () -> page.openV3("INSIGHTS"));

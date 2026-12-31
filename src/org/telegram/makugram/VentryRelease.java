@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /** Only the stable Android distribution has the permanent update identity. */
 final class VentryRelease {
     private VentryRelease() {}
-    static final String VERSION = "2.1";
+    static final String VERSION = "3.0";
     static final String PACKAGE = "dev.ventry.gram.web";
     private static final String DOWNLOAD = "https://github.com/lolokeksu09/MakuGram-Android/releases/download/";
     private static final String PART = "(?:0|[1-9][0-9]{0,8})";
@@ -26,7 +26,7 @@ final class VentryRelease {
         int patch = parts.length == 3 ? Integer.parseInt(parts[2]) : 0;
         // The four signed previews 3.0.0–3.0.3 preceded the 1.0 numbering reset.
         // Keep their order, but never offer them to a stable installation.
-        boolean preview = major == 3 && minor == 0 && patch <= 3;
+        boolean preview = parts.length == 3 && major == 3 && minor == 0 && patch <= 3;
         int series = major == 0 ? 0 : preview ? 1 : 2;
         return new int[]{series, major, minor, patch};
     }

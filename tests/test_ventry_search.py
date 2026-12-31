@@ -25,7 +25,7 @@ class VentrySearchTest(unittest.TestCase):
         index = (SRC / 'VentrySearch.java').read_text(encoding='utf-8')
         source = (SRC / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
         pages = set(re.search(r'enum Page\s*\{([^}]+)', source).group(1).replace(',', ' ').split())
-        rows = re.findall(r'new Entry\("([^"]+)", "([^"]+)", "([^"]+)"\)', index)
+        rows = re.findall(r'new Entry\("([^"]+)", "([^"]+)", "([^"]+)"(?:, "[^"]+")?\)', index)
         self.assertEqual(len(rows), len(set(rows)))
         self.assertFalse(set(page for page, _, _ in rows) - pages)
         labels = {(ru, en) for _, ru, en in rows}
@@ -62,6 +62,13 @@ class Probe {
         assert hits.get(0)[1].equals(label) : query + " -> " + hits.get(0)[1];
     }
     public static void main(String[] args) {
+        first("умные папки", false, "WORKSPACE", "Smart folders");
+        first("История версий", false, "SUPPORT", "Version history");
+        first("сброс настроек", false, "BACKUP", "Reset settings");
+        first("quick switch", true, "BACKUP", "Переключить набор");
+        first("Message gap", true, "STUDIO", "Интервал сообщений");
+        assert "studio-hex".equals(VentrySearch.hits("hex", true).get(0)[2]);
+        assert "format_copy".equals(VentrySearch.hits("Copy in editor", false).get(0)[2]);
         first("AMOLED", true, "DESIGN", "Чёрный фон AMOLED");
         first("amoeld", false, "DESIGN", "AMOLED black");
         first("фьщдув", false, "DESIGN", "AMOLED black");

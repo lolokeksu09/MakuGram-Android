@@ -94,8 +94,11 @@ public final class PortUpdater {
         final String checked=beta?"updateCheckBeta":"updateCheck", seen=beta?"updateSeenBeta":"updateSeen";
         if(!manual){
             try{
-                long elapsed=System.currentTimeMillis()-pref.getLong(checked,0);
-                if(elapsed>=0 && elapsed<86400000L)return;
+                long now = System.currentTimeMillis();
+                long success = now - pref.getLong(checked + "Success", 0);
+                long elapsed = now - pref.getLong(checked, 0);
+                if (success >= 0 && success < 86400000L) return;
+                if (elapsed >= 0 && elapsed < 1800000L) return;
             }catch(ClassCastException invalid){return;}
         }
         if(!busy.compareAndSet(false,true)){if(manual)notice(host,"Проверка уже идёт","Update in progress");return;}
@@ -116,6 +119,11 @@ public final class PortUpdater {
                 boolean arm64=Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
                 String json=body.toString("UTF-8");
                 JSONObject rel=selectRelease(beta?new JSONArray(json):new JSONArray().put(new JSONObject(json)),beta,arm64);
+                pref.edit().putLong(checked + "Success", System.currentTimeMillis()).apply();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (valid(p, user, host) && p instanceof MakuSettingsActivity settings)
+                        settings.updateCheckLabel();
+                });
                 if(rel==null){
                     if(manual)notice(host,"Подходящих обновлений нет", "No compatible updates available");
                     return;

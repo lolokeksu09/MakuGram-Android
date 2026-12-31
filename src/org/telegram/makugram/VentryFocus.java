@@ -14,6 +14,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.tlgen.TLGen_Dialog;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
@@ -29,7 +37,16 @@ public final class VentryFocus {
     private static final int ALL_DAYS = VentryControlPolicy.EVERY_DAY;
     private static final int[] DURATIONS = {15, 30, 60, 120, 240};
     private static final String ENABLED = "v20FocusEnabled", START = "v20FocusStart", END = "v20FocusEnd";
-    private static final int[] FROM = {540, 1080, 1320}, TO = {1080, 1320, 420};
+    private static final int[] FROM = {540, 1080, 1320, 720}, TO = {1080, 1320, 420, 780};
+    private static final String OPTIONS = "v30FocusOptions";
+    private static final String EXCEPTIONS = "v30FocusExceptions";
+
+    private static int options(SharedPreferences p, int mode) {
+        if (p == null || mode < 0 || mode >= FROM.length) return 0;
+        int original = VentryControlPolicy.EFFECTS[mode];
+        int value = p.getInt(OPTIONS + mode, original);
+        return value >= 0 && value <= VentryControlPolicy.ALL_EFFECTS ? value : original;
+    }
 
     private static int manual(SharedPreferences p, long now) {
         int mode = p.getInt(MODE, 0);
@@ -62,8 +79,12 @@ public final class VentryFocus {
     }
 
     public static boolean hide(int account, int effect) {
-        int mode = current(account);
-        return mode >= 0 && (VentryControlPolicy.EFFECTS[mode] & effect) != 0;
+        try {
+            SharedPreferences p = VentryControl.prefs(account);
+            return (options(p, active(p, System.currentTimeMillis())) & effect) != 0;
+        } catch (ClassCastException corrupted) {
+            return false;
+        }
     }
 
     /** One callback per visible chat list or settings panel. Re-evaluate the wall clock on resume. */
@@ -109,8 +130,141 @@ public final class VentryFocus {
             case 0: return page.tr("Работа", "Work");
             case 1: return page.tr("Отдых", "Relax");
             case 2: return page.tr("Сон", "Sleep");
+            case 3: return page.tr("Мой режим", "Custom");
             default: return page.tr("Выключен", "Off");
         }
+    }
+
+    /** Notification workers can process messages for a different account than the foreground one. */
+    public static boolean silence(int account, long dialog, boolean personal, boolean mention) {
+        if (dialog == 0 || dialog == 777000L || dialog == 489000L || dialog == 489001L) return false;
+        long user = Port120.owner(account);
+        if (user <= 0 || ApplicationLoader.applicationContext == null) return false;
+        try {
+            SharedPreferences p = HiddenStore.prefs(ApplicationLoader.applicationContext, user);
+            int mode = active(p, System.currentTimeMillis());
+            return VentryControlPolicy.silence(options(p, mode), personal, mention)
+                    && !exceptions(p).contains(Long.toString(dialog)) && Port120.owner(account) == user;
+        } catch (ClassCastException invalid) {
+            return false;
+        }
+    }
+
+    private static Set<String> exceptions(SharedPreferences p) {
+        return p.getStringSet(EXCEPTIONS, Collections.emptySet());
+    }
+
+    private static boolean eligible(int account, long owner, long did) {
+        if (did == owner || did == 777000L || did == 489000L || did == 489001L
+                || (!DialogObject.isUserDialog(did) && !DialogObject.isChatDialog(did))
+                || MakuDialogs.isSecret(account, did)) return false;
+        if (did > 0) for (HiddenUsers.Mode mode : HiddenUsers.Mode.values()) {
+            HiddenUsers hidden = MakuSettings.activeHiddenUsers(ApplicationLoader.applicationContext, owner, mode);
+            if (MakuSettings.matchesHiddenPeer(hidden, account, owner, did)) return false;
+        }
+        return true;
+    }
+
+    private static void chooseExceptions(MakuSettingsActivity page, SharedPreferences p) {
+        int account = page.getCurrentAccount();
+        if (!live(page, p) || MakuSettings.streamerForAccount(page.content.getContext(), account)) return;
+        Set<String> before = new HashSet<>(exceptions(p)), updated = new HashSet<>(before);
+        Set<Long> known = new HashSet<>();
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<Long> peers = new ArrayList<>();
+        MessagesController controller = MessagesController.getInstance(account);
+        for (int folder = 0; folder <= 1; folder++) {
+            for (TLGen_Dialog row : controller.getDialogs(folder)) {
+                if (row == null || !known.add(row.id) || !eligible(account, page.userId, row.id)) continue;
+                String name = DialogObject.getName(account, row.id);
+                if (name == null || name.isEmpty()) continue;
+                names.add(name);
+                peers.add(row.id);
+            }
+        }
+        AlertDialog.Builder chooser = new AlertDialog.Builder(page.getParentActivity())
+                .setTitle(page.tr("Исключения для всех режимов", "Exceptions for all modes"))
+                .setNegativeButton(android.R.string.cancel, null);
+        if (!before.isEmpty()) {
+            chooser.setNeutralButton(page.tr("Убрать все", "Clear all"), (d, index) -> {
+                if (!live(page, p) || !before.equals(exceptions(p))) return;
+                p.edit().remove(EXCEPTIONS).apply();
+                page.refreshV3();
+            });
+        }
+        if (names.isEmpty()) {
+            chooser.setMessage(page.tr("Нет доступных чатов", "No chats available"));
+        } else {
+            boolean[] checked = new boolean[peers.size()];
+            for (int i = 0; i < checked.length; i++) checked[i] = before.contains(peers.get(i).toString());
+            chooser.setMultiChoiceItems(names.toArray(new String[0]), checked, (d, i, enabled) -> {
+                String key = peers.get(i).toString();
+                if (enabled) updated.add(key);
+                else updated.remove(key);
+            }).setPositiveButton(page.tr("Сохранить", "Save"), (d, index) -> {
+                if (!live(page, p) || MakuSettings.streamerForAccount(page.content.getContext(), account)
+                        || !before.equals(exceptions(p)) || updated.equals(before)) return;
+                for (String id : updated) {
+                    if (!before.contains(id) && !eligible(account, page.userId, Long.parseLong(id))) return;
+                }
+                if (updated.isEmpty()) p.edit().remove(EXCEPTIONS).apply();
+                else p.edit().putStringSet(EXCEPTIONS, new HashSet<>(updated)).apply();
+                page.refreshV3();
+            });
+        }
+        page.showDialog(chooser.create());
+    }
+
+    private static void customize(MakuSettingsActivity page, SharedPreferences p, int mode) {
+        if (!live(page, p)) return;
+        String[] names = {
+            page.tr("Скрыть истории", "Hide stories"),
+            page.tr("Скрыть подсказки поиска", "Hide search hints"),
+            page.tr("Скрыть кнопку нового чата", "Hide the new chat button"),
+            page.tr("Доставлять сообщения без звука", "Deliver messages silently"),
+            page.tr("Оставить звук личных чатов", "Keep private chat alerts"),
+            page.tr("Оставить звук упоминаний", "Keep mention alerts")
+        };
+        boolean[] selected = new boolean[names.length];
+        int value = options(p, mode);
+        for (int i = 0; i < selected.length; i++) selected[i] = (value & (1 << i)) != 0;
+        page.showDialog(new AlertDialog.Builder(page.getParentActivity())
+                .setTitle(name(page, mode))
+                .setMultiChoiceItems(names, selected, (picker, index, enabled) -> {
+                    selected[index] = enabled;
+                    android.widget.ListView items = ((AlertDialog) picker).getListView();
+                    if (index >= 4 && enabled) items.setItemChecked(3, selected[3] = true);
+                    if (index == 3 && !enabled) {
+                        items.setItemChecked(4, selected[4] = false);
+                        items.setItemChecked(5, selected[5] = false);
+                    }
+                })
+                .setNegativeButton(page.tr("Отмена", "Cancel"), null)
+                .setNeutralButton(page.tr("Сбросить", "Reset"), (d, index) -> {
+                    if (!live(page, p)) return;
+                    p.edit().remove(OPTIONS + mode).apply();
+                    page.refreshV3();
+                })
+                .setPositiveButton(page.tr("Сохранить", "Save"), (d, index) -> {
+                    if (!live(page, p)) return;
+                    int mask = 0;
+                    for (int i = 0; i < selected.length; i++) if (selected[i]) mask |= 1 << i;
+                    p.edit().putInt(OPTIONS + mode, mask).apply();
+                    page.refreshV3();
+                }).create());
+    }
+
+    private static String overview(MakuSettingsActivity page, int mask) {
+        String[] labels = {page.tr("без историй", "hide stories"), page.tr("без подсказок", "hide hints"),
+                page.tr("без кнопки нового чата", "hide compose"), page.tr("без звука", "silent"),
+                page.tr("кроме личных", "except private"), page.tr("кроме упоминаний", "except mentions")};
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < labels.length; i++) {
+            if ((mask & (1 << i)) == 0) continue;
+            if (text.length() > 0) text.append(" · ");
+            text.append(labels[i]);
+        }
+        return text.length() == 0 ? page.tr("Без ограничений", "No restrictions") : text.toString();
     }
 
     private static boolean live(MakuSettingsActivity page, SharedPreferences p) {
@@ -120,7 +274,7 @@ public final class VentryFocus {
 
     private static void chooseSession(MakuSettingsActivity page, SharedPreferences p) {
         if (!live(page, p)) return;
-        String[] modes = {name(page, 0), name(page, 1), name(page, 2)};
+        String[] modes = {name(page, 0), name(page, 1), name(page, 2), name(page, 3)};
         page.showDialog(new AlertDialog.Builder(page.getParentActivity())
                 .setTitle(page.tr("Режим фокуса", "Focus mode"))
                 .setItems(modes, (dialog, mode) -> AndroidUtilities.runOnUIThread(() -> {
@@ -275,7 +429,7 @@ public final class VentryFocus {
         b.setPadding(pad, pad, pad, pad);
         b.setMinHeight(AndroidUtilities.dp(48));
         b.setOnClickListener(v -> onClick.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         if (row.getChildCount() != 0) lp.setMarginStart(pad);
         row.addView(b, lp);
     }
@@ -284,13 +438,13 @@ public final class VentryFocus {
         SharedPreferences p = VentryControl.prefs(page.getCurrentAccount());
         if (p == null || !page.accountValid()) return;
         quick(page, p);
-        page.label(page.tr("Время местное. Для ночного режима выберите дни его начала. Уведомления не меняются.",
-                "Schedules use local time. Pick the start day for overnight sessions. Notifications stay the same."), false);
-        String[] detail = {
-            page.tr("Скрывает истории и подсказки поиска.", "Hides stories and search suggestions."),
-            page.tr("Скрывает подсказки поиска.", "Hides search suggestions."),
-            page.tr("Скрывает истории, подсказки поиска и кнопку нового чата.", "Hides stories, search suggestions and the new chat button.")
-        };
+        page.label(page.tr("Настройка режимов", "Customize modes"), true).setTag("focus-options");
+        page.label(page.tr("Для ночного режима укажите день начала. Тишина действует только на уведомления о сообщениях этого аккаунта. Исключения сохраняют обычные настройки звука.",
+                "Choose the start day for overnight sessions. Silence affects only this account’s message alerts. Exceptions keep their usual settings."), false);
+        if (!MakuSettings.streamerForAccount(page.content.getContext(), page.getCurrentAccount())) {
+            page.button(page.tr("Исключения для всех режимов · ", "Exceptions for all modes · ") + exceptions(p).size(),
+                    () -> chooseExceptions(page, p));
+        }
         for (int i = 0; i < FROM.length; i++) {
             final int mode = i, start = p.getInt(START + i, FROM[i]), end = p.getInt(END + i, TO[i]);
             final int days = p.getInt(DAYS + i, ALL_DAYS);
@@ -307,7 +461,8 @@ public final class VentryFocus {
             chip(page, row, summary(page, days), name(page, i) + page.tr(", изменить дни", ", edit days"),
                     () -> editDays(page, p, mode, days));
             page.content.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            page.label(detail[i], false);
+            page.button(page.tr("Настроить  ·  ", "Edit  ·  ") + overview(page, options(p, mode)),
+                    () -> customize(page, p, mode));
         }
     }
 }

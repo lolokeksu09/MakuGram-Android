@@ -118,11 +118,20 @@ public class Probe {
             stale.run();
             assert DesktopOptions.mask(p)==15 && VentryProfiles.deadline(0,101)>0;
             expire(p);
-            int next=mask==15?0:mask;
+            int next=mask; // A timer never relaxes preexisting privacy.
             assert DesktopOptions.mask(p)==next && VentryProfiles.deadline(0,101)==0;
             assert DesktopOptions.typingOnly(p,next)==typing && AndroidUtilities.tasks.isEmpty();
         }
         assert NotificationsController.changes>0 && ui.refresh==64;
+        assert preset("private") && timer(15);
+        expire(p);
+        assert DesktopOptions.mask(p)==15 && preset("normal") && DesktopOptions.mask(p)==15;
+        assert VentryProfiles.turnOffLater(0,101,15);
+        expire(p);
+        assert DesktopOptions.mask(p)==0;
+        assert !VentryProfiles.turnOffLater(0,101,15);
+        DesktopOptions.setMask(p,15);
+        ui.refresh=64;
         VentryProfiles.unwatch(ui);
         assert timer(60) && timer(0) && DesktopOptions.mask(p)==15 && AndroidUtilities.tasks.isEmpty();
         assert timer(120);

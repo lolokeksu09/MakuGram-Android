@@ -7,7 +7,15 @@ import java.util.Calendar;
 final class VentryControlPolicy {
     private VentryControlPolicy() {}
     static final int STORIES = 1, HINTS = 2, COMPOSE = 4;
-    static final int[] EFFECTS = {STORIES | HINTS, HINTS, STORIES | HINTS | COMPOSE};
+    static final int SILENCE = 8, EXCEPT_PERSONAL = 16, EXCEPT_MENTIONS = 32;
+    static final int ALL_EFFECTS = STORIES | HINTS | COMPOSE | SILENCE | EXCEPT_PERSONAL | EXCEPT_MENTIONS;
+    static final int[] EFFECTS = {STORIES | HINTS, HINTS, STORIES | HINTS | COMPOSE, STORIES};
+
+    static boolean silence(int options, boolean personal, boolean mention) {
+        return options >= 0 && options <= ALL_EFFECTS && (options & SILENCE) != 0
+                && !(personal && (options & EXCEPT_PERSONAL) != 0)
+                && !(mention && (options & EXCEPT_MENTIONS) != 0);
+    }
     static final int DAY = 24 * 60;
     static final int EVERY_DAY = 0x7f;
 
@@ -56,6 +64,59 @@ final class VentryControlPolicy {
     }
 
     static int slot(Calendar local) { return local.get(Calendar.DAY_OF_WEEK) - 1; }
+
+    static final int HISTORY = 30;
+
+    // Use the local civil date, not elapsed multiples of 24h across DST or a year change.
+    static int historySlot(Calendar day) {
+        long local = day.getTimeInMillis() + day.get(Calendar.ZONE_OFFSET) + day.get(Calendar.DST_OFFSET);
+        int index = (int) (local / 86_400_000L % HISTORY);
+        return (index + HISTORY) % HISTORY;
+    }
+
+    /** One small string per local day. No per-event timestamps are kept. */
+    static final class Hours {
+        final long[] time = new long[24], views = new long[24];
+
+        static Hours read(String text) {
+            Hours h = new Hours();
+            if (text == null || text.isEmpty() || text.length() > 640) return h;
+            String[] fields = text.split(",", -1);
+            if (fields.length != 48) return h;
+            try {
+                for (int i = 0; i < 24; i++) {
+                    h.time[i] = Long.parseLong(fields[i * 2]);
+                    h.views[i] = Long.parseLong(fields[i * 2 + 1]);
+                    if (h.time[i] < 0 || h.time[i] > 172_800_000L || h.views[i] < 0 || h.views[i] > Integer.MAX_VALUE)
+                        return new Hours();
+                }
+            } catch (NumberFormatException ignored) { return new Hours(); }
+            return h;
+        }
+
+        void add(Calendar local, long start, long millis, int count) {
+            views[local.get(Calendar.HOUR_OF_DAY)] += count;
+            Calendar cursor = (Calendar) local.clone();
+            // The common checkpoint spans one minute at most. Advancing in real minutes also
+            // handles skipped civil hours and transitions that occur on half-hour boundaries.
+            while (millis > 0) {
+                cursor.setTimeInMillis(start);
+                long span = Math.min(millis, 60_000L - cursor.get(Calendar.SECOND) * 1000L - cursor.get(Calendar.MILLISECOND));
+                time[cursor.get(Calendar.HOUR_OF_DAY)] += span;
+                start += span;
+                millis -= span;
+            }
+        }
+
+        String encode() {
+            StringBuilder result = new StringBuilder(160);
+            for (int i = 0; i < 24; i++) {
+                if (i > 0) result.append(',');
+                result.append(time[i]).append(',').append(views[i]);
+            }
+            return result.toString();
+        }
+    }
 
     static long elapsed(long started, long now) {
         return started >= 0 && now >= started ? Math.min(86_400_000L, now - started) : 0;

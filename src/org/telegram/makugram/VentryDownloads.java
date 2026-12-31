@@ -9,20 +9,26 @@ import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.CacheControlActivity;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.DataAutoDownloadActivity;
 
 /** Uses the Telegram download store and FileLoader. No filesystem enumeration, copying or deletion. */
 final class VentryDownloads {
@@ -37,7 +43,11 @@ final class VentryDownloads {
     private final ArrayList<MessageObject> recent = new ArrayList<>();
     private VentryMetrics metrics = new VentryMetrics();
     private TextView speed, totals, empty;
-    private int page;
+    private static final String WIFI = "v30DownloadWifi";
+    private Button filters, scanButton;
+    private TextView result;
+    private Thread scan;
+    private int page, filter;
 
     VentryDownloads(MakuSettingsActivity host) {
         this.host = host;
@@ -60,12 +70,35 @@ final class VentryDownloads {
         speed.setTextSize(25);
         speed.setTextColor(host.getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         totals = host.label("", false);
+        host.label(tr("Управление загрузками", "Manage downloads"), true).setTag("downloads-actions");
+        filters = host.action(R.drawable.msg_list, filterNames()[0], this::chooseFilter);
+        host.button(tr("Действия с очередью", "Queue actions"), this::bulk);
         host.label(tr("Очередь и недавние файлы", "Queue and recent files"), true);
         empty = host.label("", false);
         host.content.addView(files, new LinearLayout.LayoutParams(-1, -2));
+        host.label(tr("Анализ файлов", "File analysis"), true).setTag("downloads-storage");
+        scanButton = host.action(R.drawable.msg_stats, scanTitle(), this::inspect);
+        result = host.label("", false);
+        result.setVisibility(View.GONE);
+        host.label(tr("Проверяется до 256 недавних файлов на устройстве. Для сравнения читается до 512 МБ. Ничего не удаляется.",
+                "Checks up to 256 recent files on this device. Reads up to 512 MB for comparison. Nothing is deleted."), false);
+        host.button(tr("Управление кэшем", "Manage cache"), () -> open(new CacheControlActivity()));
         host.label(tr("Сеть и хранилище", "Network and storage"), true);
+        host.toggle(tr("Продолжать только по Wi-Fi или кабелю", "Resume only on Wi-Fi or Ethernet"), wifiOnly())
+                .setOnCheckedChangeListener((view, on) -> {
+                    if (ready()) MakuSettings.prefs(context, host.userId).edit().putBoolean(WIFI, on).apply();
+                });
+        host.label(tr("Ограничение действует при запуске из этого раздела. Текущие загрузки продолжатся при смене сети.",
+                "Applies when starting here. Ongoing transfers continue if your connection changes."), false);
+        host.button(tr("Лимиты автозагрузки по сети", "Auto-download limits by network"), () -> {
+            if (ready()) host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                    .setTitle(tr("Автозагрузка", "Auto-download"))
+                    .setItems(new String[]{tr("Мобильная сеть", "Mobile data"), "Wi-Fi", tr("Роуминг", "Roaming")},
+                            (dialog, index) -> open(new DataAutoDownloadActivity(index))).create());
+        });
     }
     void clear() {
+        cancelScan();
         queue.clear();
         recent.clear();
         files.removeAllViews();
@@ -97,7 +130,7 @@ final class VentryDownloads {
         int active = 0;
         long bytes = 0;
         HashMap<String, Long> counters = new HashMap<>();
-        for (MessageObject m : controller.downloadingFiles) if (allowed(m)) {
+        for (MessageObject m : controller.downloadingFiles) if (allowed(m) && matches(m, true)) {
             queue.add(m);
             String key = m.getFileName();
             if (TextUtils.isEmpty(key) || !loader.isLoadingFile(key)) continue;
@@ -105,7 +138,7 @@ final class VentryDownloads {
             long[] p = ImageLoader.getInstance().getFileProgressSizes(key);
             if (p != null && p.length > 0) counters.put(key, p[0]);
         }
-        for (MessageObject m : controller.recentDownloadingFiles) if (allowed(m)) {
+        for (MessageObject m : controller.recentDownloadingFiles) if (allowed(m) && matches(m, false)) {
             recent.add(m);
             bytes += Math.max(0, m.getSize());
         }
@@ -115,7 +148,7 @@ final class VentryDownloads {
                 + tr("\nНедавние файлы ", "\nRecent files ") + recent.size() + "  ·  " + size(bytes));
         int count = queue.size() + recent.size();
         empty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
-        if (count == 0) set(empty, tr("Здесь появятся документы и видео, которые вы загрузите из чатов.",
+        if (count == 0) set(empty, filter != 0 ? tr("По этому фильтру файлов нет", "No files match this filter") : tr("Здесь появятся документы и видео, которые вы загрузите из чатов.",
                 "Documents and videos downloaded from chats will appear here."));
         page = Math.min(page, Math.max(0, (count - 1) / PAGE));
         int child = 0;
@@ -127,8 +160,7 @@ final class VentryDownloads {
                 row.setTag(m);
                 row.setOnClickListener(v -> actions(m));
             }
-            String name = m.getDocumentName();
-            if (TextUtils.isEmpty(name)) name = tr("Файл", "File");
+            String name = name(m);
             String status = tr("Загружено", "Downloaded");
             if (pending) {
                 String key = m.getFileName();
@@ -198,17 +230,223 @@ final class VentryDownloads {
                         host.presentFragment(chat);
                     } else if (controller.downloadingFiles.contains(m)) {
                         if (which == 1 && active == loader.isLoadingFile(m.getFileName())) {
-                            if (active) loader.cancelLoadFile(m.getDocument());
-                            else {
-                                m.putInDownloadsStore = true;
-                                loader.loadFile(m.getDocument(), m, FileLoader.PRIORITY_LOW, 0);
-                                controller.updateFilesLoadingPriority();
-                            }
+                            if (!active && !canResume()) return;
+                            transfer(m, active);
+                            if (!active) controller.updateFilesLoadingPriority();
                         } else if (which == 2 && queue.indexOf(m) > 0 && valid(queue.get(0))) {
                             controller.swapLoadingPriority(m, queue.get(0));
                         }
                         refresh();
                     }
+                }).create());
+    }
+
+    private boolean ready() {
+        return current() && !host.isPaused() && host.getParentActivity() != null;
+    }
+    private void open(org.telegram.ui.ActionBar.BaseFragment page) {
+        if (!ready()) return;
+        page.setCurrentAccount(account);
+        host.presentFragment(page);
+    }
+    private String name(MessageObject m) {
+        String s = m.getDocumentName();
+        if (TextUtils.isEmpty(s)) return tr("Файл", "File");
+        if (s.length() > 128) s = s.substring(0, 127) + "…";
+        return s.replace('\n', ' ').replace('\r', ' ');
+    }
+    private String[] filterNames() {
+        return new String[]{tr("Все файлы", "All files"), tr("Очередь", "Queue"), tr("Недавние", "Recent"),
+                tr("Видео и GIF", "Videos and GIFs"), tr("Аудио", "Audio"), tr("Другие документы", "Other documents"),
+                tr("От 100 МБ", "100 MB or larger")};
+    }
+    private boolean matches(MessageObject m, boolean pending) {
+        if (filter == 0) return true;
+        if (filter == 1) return pending;
+        if (filter == 2) return !pending;
+        if (filter == 6) return m.getSize() >= 100L * 1024 * 1024;
+        boolean video = m.isVideo() || m.isRoundVideo() || m.isGif();
+        boolean audio = m.isVoice() || m.isMusic();
+        return filter == 3 ? video : filter == 4 ? audio : !audio && !video;
+    }
+    private void chooseFilter() {
+        if (!ready()) return;
+        String[] names = filterNames();
+        host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                .setTitle(tr("Показывать", "Show"))
+                .setItems(names, (dialog, index) -> {
+                    if (!ready()) return;
+                    filter = index;
+                    filters.setText(names[index]);
+                    page = 0;
+                    restart();
+                    refresh();
+                }).create());
+    }
+    private boolean wifiOnly() {
+        return MakuSettings.prefs(context, host.userId).getBoolean(WIFI, false);
+    }
+    private boolean canResume() {
+        if (!wifiOnly() || ApplicationLoader.isConnectedToWiFi()) return true;
+        info(tr("Для продолжения нужен Wi-Fi или кабель", "Connect to Wi-Fi or Ethernet to resume"));
+        return false;
+    }
+    private void info(String text) {
+        if (ready()) android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show();
+    }
+    private void transfer(MessageObject m, boolean pause) {
+        if (pause) loader.cancelLoadFile(m.getDocument());
+        else {
+            m.putInDownloadsStore = true;
+            loader.loadFile(m.getDocument(), m, FileLoader.PRIORITY_LOW, 0);
+        }
+    }
+    private void bulk() {
+        if (!ready()) return;
+        refresh();
+        ArrayList<MessageObject> active = new ArrayList<>(), paused = new ArrayList<>();
+        for (MessageObject m : queue) {
+            if (TextUtils.isEmpty(m.getFileName())) continue;
+            (loader.isLoadingFile(m.getFileName()) ? active : paused).add(m);
+        }
+        if (active.isEmpty() && paused.isEmpty()) {
+            info(tr("В выбранной очереди нет файлов", "There are no queued files for this filter"));
+            return;
+        }
+        String pause = tr("Приостановить", "Pause"), resume = tr("Продолжить", "Resume");
+        ArrayList<String> actions = new ArrayList<>();
+        if (!active.isEmpty()) actions.add(pause + " · " + active.size());
+        if (!paused.isEmpty()) actions.add(resume + " · " + paused.size());
+        host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                .setTitle(filterNames()[filter])
+                .setItems(actions.toArray(new String[0]), (dialog, index) -> {
+                    if (!ready()) return;
+                    boolean stop = index == 0 && !active.isEmpty();
+                    if (!stop && !canResume()) return;
+                    ArrayList<MessageObject> batch = stop ? active : paused;
+                    long bytes = 0;
+                    for (MessageObject m : batch) bytes += Math.max(0, m.getSize());
+                    String title = stop ? pause : resume;
+                    host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                            .setTitle(title + " · " + batch.size())
+                            .setMessage(tr("Общий размер файлов ", "Total file size ") + size(bytes))
+                            .setNegativeButton(tr("Отмена", "Cancel"), null)
+                            .setPositiveButton(title, (d, n) -> applyBatch(batch, stop)).create());
+                }).create());
+    }
+    private void applyBatch(ArrayList<MessageObject> batch, boolean pause) {
+        if (!ready() || (!pause && !canResume())) return;
+        int changed = 0;
+        for (MessageObject m : batch) {
+            if (!valid(m) || !controller.downloadingFiles.contains(m) || !matches(m, true)
+                    || loader.isLoadingFile(m.getFileName()) != pause) continue;
+            transfer(m, pause);
+            changed++;
+        }
+        if (changed > 0 && !pause) controller.updateFilesLoadingPriority();
+        info(tr("Файлов обработано ", "Files processed ") + changed);
+        refresh();
+    }
+    private boolean readable(MessageObject m) {
+        return allowed(m) && !m.messageOwner.noforwards && !m.isHiddenSensitive()
+                && !host.getMessagesController().isPeerNoForwards(m.getDialogId());
+    }
+    private String scanTitle() { return tr("Найти дубликаты", "Find duplicates"); }
+    private void cancelScan() {
+        if (scan != null) scan.interrupt();
+        scan = null;
+        scanButton.setText(scanTitle());
+        result.setText("");
+        result.setVisibility(View.GONE);
+        result.setOnClickListener(null);
+        result.setClickable(false);
+    }
+    private void inspect() {
+        if (!ready()) return;
+        boolean scanning = scan != null;
+        cancelScan();
+        if (scanning) return;
+        ArrayList<MessageObject> candidates = new ArrayList<>();
+        for (MessageObject m : controller.recentDownloadingFiles) {
+            if (readable(m)) candidates.add(m);
+            if (candidates.size() == VentryMetrics.Storage.FILE_LIMIT) break;
+        }
+        if (candidates.isEmpty()) {
+            info(tr("Нет недавних файлов для сравнения", "No recent files to compare"));
+            return;
+        }
+        scanButton.setText(tr("Остановить поиск", "Stop scan"));
+        scan = new Thread(() -> scanFiles(candidates), "VentryStorageCheck");
+        scan.start();
+    }
+
+    private void scanFiles(ArrayList<MessageObject> candidates) {
+        Thread worker = Thread.currentThread();
+        try {
+            ArrayList<File> roots = new ArrayList<>(), files = new ArrayList<>();
+            for (int kind : new int[]{FileLoader.MEDIA_DIR_DOCUMENT, FileLoader.MEDIA_DIR_VIDEO,
+                    FileLoader.MEDIA_DIR_VIDEO_PUBLIC, FileLoader.MEDIA_DIR_IMAGE, FileLoader.MEDIA_DIR_IMAGE_PUBLIC,
+                    FileLoader.MEDIA_DIR_AUDIO}) roots.add(FileLoader.checkDirectory(kind));
+            for (MessageObject m : candidates) {
+                if (worker.isInterrupted()) return;
+                files.add(loader.getPathToMessage(m.messageOwner, false, true));
+            }
+            VentryMetrics.Storage stats = VentryMetrics.Storage.inspect(files, roots, VentryMetrics.Storage.BYTE_LIMIT);
+            AndroidUtilities.runOnUIThread(() -> finishScan(worker, candidates, stats));
+        } catch (InterruptedException stopped) {
+            worker.interrupt();
+        } catch (RuntimeException unavailable) {
+            AndroidUtilities.runOnUIThread(() -> finishScan(worker, candidates, null));
+        }
+    }
+    private void finishScan(Thread worker, ArrayList<MessageObject> candidates, VentryMetrics.Storage stats) {
+        if (scan != worker) return;
+        scan = null;
+        cancelScan();
+        if (!ready()) return;
+        if (stats == null) {
+            info(tr("Не удалось проверить файлы", "Could not check these files"));
+            return;
+        }
+        for (MessageObject m : candidates) {
+            if (!controller.recentDownloadingFiles.contains(m) || !readable(m)) {
+                info(tr("Список изменился. Повторите поиск", "List changed. Please run the scan again"));
+                return;
+            }
+        }
+        String summary = tr("Проверено файлов ", "Files checked ") + stats.available + "  ·  " + size(stats.bytes)
+                + tr("\nГрупп дубликатов ", "\nDuplicate groups ") + stats.matches.size() + "  ·  " + size(stats.repeated);
+        if (stats.notCompared > 0) summary += tr("\nНе удалось сравнить ", "\nNot compared ") + stats.notCompared;
+        if (!stats.matches.isEmpty()) {
+            summary += tr("\nПоказать совпадения", "\nShow matches");
+            result.setOnClickListener(v -> showMatches(candidates, stats));
+        }
+        result.setText(summary);
+        result.setVisibility(View.VISIBLE);
+    }
+    private void showMatches(ArrayList<MessageObject> candidates, VentryMetrics.Storage stats) {
+        if (!ready()) return;
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<MessageObject> messages = new ArrayList<>();
+        int number = 0;
+        for (ArrayList<Integer> group : stats.matches) {
+            number++;
+            for (int index : group) {
+                MessageObject m = candidates.get(index);
+                if (!controller.recentDownloadingFiles.contains(m) || !readable(m)) {
+                    cancelScan();
+                    info(tr("Список изменился. Повторите поиск", "List changed. Please run the scan again"));
+                    return;
+                }
+                names.add(number + "  ·  " + name(m));
+                messages.add(m);
+            }
+        }
+        host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                .setTitle(tr("Группы дубликатов", "Duplicate groups"))
+                .setItems(names.toArray(new String[0]), (d, index) -> {
+                    MessageObject m = messages.get(index);
+                    if (ready() && readable(m)) actions(m);
                 }).create());
     }
 }

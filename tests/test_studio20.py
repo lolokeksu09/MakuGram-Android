@@ -124,6 +124,11 @@ class StudioTest {
 """
 
 STUBS = {
+    'R.java': '''package org.telegram.messenger;
+        public class R { public static class drawable {
+            public static int msg_discussion, msg_contacts, msg_settings, msg_contact, input_smile, input_mic,
+                msg_camera, msg_edit;
+        } }''',
     'Theme.java': '''package org.telegram.ui.ActionBar;
         public class Theme { public static boolean isCurrentThemeDark(){return true;}
         public static void refreshThemeColors(boolean bg, boolean messages){} }''',
@@ -141,7 +146,7 @@ STUBS = {
             abstract int getCurrentAccount(); abstract boolean accountValid(); abstract boolean isPaused();
             abstract android.app.Activity getParentActivity(); abstract void startActivityForResult(Intent i, int n);
             abstract String tr(String ru,String en); abstract TextView label(String t,boolean h);
-            abstract void button(String t,Runnable r); abstract void refreshV3();
+            abstract void showDialog(android.app.Dialog d); abstract void button(String t,Runnable r); abstract void refreshV3();
         }
         class MakuSettings {static SharedPreferences prefs(Context c,long user){return null;}}
         class Port120 {static long owner(int a){return 0;}}

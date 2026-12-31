@@ -1,10 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 package org.telegram.makugram;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-/** UI-thread measurements. No data or file identifiers survive the page. */
+/** Page-scoped measurements. No data or file identifiers survive the page. */
 final class VentryMetrics {
     private Map<String, Long> previous = new HashMap<>();
     private long lastTime = -1;
@@ -26,6 +35,87 @@ final class VentryMetrics {
         previous = new HashMap<>(current);
         lastTime = nowMs;
         return valid ? Math.round(bytes * 1000d / elapsed) : -1;
+    }
+
+    /** A manual, read-only scan of known downloaded files. No directory walks, no paths in the result. */
+    static final class Storage {
+        static final int FILE_LIMIT = 256;
+        static final long BYTE_LIMIT = 512L * 1024 * 1024;
+        int available, notCompared;
+        long bytes, repeated;
+        final List<ArrayList<Integer>> matches = new ArrayList<>();
+
+        static Storage inspect(List<File> candidates, List<File> roots, long budget) throws InterruptedException {
+            Storage result = new Storage();
+            HashSet<File> folders = new HashSet<>(), known = new HashSet<>();
+            for (File root : roots) {
+                try { if (root != null) folders.add(root.getCanonicalFile()); }
+                catch (SecurityException | IOException ignored) {}
+            }
+            LinkedHashMap<Long,ArrayList<Integer>> bySize = new LinkedHashMap<>();
+            File[] files = new File[Math.min(candidates.size(), FILE_LIMIT)];
+            for (int i = 0; i < files.length; i++) {
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                File file = candidates.get(i);
+                if (file == null) continue;
+                try {
+                    File exact = file.getCanonicalFile();
+                    if (!folders.contains(exact.getParentFile()) || !exact.getName().equals(file.getName())
+                            || !exact.isFile() || !exact.canRead() || !known.add(exact)) continue;
+                    long size = exact.length();
+                    if (size <= 0) continue;
+                    files[i] = exact;
+                    result.available++;
+                    result.bytes += size;
+                    ArrayList<Integer> indices = bySize.get(size);
+                    if (indices == null) bySize.put(size, indices = new ArrayList<>());
+                    indices.add(i);
+                } catch (SecurityException | IOException ignored) {}
+            }
+
+            // Only collisions by size need reads. Never sample partial content as a match.
+            byte[] buffer = new byte[64 * 1024];
+            for (Map.Entry<Long,ArrayList<Integer>> group : bySize.entrySet()) {
+                ArrayList<Integer> indices = group.getValue();
+                if (indices.size() < 2) continue;
+                long length = group.getKey();
+                LinkedHashMap<String, ArrayList<Integer>> buckets = new LinkedHashMap<>();
+                for (int index : indices) {
+                    if (length > budget) { result.notCompared++; continue; }
+                    budget -= length;
+                    File file = files[index];
+                    try {
+                        if (!file.equals(file.getCanonicalFile()) || !file.isFile() || file.length() != length)
+                            throw new IOException();
+                        long modified = file.lastModified();
+                        MessageDigest hash = MessageDigest.getInstance("SHA-256");
+                        try (FileInputStream in = new FileInputStream(file)) {
+                            long left = length;
+                            while (left > 0) {
+                                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                                int n = in.read(buffer, 0, (int) Math.min(left, buffer.length));
+                                if (n <= 0) throw new IOException();
+                                left -= n;
+                                hash.update(buffer, 0, n);
+                            }
+                            if (in.read() != -1 || file.lastModified() != modified) throw new IOException();
+                        }
+                        String fingerprint = java.util.Arrays.toString(hash.digest());
+                        ArrayList<Integer> exact = buckets.get(fingerprint);
+                        if (exact == null) buckets.put(fingerprint, exact = new ArrayList<>());
+                        exact.add(index);
+                    } catch (SecurityException | IOException | NoSuchAlgorithmException ignored) {
+                        result.notCompared++;
+                    }
+                }
+                for (ArrayList<Integer> same : buckets.values()) {
+                    if (same.size() < 2) continue;
+                    result.matches.add(same);
+                    result.repeated += length * (same.size() - 1);
+                }
+            }
+            return result;
+        }
     }
 
     void frame(long duration, long deadline) {

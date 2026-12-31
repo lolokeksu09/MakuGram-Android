@@ -68,7 +68,9 @@ public final class VentryGhost {
         SharedPreferences p = VentryControl.prefs(page.getCurrentAccount());
         if (status == null || p == null) return;
         int mask = DesktopOptions.mask(p);
-        String state = mask == 0 ? page.tr("выключена", "off")
+        String state = mask == 0 && DesktopOptions.typingOnly(p, mask)
+                ? page.tr("скрыт только набор текста", "typing only")
+                : mask == 0 ? page.tr("выключена", "off")
                 : mask == DesktopOptions.ALL ? page.tr("включена", "on")
                 : page.tr("активно ", "active ") + Integer.bitCount(mask) + "/4";
         long until = VentryProfiles.deadline(page.getCurrentAccount(), page.userId);

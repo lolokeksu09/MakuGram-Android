@@ -9,9 +9,11 @@ public final class SettingsCategorySearch {
 
     static String aliases(String page) {
         switch (page) {
+            case "WORKSPACE": return "чаты папки шаблоны жесты свайп закладки перевод диалог chat tools folders templates replies gestures swipe bookmarks translation";
+            case "SUPPORT": return "помощь поддержка ошибка версии журнал история feedback support bug report changelog version history";
             case "PROFILES": return "профили обычный приватный стример таймер минуты час быстрые действия profiles normal private streamer timer minutes quick actions";
             case "CONTROL": return "панель управление жест panel gesture shortcuts";
-            case "STUDIO": return "студия палитра тема импорт экспорт themes import export";
+            case "STUDIO": return "студия палитра тема импорт экспорт скругление аватара hex темы themes import export rounding avatar";
             case "FOCUS": return "фокус сон работа отдых расписание sleep work schedule";
             case "VAULT": return "блокировка биометрия сейф пароль lock biometric passcode";
             case "INSIGHTS": return "статистика время активность usage statistics activity";

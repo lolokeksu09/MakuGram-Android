@@ -86,7 +86,7 @@ def theme(source):
     return once(source, '        return getColorFromTable(currentColors, key, isDefault);', '''        final int ventryBase = getColorFromTable(currentColors, key, isDefault);
         if ((key == key_windowBackgroundWhite || key == key_windowBackgroundGray || key == key_actionBarDefault)
                 && Color.red(ventryBase) < 80 && Color.green(ventryBase) < 80 && Color.blue(ventryBase) < 80
-                && org.telegram.makugram.VentryStyle.activeBlack()) {
+                && org.telegram.makugram.VentryStyle.activeBlack() && currentTheme != null && currentTheme.isDark()) {
             return ventryBase & 0xFF000000;
         }
         return ventryBase;''')

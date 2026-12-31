@@ -33,7 +33,7 @@ import org.telegram.ui.ActionBar.Theme;
 
 /** Native mobile adaptation of the MakuGram v1.1.0 settings categories. */
 public final class MakuSettingsActivity extends BaseFragment {
-    private enum Page { HOME, MESSAGES, PRIVACY, MODERATION, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, GHOST, STREAMER, ABOUT, LIVE, FAVORITES, SIDE, CONTEXT, RECENT, NOTICES, TOOLS, CREDITS, PROFILES, DESIGN, CLEAN, BACKUP, DOWNLOADS, DIAGNOSTICS, PERFORMANCE, UPDATES, CONTROL, STUDIO, FOCUS, VAULT, INSIGHTS }
+    private enum Page { HOME, MESSAGES, PRIVACY, MODERATION, PROFILE, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, APPEARANCE, MEDIA, GHOST, STREAMER, ABOUT, LIVE, FAVORITES, SIDE, CONTEXT, RECENT, NOTICES, TOOLS, CREDITS, PROFILES, DESIGN, CLEAN, BACKUP, DOWNLOADS, DIAGNOSTICS, PERFORMANCE, UPDATES, CONTROL, STUDIO, FOCUS, VAULT, INSIGHTS, WORKSPACE, SUPPORT }
     final long userId;
     private final Runnable onSaved;
     private final Page page;
@@ -143,12 +143,12 @@ public final class MakuSettingsActivity extends BaseFragment {
         super.onResume();
         resumed = true;
         VentryProfiles.watch(this);
-        if (page == Page.CONTROL || page == Page.FOCUS || page == Page.INSIGHTS) refreshV3();
+        if (page == Page.CONTROL || page == Page.FOCUS || page == Page.INSIGHTS || page == Page.VAULT) refreshV3();
         if ((page == Page.HOME || page == Page.DESIGN) && content != null && accountValid()) {
             SharedPreferences config = MakuSettings.prefs(content.getContext(), userId);
             try {
                 VentryStyle now = VentryStyle.read(getCurrentAccount(), config);
-                if (style == null || now.black != style.black || now.index != style.index || now.glass != style.glass ||
+                if (style == null || now.black != style.black || now.hex != style.hex || now.index != style.index || now.glass != style.glass ||
                         now.motion != style.motion || now.haptics != style.haptics ||
                         now.unreadMark != style.unreadMark || now.chats != style.chats || now.profile != style.profile ||
                         now.studio != style.studio || now.radiusDp != style.radiusDp ||
@@ -190,6 +190,8 @@ public final class MakuSettingsActivity extends BaseFragment {
         closeCalculator();
         hiddenManagerRefresh = null;
         ghostRefresh = null;
+        drafts.clear();
+        repairPending = false;
         categoryRows.clear();
         groups.clear();
         pins.clear();
@@ -207,6 +209,8 @@ public final class MakuSettingsActivity extends BaseFragment {
         closeCalculator();
         hiddenManagerRefresh = null;
         ghostRefresh = null;
+        drafts.clear();
+        repairPending = false;
         categoryRows.clear();
         groups.clear();
         pins.clear();
@@ -218,16 +222,63 @@ public final class MakuSettingsActivity extends BaseFragment {
         stopHiddenObservation();
         hiddenManagerRefresh = null;
         ghostRefresh = null;
+        drafts.clear();
+        repairPending = false;
         categoryRows.clear();
         groups.clear();
         pins.clear();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitle(title());
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
+            @Override public void onItemClick(int id) { if (id == -1 && onBackPressed(true)) finishFragment(); }
         });
         ScrollView scroll = new ScrollView(context);
         return populate(context, scroll);
+    }
+
+    private final java.util.IdentityHashMap<EditText, String> drafts = new java.util.IdentityHashMap<>();
+    private boolean repairPending;
+
+    void track(EditText input) {
+        drafts.put(input, input.getText().toString());
+    }
+
+    private boolean dirty() {
+        if (page == Page.STUDIO) return VentryStudio.isDirty(this);
+        if (repairPending) return true;
+        for (java.util.Map.Entry<EditText, String> field : drafts.entrySet()) {
+            if (!field.getValue().contentEquals(field.getKey().getText())) return true;
+        }
+        return false;
+    }
+
+    @Override public boolean isSwipeBackEnabled(android.view.MotionEvent event) {
+        return !dirty() && super.isSwipeBackEnabled(event);
+    }
+
+    @Override public boolean onBackPressed(boolean invoked) {
+        if (content == null || !accountValid() || getParentActivity() == null) return super.onBackPressed(invoked);
+        if (page == Page.HOME) {
+            EditText search = content.findViewWithTag("section-search");
+            if (search != null && search.length() != 0) {
+                if (invoked) {
+                    search.setText("");
+                    AndroidUtilities.hideKeyboard(search);
+                    search.clearFocus();
+                }
+                return false;
+            }
+        }
+        if (!dirty()) return super.onBackPressed(invoked);
+        if (invoked && !isPaused()) {
+            showDialog(new android.app.AlertDialog.Builder(getParentActivity())
+                    .setTitle(tr("Отменить несохранённые изменения?", "Discard unsaved changes?"))
+                    .setMessage(tr("Можно вернуться и сохранить правки.", "You can go back and save your edits."))
+                    .setNegativeButton(tr("Продолжить", "Keep editing"), null)
+                    .setPositiveButton(tr("Выйти без сохранения", "Discard"), (dialog, which) -> finishFragment())
+                    .create());
+        }
+        return false;
     }
 
     private boolean compactAtOpen, liteAtOpen;
@@ -254,7 +305,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         motion = style.motion && !liteAtOpen && (android.os.Build.VERSION.SDK_INT < 26
                 || android.animation.ValueAnimator.areAnimatorsEnabled());
         scroll.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
-        if (style.black) {
+        if (amoledActive()) {
             actionBar.setBackgroundColor(Color.BLACK);
             actionBar.setItemsColor(Color.WHITE, false);
             actionBar.setTitleColor(Color.WHITE);
@@ -310,48 +361,60 @@ public final class MakuSettingsActivity extends BaseFragment {
                 hits.addView(results, new FrameLayout.LayoutParams(-1, -2));
                 content.addView(hits, new LinearLayout.LayoutParams(-1, -2));
 
+                TextView expand = type("", 14, accent(), true);
+                expand.setTag("section-expand");
+                expand.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+                expand.setPaddingRelative(dp(8), dp(6), dp(8), dp(6));
+                expand.setMinHeight(dp(48));
+                expand.setBackground(press(Color.TRANSPARENT, 12, 12));
+                expand.setFocusable(true);
+                expand.setOnClickListener(v -> {
+                    if (content == null || expand.getParent() != content) return;
+                    expandedSections = expandedSections == ALL_SECTIONS ? 0 : ALL_SECTIONS;
+                    updateCategorySearch(categoryRows, categoryStatus, categorySearch.getText());
+                    feedback(v);
+                });
+                content.addView(expand, new LinearLayout.LayoutParams(-1, -2));
                 group(tr("Закреплено", "Pinned"));
                 group(tr("Приватность", "Privacy"));
                 category(tr("Режим невидимки", "Ghost mode"), R.drawable.msg_stories_myhide, Page.GHOST, 0xff6750ce);
                 category(tr("Режим стримера", "Streamer mode"), R.drawable.msg_screencast, Page.STREAMER, 0xff356be0);
+                category(tr("Ventry Vault", "Ventry Vault"), R.drawable.msg_secret, Page.VAULT, 0xff465ec0);
+                category(tr("Режимы и таймер", "Modes and timer"), R.drawable.msg_recent, Page.PROFILES, 0xff6750ce);
                 category(tr("Скрытие пользователей", "Hidden users"), R.drawable.msg_mask, Page.HIDDEN_DIALOGS, 0xffb74f83);
                 category(tr("Безопасность", "Security"), R.drawable.msg_secret, Page.PRIVACY, 0xff2b8597);
-
-                group(tr("Общение", "Conversations"));
+                group(tr("Оформление", "Appearance"));
+                category(tr("Ventry Studio", "Ventry Studio"), R.drawable.msg_colors, Page.STUDIO, 0xff7253be);
+                category(tr("Стиль VentryGram", "VentryGram style"), R.drawable.msg_customize, Page.DESIGN, 0xff356be0);
+                category(tr("Внешний вид", "Appearance"), R.drawable.msg_colors, Page.APPEARANCE, 0xff6750ce);
+                category(tr("Живые обои", "Live wallpapers"), R.drawable.msg_photos, Page.LIVE, 0xff356be0);
+                category(tr("Профиль", "Profile"), R.drawable.msg_contact, Page.PROFILE, 0xff356be0);
+                group(tr("Чаты", "Chats"));
+                category(tr("Инструменты чатов", "Chat tools"), R.drawable.msg_discussion, Page.WORKSPACE, 0xff356be0);
                 category(tr("Сообщения", "Messages"), R.drawable.msg_discussion, Page.MESSAGES, 0xff356be0);
                 category(tr("Уведомления", "Notifications"), R.drawable.msg_notifications, Page.NOTICES, 0xffca6034);
                 category(tr("Медиа", "Media"), R.drawable.msg_media, Page.MEDIA, 0xff6750ce);
                 category(tr("Любимые чаты и каналы", "Favorite chats and channels"), R.drawable.msg_fave, Page.FAVORITES, 0xffb74f83);
                 category(tr("Прочитанные посты", "Recently read posts"), R.drawable.msg_recent, Page.RECENT, 0xff2b8597);
-
-                group(tr("Инструменты Ventry", "Ventry tools"));
-                category(tr("Ventry Control", "Ventry Control"), R.drawable.msg_list, Page.CONTROL, 0xff4664ce);
-                category(tr("Ventry Studio", "Ventry Studio"), R.drawable.msg_colors, Page.STUDIO, 0xff7253be);
-                category(tr("Ventry Focus", "Ventry Focus"), R.drawable.msg_notifications, Page.FOCUS, 0xff297982);
-                category(tr("Ventry Vault", "Ventry Vault"), R.drawable.msg_secret, Page.VAULT, 0xff465ec0);
-                category(tr("Ventry Insights", "Ventry Insights"), R.drawable.msg_stats, Page.INSIGHTS, 0xff3765aa);
-
-                group(tr("Оформление", "Personalization"));
-                category(tr("Внешний вид", "Appearance"), R.drawable.msg_colors, Page.APPEARANCE, 0xff6750ce);
-                category(tr("Живые обои", "Live wallpapers"), R.drawable.msg_photos, Page.LIVE, 0xff356be0);
+                group(tr("Интерфейс", "Interface"));
+                category(tr("Элементы интерфейса", "Interface elements"), R.drawable.msg_list, Page.CLEAN, 0xff2b8597);
                 category(tr("Боковое меню", "Side menu"), R.drawable.msg_list, Page.SIDE, 0xff2b8597);
                 category(tr("Контекстное меню", "Context menu"), R.drawable.msg_discuss, Page.CONTEXT, 0xffca6034);
-
                 group(tr("Инструменты", "Tools"));
-                category(tr("Профиль", "Profile"), R.drawable.msg_contact, Page.PROFILE, 0xff356be0);
+                category(tr("Ventry Control", "Ventry Control"), R.drawable.msg_list, Page.CONTROL, 0xff4664ce);
+                category(tr("Ventry Focus", "Ventry Focus"), R.drawable.msg_notifications, Page.FOCUS, 0xff297982);
+                category(tr("Ventry Insights", "Ventry Insights"), R.drawable.msg_stats, Page.INSIGHTS, 0xff3765aa);
                 category(tr("Модерация", "Moderation"), R.drawable.msg_admins, Page.MODERATION, 0xff6750ce);
                 category(tr("Поиск по чатам и каналам", "Search chats and channels"), R.drawable.msg_search, Page.TOOLS, 0xff2b8597);
-                category(tr("О клиенте", "About VentryGram"), R.drawable.ventry_glyph, Page.ABOUT, 0xff2045dd);
-
-                group(tr("Дополнительно", "More"));
-                category(tr("Режимы и таймер", "Modes and timer"), R.drawable.msg_recent, Page.PROFILES, 0xff6750ce);
-                category(tr("Стиль VentryGram", "VentryGram style"), R.drawable.msg_customize, Page.DESIGN, 0xff356be0);
-                category(tr("Элементы интерфейса", "Interface elements"), R.drawable.msg_list, Page.CLEAN, 0xff2b8597);
-                category(tr("Перенос настроек", "Transfer settings"), R.drawable.msg_saved, Page.BACKUP, 0xffb74f83);
                 category(tr("Загрузки", "Downloads"), R.drawable.msg_download, Page.DOWNLOADS, 0xff356be0);
-                category(tr("Диагностика", "Diagnostics"), R.drawable.msg_stats, Page.DIAGNOSTICS, 0xff2b8597);
+                group(tr("Система", "System"));
                 category(tr("Производительность", "Performance"), R.drawable.msg_speed, Page.PERFORMANCE, 0xffca6034);
+                category(tr("Диагностика", "Diagnostics"), R.drawable.msg_stats, Page.DIAGNOSTICS, 0xff2b8597);
+                category(tr("Перенос настроек", "Transfer settings"), R.drawable.msg_saved, Page.BACKUP, 0xffb74f83);
+                group(tr("О приложении", "About"));
                 category(tr("Обновления", "Updates"), R.drawable.msg_retry, Page.UPDATES, 0xff6750ce);
+                category(tr("Помощь и обратная связь", "Help and feedback"), R.drawable.msg_info, Page.SUPPORT, 0xff2b8597);
+                category(tr("О клиенте", "About VentryGram"), R.drawable.ventry_glyph, Page.ABOUT, 0xff2045dd);
                 loadPins(prefs);
                 configureDensity(prefs, densityButton);
                 updateModeLabels();
@@ -372,20 +435,29 @@ public final class MakuSettingsActivity extends BaseFragment {
             case MESSAGES:
                 instant("replyPrivatelyEnabled",false,"Ответить лично из группы","Reply privately from a group");
                 CheckBox unread = toggle(tr("Кнопка непрочитанных чатов", "Unread chats button"), prefs.getBoolean("showUnreadFilterButton", true));
+                persist(unread, "showUnreadFilterButton");
                 label(tr("Показывает только непрочитанные чаты, не меняя папки.", "Show only unread chats without changing your folders."), false);
                 CheckBox withoutAuthor = toggle(tr("Переслать без автора", "Forward without author"), prefs.getBoolean("forwardWithoutAuthor", true));
+                persist(withoutAuthor, "forwardWithoutAuthor");
                 label(tr("Работает с сообщениями и альбомами, если автор разрешил пересылку.", "Works with messages and albums that allow forwarding."), false);
                 CheckBox expandedSelection = toggle(tr("Выделение до 1000 сообщений", "Select up to 1000 messages"), prefs.getBoolean("increaseMessageSelectLimit", true));
+                persist(expandedSelection, "increaseMessageSelectLimit");
                 label(tr("Пересылку в несколько чатов и удаление нужно подтвердить. Для некоторых действий лимит остаётся 100.", "Confirm before forwarding to multiple chats or deleting. Some actions still have a limit of 100."), false);
                 CheckBox exactTime = toggle(tr("Точное время сообщений (с секундами)", "Exact message time (with seconds)"), prefs.getBoolean("showExactTime", false));
+                persist(exactTime, "showExactTime");
                 CheckBox periodDelete = toggle(tr("Удаление моих сообщений за период", "Delete my messages by period"), MakuSettings.quickMassDeleteMyMessages(context, userId));
+                persist(periodDelete, "quickMassDeleteMyMessages");
                 label(tr("Можно найти сообщения по дате и удалить до 1000 своих сообщений за раз. Удаление необратимо.", "You can search Telegram by date and delete up to 1,000 of your messages at once. Deletion is irreversible."), false);
                 CheckBox historySpam = toggle(tr("Скрывать спам в истории", "Hide spam in chat history"), prefs.getBoolean("spamFilterEnabled", false));
+                persist(historySpam, "spamFilterEnabled");
                 label(tr("Скрывает сообщения по вашим правилам. История сохраняется.", "Hides matching messages without deleting them."),false);
                 CheckBox enabled = toggle(tr("Исключать спам из глобального поиска", "Exclude spam from global search"), prefs.getBoolean("filterSpamInSearch", false));
+                persist(enabled, "filterSpamInSearch");
                 CheckBox currencies = toggle(tr("Конвертер валют", "Currency converter"), prefs.getBoolean("currencyConverter", false));
+                persist(currencies, "currencyConverter");
                 label(tr("Нажмите на подчёркнутую сумму или откройте меню сообщения. При загрузке курсов текст и сумма остаются на устройстве.", "Tap an underlined amount or open the message menu. Rate requests never include your message or amount."), false);
                 EditText currencyTargets = field(tr("Целевые валюты (USD,RUB,KZT)", "Target currencies (USD,RUB,KZT)"), String.join(",", MakuSettings.currencyTargets(context, userId)), 256);
+                track(currencyTargets);
                 button(tr("Выбрать валюты", "Choose currencies"), () -> {
                     java.util.List<String> draft;
                     try { draft = CurrencyAmounts.targets(currencyTargets.getText().toString()); }
@@ -413,6 +485,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 String savedRules = prefs.getString("spamKeywords", "");
                 EditText rules = field(tr("Правила: спам*, *реклама*", "Rules: spam*, *advert*"), savedRules, 65536);
+                track(rules);
                 String savedSummary;
                 try {
                     savedSummary = tr("Сохранено правил: ", "Saved rules: ") + SpamFilter.compile(savedRules).ruleCount();
@@ -449,7 +522,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     result.setText(tr("Правил для проверки: ", "Preview rules: ") + preview.ruleCount() + "\n"
                             + (preview.matches() ? tr("Совпадение найдено", "Match found") : tr("Совпадений нет", "No match")));
                 });
-                button(tr("Сохранить", "Save"), () -> {
+                button(tr("Сохранить валюты и правила", "Save currencies and rules"), () -> {
                     if (!accountValid()) return;
                     String raw = rules.getText().toString();
                     SpamFilter.DraftValidation validation = SpamFilter.validateDraft(raw);
@@ -465,42 +538,50 @@ public final class MakuSettingsActivity extends BaseFragment {
                         currencyTargets.setError(tr("Укажите 1–12 кодов валют ISO через запятую", "Enter 1–12 ISO currency codes separated by commas"));
                         return;
                     }
-                    prefs.edit().putBoolean("quickMassDeleteMyMessages", periodDelete.isChecked()).putBoolean("currencyConverter", currencies.isChecked()).putString("currencyConverterTargets", String.join(",", targets)).putString("spamKeywords", raw).putBoolean("filterSpamInSearch", enabled.isChecked()).putBoolean("spamFilterEnabled", historySpam.isChecked()).putBoolean("showExactTime", exactTime.isChecked()).putBoolean("showUnreadFilterButton", unread.isChecked()).putBoolean("forwardWithoutAuthor", withoutAuthor.isChecked()).putBoolean("increaseMessageSelectLimit", expandedSelection.isChecked()).apply();
+                    prefs.edit().putString("currencyConverterTargets", String.join(",", targets)).putString("spamKeywords", raw).apply();
                     finishFragment();
                 });
                 break;
             case MODERATION:
                 instant("showAdminLogButtonInTopBar",false,"Журнал действий в шапке чата","Admin log in chat header");
                 CheckBox newbieBadge = toggle(tr("Бейдж «Новичок» в чатах", "Newbie badge in chats"), MakuSettings.showNewbieBadge(context, userId));
+                persist(newbieBadge, "showNewbieBadge");
                 label(tr("Метка появится, если известна дата вступления.", "The badge appears if the join date is known."), false);
                 instant("newbieIdEstimate",false,"«Новичок?» по ID при неизвестной дате","Estimate by ID when join date is unknown");
                 label(tr("Знак вопроса означает, что дата вступления приблизительная.", "A question mark indicates an estimated join date."),false);
                 EditText newbieDays = field(tr("Период новичка (1–36500 дней)", "Newbie period (1–36500 days)"), Integer.toString(MakuSettings.newbiePeriodDays(context, userId)), 5);
+                track(newbieDays);
                 newbieDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 newbieDays.setSingleLine(true);
                 CheckBox quickBan = toggle(tr("Блокировка заявителя", "Ban applicant"), prefs.getBoolean("quickBanInRequests", false));
+                persist(quickBan, "quickBanInRequests");
                 CheckBox massBan = toggle(tr("Блокировка авторов выделенных сообщений", "Ban selected message authors"), prefs.getBoolean("massBanSelectedMessages", true));
+                persist(massBan, "massBanSelectedMessages");
                 label(tr("До 100 авторов за раз. Потребуется подтверждение. Сообщения сохранятся.", "Up to 100 authors at a time. Confirmation is required. Messages are kept."), false);
                 CheckBox massRequests = toggle(tr("Принять всех / Отклонить всех", "Accept all / Decline all"), prefs.getBoolean("massJoinRequests", true));
+                persist(massRequests, "massJoinRequests");
                 label(tr("Для администраторов с правом приглашать участников. Массовое действие нужно подтвердить.", "For admins who can invite members. Bulk actions require confirmation."), false);
                 CheckBox authorSearch = toggle(tr("Найти сообщения этого автора", "Find messages from this user"), prefs.getBoolean("searchUserMessagesInChat", true));
+                persist(authorSearch, "searchUserMessagesInChat");
                 label(tr("Внутри темы поиск ограничен этой темой. Анонимные авторы и скрытые сообщения исключены.", "In a topic, results stay within that topic. Anonymous authors and hidden messages are excluded."), false);
-                button(tr("Сохранить", "Save"), () -> {
+                button(tr("Сохранить период", "Save period"), () -> {
                     if (!accountValid()) return;
                     int days = NewbiePeriod.parse(newbieDays.getText().toString());
                     if (!NewbiePeriod.valid(days)) {
                         newbieDays.setError(tr("Введите от 1 до 36500 дней", "Enter 1 to 36500 days"));
                         return;
                     }
-                    prefs.edit().putBoolean("showNewbieBadge", newbieBadge.isChecked()).putInt("newbiePeriodDays", days).putBoolean("searchUserMessagesInChat", authorSearch.isChecked()).putBoolean("massJoinRequests", massRequests.isChecked()).putBoolean("quickBanInRequests", quickBan.isChecked()).putBoolean("massBanSelectedMessages", massBan.isChecked()).apply();
+                    prefs.edit().putInt("newbiePeriodDays", days).apply();
                     finishFragment();
                 });
                 break;
             case PRIVACY:
                 button(tr("Секретные папки в архиве","Secret archive folders"),()->MakuDialogs.folders(this,getCurrentAccount()));
                 CheckBox blocked = toggle(tr("Скрывать сообщения заблокированных в группах и каналах", "Hide blocked users' messages in groups and channels"), prefs.getBoolean("hideMessagesFromBlocked", false));
+                persist(blocked, "hideMessagesFromBlocked");
                 label(tr("Личные чаты останутся без изменений.", "Private chats are unaffected."), false);
                 CheckBox phone = toggle(tr("Скрывать номер в шапке настроек", "Hide phone in settings header"), prefs.getBoolean("hidePhoneNumberInSettings", false));
+                persist(phone, "hidePhoneNumberInSettings");
                 label(tr("Локальная настройка не меняет видимость номера для других пользователей Telegram.", "This local setting does not change who can see your phone number in Telegram."), false);
                 button(tr("Кто видит мой номер в Telegram", "Who can see my phone number in Telegram"), () -> {
                     if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()
@@ -510,28 +591,20 @@ public final class MakuSettingsActivity extends BaseFragment {
                     nativePrivacy.setCurrentAccount(getCurrentAccount());
                     presentFragment(nativePrivacy);
                 });
-                button(tr("Сохранить", "Save"), () -> {
-                    if (!accountValid()) return;
-                    prefs.edit().putBoolean("hidePhoneNumberInSettings", phone.isChecked()).putBoolean("hideMessagesFromBlocked", blocked.isChecked()).apply();
-                    if (onSaved != null) onSaved.run();
-                    finishFragment();
-                });
                 break;
             case PROFILE:
                 instant("estimateRegistration",false,"Показывать оценку года регистрации рядом с ID","Estimate registration year alongside ID");
                 label(tr("Дата приблизительная и может отличаться от настоящей.", "The estimate may differ from the actual date."),false);
                 instant("showChannelForwards",true,"Число пересылок на постах","Show forward counts on posts");
                 CheckBox ids = toggle(tr("Показывать числовой ID в профиле", "Show numeric ID in profile"), prefs.getBoolean("showProfileDetails", true));
+                persist(ids, "showProfileDetails");
                 label(tr("Коснитесь ID, чтобы скопировать. В режиме стримера он скрыт.", "Tap the ID to copy it. Streamer mode hides it."), false);
                 CheckBox stories = toggle(tr("Скрывать истории", "Hide stories"), prefs.getBoolean("disableStories", false));
+                persist(stories, "disableStories");
                 label(tr("Ваши истории, эфиры и управление каналом останутся доступны.", "Your stories, live streams and channel controls stay available."),false);
                 CheckBox subscribers = toggle(tr("Автообновление подписчиков в канале и профиле", "Auto-refresh subscribers in chat and profile"), prefs.getBoolean("autoRefreshChannelSubscribers", true));
+                persist(subscribers, "autoRefreshChannelSubscribers");
                 label(tr("Число подписчиков обновляется, пока открыт канал или его профиль.", "The subscriber count updates while the channel or its profile is open."), false);
-                button(tr("Сохранить", "Save"), () -> {
-                    if (!accountValid()) return;
-                    prefs.edit().putBoolean("showProfileDetails", ids.isChecked()).putBoolean("disableStories", stories.isChecked()).putBoolean("autoRefreshChannelSubscribers", subscribers.isChecked()).apply();
-                    finishFragment();
-                });
                 break;
             case HIDDEN_DIALOGS:
                 label(tr("Маскировка", "Masking"), true);
@@ -552,6 +625,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 CheckBox hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
                 label(tr("Введите ID из профиля. Для чата поставьте минус перед числом. Фильтр скрывает диалог в поиске, но не удаляет сообщения.", "Enter the ID from the profile. Use a minus sign for chats. The filter hides search results without deleting messages."), false);
                 EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
+                track(dialogIds);
                 TextView dialogPreview = label("", false);
                 dialogPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 String invalidDialogIds = tr("Недопустимый список ID", "Invalid ID list");
@@ -615,32 +689,30 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("disableNewsFeed",false,"Убрать ленту новостей и команды добавления каналов","Hide the news feed and add-to-feed actions");
                 instant("disableReactionNotifications",false,"Скрыть индикаторы непросмотренных реакций","Hide unread reaction indicators");
                 CheckBox compact = toggle(tr("Компактный список чатов", "Compact chat list"), prefs.getBoolean("compactChatList", false));
-                label(tr("После сохранения перезапустите приложение.", "Restart the app after saving."), false);
+                persist(compact, "compactChatList");
+                label(tr("Перезапустите приложение для смены плотности.", "Restart the app to change density."), false);
                 CheckBox reactionEffects = toggle(tr("Отключить анимации реакций", "Disable reaction animations"), prefs.getBoolean("disableReactionAnimations", false));
+                persist(reactionEffects, "disableReactionAnimations");
                 label(tr("Реакции будут отправляться как обычно. Некоторые особые эффекты останутся.", "Reactions still work. Some special effects may remain."), false);
-                button(tr("Сохранить", "Save"), () -> {
-                    if (!accountValid()) return;
-                    prefs.edit().putBoolean("compactChatList", compact.isChecked()).putBoolean("disableReactionAnimations", reactionEffects.isChecked()).apply();
-                    finishFragment();
-                });
                 break;
             case MEDIA:
                 label(tr("Просмотр и отправка медиа", "Media viewing and sending"), true);
                 CheckBox mediaFit = toggle(tr("Всегда открывать медиа по размеру экрана", "Always open media fit to screen"), MakuSettings.alwaysZoomMediaToScreen(context, userId));
+                persist(mediaFit, "alwaysZoomMediaToScreen");
                 label(tr("Без увеличения маленькие фото и видео откроются в исходном размере.", "Turn off to open small photos and videos at their original size."), false);
                 CheckBox mediaResolution = toggle(tr("Показывать разрешение медиа", "Show media resolution"), prefs.getBoolean("showMediaResolution", false));
+                persist(mediaResolution, "showMediaResolution");
                 CheckBox mediaWheel = toggle(tr("Громкость колесом мыши", "Mouse wheel volume control"), prefs.getBoolean("videoVolumeWheel", false));
+                persist(mediaWheel, "videoVolumeWheel");
                 CheckBox fullscreenSelection = toggle(tr("Выделение медиа в просмотрщике", "Fullscreen media selection"), prefs.getBoolean("fullscreenMediaSelection", false));
+                persist(fullscreenSelection, "fullscreenMediaSelection");
                 label(tr("Можно переслать до 100 фото и видео, а с расширенным выделением — до 1000.", "Forward up to 100 items, or 1,000 with expanded selection."), false);
                 CheckBox mediaExpand = toggle(tr("Расширенный предпросмотр отправки", "Expanded send preview"), prefs.getBoolean("expandMediaSendDialog", false));
+                persist(mediaExpand, "expandMediaSendDialog");
                 label(tr("Больше места для фото и подписи.", "More room for the photo and caption."), false);
                 CheckBox mediaHd = toggle(tr("HD-фото по умолчанию", "HD photos by default"), prefs.getBoolean("sendMediaHighQuality", false));
+                persist(mediaHd, "sendMediaHighQuality");
                 label(tr("Для видео также выбирается высокое качество. Его можно изменить перед отправкой.", "High quality also applies to videos. You can change it before sending."), false);
-                button(tr("Сохранить", "Save"), () -> {
-                    if (!accountValid()) return;
-                    prefs.edit().putBoolean("alwaysZoomMediaToScreen", mediaFit.isChecked()).putBoolean("showMediaResolution", mediaResolution.isChecked()).putBoolean("videoVolumeWheel", mediaWheel.isChecked()).putBoolean("sendMediaHighQuality", mediaHd.isChecked()).putBoolean("expandMediaSendDialog", mediaExpand.isChecked()).putBoolean("fullscreenMediaSelection", fullscreenSelection.isChecked()).apply();
-                    finishFragment();
-                });
                 break;
             case GHOST:
                 ghostControls(prefs);
@@ -679,21 +751,29 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("Скрывает личные данные в настройках, списках и новых уведомлениях. Сообщения, открытые фото, имена на других экранах и старые уведомления могут остаться видны. Перед трансляцией перезапустите приложение и проверьте экран.", "Hides personal details in settings, lists and new notifications. Messages, open photos, names on other screens and earlier notifications may still be visible. Restart the app and check the screen before sharing."), false);
                 TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
                 streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                streamer.setOnCheckedChangeListener((view, checked) -> {
+                Runnable applyStream = () -> {
                     if (!accountValid()) return;
-                    streamerPreview.setText(streamerPreviewText(prefs, checked));
-                });
-                button(tr("Сохранить", "Save"), () -> {
-                    if (!accountValid()) return;
+                    if (UserConfig.selectedAccount != getCurrentAccount() || streamer.getParent() != content) return;
                     boolean changed = repairStreamer || MakuSettings.streamerMode(context, userId) != streamer.isChecked();
                     prefs.edit().putBoolean("streamerMode", streamer.isChecked()).apply();
+                    repairPending = false;
                     if (changed) getNotificationsController().showNotifications();
                     if (onSaved != null) onSaved.run();
+                };
+                streamer.setOnCheckedChangeListener((view, checked) -> {
+                    if (!accountValid()) return;
+                    if (repairStreamer) repairPending = true;
+                    else applyStream.run();
+                    streamerPreview.setText(streamerPreviewText(prefs, checked));
+                });
+                if (repairStreamer) button(tr("Сохранить", "Save"), () -> {
+                    applyStream.run();
                     finishFragment();
                 });
                 break;
             case CONTEXT:
-                label(tr("Скрыть действия в меню сообщения", "Hide message actions"),true);
+                int menuStart = content.getChildCount();
+                label(tr("Скрыть действия в меню сообщения", "Hide message actions"), true).setTag("menu-heading");
                 instant("menuHide8",false,"Ответить","Reply");
                 instant("menuHide3",false,"Копировать","Copy");
                 instant("menuHide2",false,"Переслать","Forward");
@@ -714,14 +794,14 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("menuHide23",false,"Пожаловаться","Report");
                 instant("menuHide27",false,"Просмотреть ответы или ветку","View replies or thread");
                 instant("menuHide32",false,"Показать в теме","View in topic");
-                label(tr("Скрыть при выделении сообщений","Hide when selecting messages"),true);
+                label(tr("Скрыть при выделении сообщений","Hide when selecting messages"), true).setTag("menu-heading");
                 instant("hideSelectionCopy",false,"Копировать","Copy");
                 instant("hideSelectionShare",false,"Поделиться","Share");
                 instant("hideSelectionDelete",false,"Удалить","Delete");
                 instant("hideSelectionSave",false,"Сохранить","Save");
                 instant("hideSelectionStar",false,"Добавить в избранное","Add to favorites");
                 instant("hideSelectionEdit",false,"Редактировать","Edit");
-                label(tr("Скрыть в меню чата","Hide in chat menu"),true);
+                label(tr("Скрыть в меню чата","Hide in chat menu"), true).setTag("menu-heading");
                 instant("hideMenuSearch",false,"Поиск","Search");
                 instant("hideMenuReport",false,"Жалоба","Report");
                 instant("hideMenuClear",false,"Очистить историю","Clear history");
@@ -730,12 +810,12 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("hideMenuDirect",false,"Личные сообщения канала","Channel direct messages");
                 instant("hideMenuStories",false,"Архив историй","Story archive");
                 instant("hideMenuTodo",false,"Создать список задач во вложениях","Create checklist in attachments");
-                label(tr("Скрыть в списке чатов","Hide in chat list"),true);
+                label(tr("Скрыть в списке чатов","Hide in chat list"), true).setTag("menu-heading");
                 instant("hideMenuRead",false,"Отметить прочитанным или непрочитанным","Mark as read or unread");
                 instant("hideMenuFolder",false,"Добавить в папку","Add to folder");
                 instant("hideMenuBlock",false,"Заблокировать","Block");
                 instant("hideMenuListClear",false,"Очистить историю или кеш","Clear history or cache");
-                label(tr("Скрыть в меню редактирования текста","Hide in text editor"),true);
+                label(tr("Скрыть в меню редактирования текста","Hide in text editor"), true).setTag("menu-heading");
                 instant("format_undo",false,"Отменить","Undo");
                 instant("format_redo",false,"Повторить","Redo");
                 instant("format_cut",false,"Вырезать","Cut");
@@ -743,9 +823,9 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("format_paste",false,"Вставить","Paste");
                 instant("format_delete",false,"Удалить выделенный текст","Delete selected text");
                 instant("format_selectAll",false,"Выделить всё","Select all");
-                label(tr("Форматирование текста","Text formatting"),true);
+                label(tr("Форматирование текста","Text formatting"), true).setTag("menu-heading");
                 instant("promoteFormattingMenu",false,"Форматирование в начале меню","Formatting at the top");
-                label(tr("Скрыть в форматировании","Hide formatting actions"),true);
+                label(tr("Скрыть в форматировании","Hide formatting actions"), true).setTag("menu-heading");
                 instant("format_quote",false,"Цитата","Quote");
                 instant("format_spoiler",false,"Спойлер","Spoiler");
                 instant("format_bold",false,"Жирный","Bold");
@@ -756,12 +836,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("format_link",false,"Ссылка","Link");
                 instant("format_date",false,"Дата","Date");
                 instant("format_regular",false,"Очистить форматирование","Clear formatting");
-                button(tr("Вернуть все пункты","Restore all menu items"),()->{
-                    if(!accountValid())return;
-                    SharedPreferences.Editor restore=prefs.edit();
-                    for(String key:prefs.getAll().keySet()) if(key.startsWith("menuHide")||key.startsWith("hideMenu")||key.startsWith("format_")||key.startsWith("hideSelection")||key.equals("promoteFormattingMenu"))restore.remove(key);
-                    restore.apply();finishFragment();
-                });
+                VentryMenuGroups.bind(this, prefs, menuStart, jumpTag, jumpTo);
                 label(tr("В меню сообщения нажмите «Скрытые действия», чтобы разово открыть остальные доступные пункты.","Tap Hidden actions in the message menu to access the remaining available commands once."),false);
                 break;
             case NOTICES:
@@ -797,6 +872,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             case FOCUS: VentryFocus.render(this); break;
             case VAULT: VentryVault.render(this); break;
             case INSIGHTS: VentryInsights.render(this); break;
+            case WORKSPACE: VentryChatActions.render(this); break;
+            case SUPPORT: VentrySupport.render(this); break;
             case DESIGN: design(prefs); break;
             case BACKUP: VentryBackup.render(this); break;
             case DOWNLOADS:
@@ -826,7 +903,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
     private VentryStyle style;
     private boolean motion;
-    private String jumpTo;
+    private String jumpTo, jumpTag;
     private boolean resumed;
 
     public static MakuSettingsActivity forSection(int account, long id, Runnable saved, String section) {
@@ -843,24 +920,32 @@ public final class MakuSettingsActivity extends BaseFragment {
     void refreshV3() {
         if (content == null || !accountValid() || !(content.getParent() instanceof ScrollView scroll)) return;
         int offset = scroll.getScrollY();
+        boolean jumping = jumpTo != null;
         VentryTools.pause(this);
         stopHiddenObservation();
         hiddenManagerRefresh = null;
         ghostRefresh = null;
+        drafts.clear();
+        repairPending = false;
         categoryRows.clear();
         groups.clear();
         pins.clear();
         scroll.removeAllViews();
         populate(scroll.getContext(), scroll);
-        scroll.post(() -> scroll.scrollTo(0, offset));
+        if (!jumping) scroll.post(() -> scroll.scrollTo(0, offset));
         if (resumed) {
             startHiddenObservation();
             VentryTools.resume(this);
         }
     }
 
+    private boolean amoledActive() {
+        return style != null && style.black &&
+                (getResourceProvider() != null ? getResourceProvider().isDark() : Theme.isCurrentThemeDark());
+    }
+
     @Override public int getThemedColor(int key) {
-        if (style != null && style.black) {
+        if (amoledActive()) {
             if (key == Theme.key_windowBackgroundGray) return Color.BLACK;
             if (key == Theme.key_windowBackgroundWhite) return 0xff101116;
             if (key == Theme.key_windowBackgroundWhiteBlackText) return 0xfff6f7fa;
@@ -936,11 +1021,12 @@ public final class MakuSettingsActivity extends BaseFragment {
                 case ACTIONS: icons[id] = R.drawable.msg_list; titles[id] = tr("Действия", "Actions"); break;
                 case FOCUS: icons[id] = R.drawable.msg_notifications; titles[id] = tr("Фокус", "Focus"); break;
                 case VAULT: icons[id] = R.drawable.msg_secret; titles[id] = tr("Сейф", "Vault"); break;
-                case INSIGHTS: icons[id] = R.drawable.msg_stats; titles[id] = tr("За неделю", "Insights"); break;
+                case INSIGHTS: icons[id] = R.drawable.msg_stats; titles[id] = tr("Статистика", "Insights"); break;
                 case PROFILES: icons[id] = R.drawable.msg_recent; titles[id] = tr("Режимы", "Modes"); break;
                 case DESIGN: icons[id] = R.drawable.msg_customize; titles[id] = tr("Стиль", "Style"); break;
                 case DOWNLOADS: icons[id] = R.drawable.msg_download; titles[id] = tr("Загрузки", "Files"); break;
                 case UPDATES: icons[id] = R.drawable.msg_retry; titles[id] = tr("Обновления", "Updates"); break;
+                case WORKSPACE: icons[id] = R.drawable.msg_discussion; titles[id] = tr("Мои чаты", "Chat tools"); break;
                 case BACKUP: icons[id] = R.drawable.msg_saved; titles[id] = tr("Копия", "Backup"); break;
             }
         }
@@ -1007,15 +1093,9 @@ public final class MakuSettingsActivity extends BaseFragment {
             label.setPaddingRelative(dp(15), dp(12), dp(12), dp(12));
             label.setBackground(press(surface(), 14, 14));
             label.setOnClickListener(v -> {
-                if (!accountValid()) return;
+                if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()) return;
                 feedback(v);
-                if (section == Page.SIDE || section == Page.LIVE || section == Page.TOOLS || section == Page.FAVORITES) {
-                    open(section);
-                } else {
-                    MakuSettingsActivity dest = forSection(getCurrentAccount(), userId, onSaved, hit[0]);
-                    dest.jumpTo = hit[1];
-                    presentFragment(dest);
-                }
+                openSetting(section.name(), hit[1], hit[2]);
             });
             list.addView(label, controlLayout());
         }
@@ -1023,20 +1103,49 @@ public final class MakuSettingsActivity extends BaseFragment {
         return list.getChildCount();
     }
 
+    void openSetting(String section, String label, String tag) {
+        if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount() || isPaused()) return;
+        Page next = Page.valueOf(section);
+        if (next == Page.SIDE || next == Page.LIVE || next == Page.TOOLS || next == Page.FAVORITES) {
+            open(next);
+            return;
+        }
+        MakuSettingsActivity dest = forSection(getCurrentAccount(), userId, onSaved, section);
+        dest.jumpTo = label;
+        dest.jumpTag = tag;
+        presentFragment(dest);
+    }
+
+    private static View findLabel(View root, String text) {
+        if (root.getVisibility() != View.VISIBLE) return null;
+        if (root instanceof TextView label && text.contentEquals(label.getText())) return root;
+        if (root instanceof ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View found = findLabel(parent.getChildAt(i), text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private void reveal(ScrollView scroll) {
         if (jumpTo == null) return;
-        String target = jumpTo;
-        jumpTo = null;
+        String target = jumpTo, tag = jumpTag;
+        LinearLayout form = content;
+        if (page == Page.STUDIO) VentryStudio.reveal(this, tag);
         scroll.post(() -> {
-            if (content == null || content.getParent() != scroll || !accountValid()) return;
-            for (int i = 0; i < content.getChildCount(); i++) {
-                if (!(content.getChildAt(i) instanceof TextView text) || !target.contentEquals(text.getText())) continue;
-                scroll.scrollTo(0, Math.max(0, text.getTop() - dp(36)));
-                text.setPressed(true);
-                text.postDelayed(() -> text.setPressed(false), 850);
-                text.announceForAccessibility(target);
-                break;
-            }
+            if (content != form || content.getParent() != scroll || !accountValid()) return;
+            jumpTo = jumpTag = null;
+            View tagged = tag == null ? null : content.findViewWithTag(tag);
+            View match = tagged == null ? findLabel(content, target) : tagged;
+            if (match == null || match.getVisibility() != View.VISIBLE) return;
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            match.getDrawingRect(bounds);
+            scroll.offsetDescendantRectToMyCoords(match, bounds);
+            scroll.scrollTo(0, Math.max(0, bounds.top - dp(36)));
+            match.setPressed(true);
+            match.postDelayed(() -> match.setPressed(false), 850);
+            match.announceForAccessibility(target);
         });
     }
 
@@ -1063,7 +1172,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             final int choice = i;
             FrameLayout box = new FrameLayout(content.getContext());
             box.setFocusable(true);
-            box.setSelected(i == style.index);
+            box.setSelected(style.hex < 0 && i == style.index);
             box.setContentDescription(names[i]);
             box.setTag("v3-accent-" + i);
             TextView chip = type(box.isSelected() ? "✓" : "", 20, dark() ? Color.BLACK : Color.WHITE, true);
@@ -1071,9 +1180,9 @@ public final class MakuSettingsActivity extends BaseFragment {
             chip.setBackground(round((dark() ? VentryStyle.NIGHT : VentryStyle.DAY)[i], 18, 18));
             box.addView(chip, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
             box.setOnClickListener(v -> {
-                if (accountValid() && UserConfig.selectedAccount == getCurrentAccount() && choice != style.index) {
+                if (accountValid() && UserConfig.selectedAccount == getCurrentAccount() && (choice != style.index || style.hex >= 0)) {
                     feedback(v);
-                    prefs.edit().putInt("v3Accent", choice).apply();
+                    prefs.edit().putInt("v3Accent", choice).remove("studioHex").apply();
                     refreshV3();
                     if (onSaved != null) onSaved.run();
                 }
@@ -1098,9 +1207,10 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void updates() {
         updateControls();
         label(tr("Что нового", "What's new"), true);
-        action(R.drawable.msg_colors, tr("Пример переписки в Studio", "Conversation preview in Studio"), () -> open(Page.STUDIO));
+        action(R.drawable.msg_discussion, tr("Папки, шаблоны и закладки", "Folders, replies and bookmarks"), () -> open(Page.WORKSPACE));
+        action(R.drawable.msg_colors, tr("Темы чатов и профиля", "Chat and profile themes"), () -> open(Page.STUDIO));
         action(R.drawable.msg_recent, tr("Фокус по дням недели", "Focus by weekday"), () -> open(Page.FOCUS));
-        action(R.drawable.msg_stats, tr("Активность за неделю", "Weekly activity"), () -> open(Page.INSIGHTS));
+        action(R.drawable.msg_stats, tr("Время и активность", "Time and activity"), () -> open(Page.INSIGHTS));
         action(R.drawable.msg_saved, tr("Перенос темы и кнопок", "Transfer themes and shortcuts"), () -> open(Page.BACKUP));
         action(R.drawable.msg_list, tr("Панель быстрых действий", "Quick controls"), () -> open(Page.CONTROL));
         action(R.drawable.msg_secret, tr("Блокировка чатов", "Lock chats"), () -> open(Page.VAULT));
@@ -1194,37 +1304,66 @@ public final class MakuSettingsActivity extends BaseFragment {
         shortcut.setOnCheckedChangeListener(change);
     }
 
+    private void persist(CheckBox option, String key) {
+        option.setTag(key);
+        option.setOnCheckedChangeListener((view, checked) -> {
+            if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount()
+                    || content == null || view.getParent() != content) return;
+            MakuSettings.prefs(content.getContext(), userId).edit().putBoolean(key, checked).apply();
+            if (onSaved != null && page == Page.PRIVACY) onSaved.run();
+        });
+    }
+
     private CheckBox instant(String key,boolean fallback,String ruText,String enText) {
         SharedPreferences p=MakuSettings.prefs(content.getContext(),userId);
         CheckBox option=toggle(tr(ruText,enText),p.getBoolean(key,fallback));
-        option.setOnCheckedChangeListener((view,checked)->{
-            if(accountValid()) p.edit().putBoolean(key,checked).apply();
-        });
+        persist(option, key);
         return option;
     }
 
     private void showAbout() {
         brand(tr("Версия ", "Version ") + VentryRelease.VERSION);
         label(tr("Неофициальный клиент Telegram для Android.", "Unofficial Telegram client for Android."), false);
-        updateControls();
+        action(R.drawable.msg_retry, tr("Обновления", "Updates"), () -> open(Page.UPDATES));
         label(tr("О проекте", "Project"), true);
         action(R.drawable.msg_openin, tr("Конфиденциальность", "Privacy"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/PRIVACY.md"));
-        action(R.drawable.msg_discussion, tr("Сообщить об ошибке", "Report a problem"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/issues/new"));
-        action(R.drawable.msg_openin, tr("История версий", "Version history"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/VENTRYGRAM_2.md"));
+        action(R.drawable.msg_discussion, tr("Сообщить об ошибке", "Report a problem"), () -> open(Page.SUPPORT));
+        action(R.drawable.msg_openin, tr("История версий", "Version history"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/CHANGELOG.md"));
         action(R.drawable.msg_info, tr("Лицензии и исходный код", "Licenses and source code"), () -> open(Page.CREDITS));
     }
 
+    void openIssues() {
+        openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/issues/new");
+    }
+
+    void updateCheckLabel() {
+        if (page != Page.UPDATES || content == null || !accountValid()) return;
+        TextView status = content.findViewWithTag("checked-at");
+        if (status == null) return;
+        SharedPreferences p = MakuSettings.prefs(content.getContext(), userId);
+        long when = p.getLong(p.getBoolean("v20Beta", false) ? "updateCheckBetaSuccess" : "updateCheckSuccess", 0);
+        String date = when > 0 ? new java.text.SimpleDateFormat("d MMM yyyy, HH:mm",
+                ru ? new java.util.Locale("ru") : java.util.Locale.ENGLISH).format(new java.util.Date(when)) : tr("ещё не проверяли", "not checked yet");
+        status.setText(tr("Последняя успешная проверка GitHub · ", "Last successful GitHub check · ") + date);
+    }
+
     private void updateControls() {
-        label(tr("Обновления", "Updates"), true);
-        instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
-        instant("v20Beta", false, "Бета-версии", "Beta releases");
+        action(R.drawable.msg_download, tr("Обновить из файла", "Update from file"), () -> PortUpdater.pick(this))
+                .setTag("update-local");
+        action(R.drawable.msg_openin, tr("Открыть форум 4PDA", "Open the 4PDA forum"), () -> openAboutLink("https://4pda.to/forum/"))
+                .setTag("update-forum");
         action(R.drawable.msg_retry, tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this,true))
                 .setTag("ventry-check-updates");
-        action(R.drawable.msg_download, tr("Обновить из файла", "Update from file"), () -> PortUpdater.pick(this));
-        label(tr("Скачали APK с 4PDA? Выберите файл выше. Перед установкой приложение проверит версию и подпись.",
-                 "Downloaded an APK from 4PDA? Choose the file above. The app checks its version and signature before installation."), false);
-        label(tr("Онлайн-проверка ищет релизы на GitHub. Загрузка и установка требуют подтверждения.",
-                 "Online checks look for GitHub releases. Downloads and installation require confirmation."), false);
+        label(tr("Для обновления с 4PDA выберите скачанный APK. Перед установкой приложение проверит версию и подпись.",
+                "For updates from 4PDA, select the downloaded APK. Its signature and version are checked before installation."), false);
+        label("GitHub Releases", true);
+        instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
+        CheckBox beta = instant("v20Beta", false, "Бета-версии", "Beta releases");
+        beta.setOnClickListener(v -> { feedback(v); updateCheckLabel(); });
+        label("", false).setTag("checked-at");
+        updateCheckLabel();
+        label(tr("Проверка GitHub не видит файлы форума. Загрузка и установка требуют подтверждения.",
+                "GitHub checks do not include forum files. Downloads and installation need confirmation."), false);
     }
 
     private void showCredits() {
@@ -1236,7 +1375,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
 
     private void openAboutLink(String url) {
-        if ((page != Page.ABOUT && page != Page.CREDITS) || !accountValid() || isPaused() || getParentActivity() == null) return;
+        if ((page != Page.ABOUT && page != Page.CREDITS && page != Page.SUPPORT && page != Page.UPDATES) || !accountValid() || isPaused() || getParentActivity() == null) return;
         try {
             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
             intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE);
@@ -1636,7 +1775,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 configuredPhoneHidden, configuredProfileVisible, streamer);
         boolean phoneHidden = (visibility & PrivacyPolicy.PHONE_HEADER_HIDDEN) != 0;
         boolean profileIdVisible = (visibility & PrivacyPolicy.PROFILE_ID_VISIBLE) != 0;
-        return tr("После сохранения", "After saving") + "\n"
+        return tr("Выбранные настройки", "Selected settings") + "\n"
                 + tr("Истории · ", "Stories · ")
                 + (streamer ? tr("скрыты", "hidden") : tr("по настройке профиля", "profile preference")) + "\n"
                 + tr("Номер в настройках · ", "Number in settings · ")
@@ -1676,6 +1815,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             case FOCUS: return "Ventry Focus";
             case VAULT: return "Ventry Vault";
             case INSIGHTS: return "Ventry Insights";
+            case WORKSPACE: return tr("Инструменты чатов", "Chat tools");
+            case SUPPORT: return tr("Помощь и обратная связь", "Help and feedback");
             case DESIGN: return tr("Стиль VentryGram", "VentryGram style");
             case CLEAN: return tr("Элементы интерфейса", "Interface elements");
             case BACKUP: return tr("Перенос настроек", "Transfer settings");
@@ -1699,7 +1840,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     private int muted() { return VentryStyle.muted(getCurrentAccount(), blend(surface(), ink(), 0.65f)); }
     private boolean dark() { return Color.green(surface()) < 128; }
     LinearLayout v20Content() { return content; }
-    int accent() { return (dark() ? VentryStyle.NIGHT : VentryStyle.DAY)[style == null ? 0 : style.index]; }
+    int accent() { return VentryStyle.accent(getCurrentAccount(), dark()); }
 
     private GradientDrawable round(int color, int top, int bottom) {
         GradientDrawable shape = new GradientDrawable();
@@ -1907,9 +2048,15 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
     }
 
+    private static final int ALL_SECTIONS = 0xfe; // 1..7. The pinned group always stays open.
+    private int expandedSections = 1 << 1;
+
     private void group(String text) {
         TextView header = type(text, 15, accent(), true);
-        header.setPaddingRelative(dp(7), dp(20), dp(7), dp(9));
+        header.setTag("home-group-" + groups.size());
+        header.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        header.setMinHeight(dp(48));
+        header.setPaddingRelative(dp(14), dp(12), dp(14), dp(12));
         if (android.os.Build.VERSION.SDK_INT >= 28) header.setAccessibilityHeading(true);
         groups.add(header);
     }
@@ -1948,7 +2095,20 @@ public final class MakuSettingsActivity extends BaseFragment {
         for (CategoryRow row : categoryRows) content.removeView(row);
         for (TextView header : groups) content.removeView(header);
         for (int i = 0; i < groups.size(); i++) {
-            content.addView(groups.get(i), new LinearLayout.LayoutParams(-1, -2));
+            int section = i;
+            TextView title = groups.get(i);
+            LinearLayout.LayoutParams headParams = new LinearLayout.LayoutParams(-1, -2);
+            headParams.topMargin = dp(4);
+            headParams.bottomMargin = dp(2);
+            content.addView(title, headParams);
+            if (section != 0) {
+                title.setOnClickListener(v -> {
+                    if (content == null || title.getParent() != content || search.length() != 0) return;
+                    expandedSections ^= 1 << section;
+                    updateCategorySearch(categoryRows, status, search.getText());
+                    feedback(v);
+                });
+            }
             for (CategoryRow row : categoryRows) {
                 boolean pinned = pins.contains(row.key);
                 if ((pinned ? 0 : row.group) != i) continue;
@@ -1982,23 +2142,59 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
     private void updateCategorySearch(java.util.List<CategoryRow> rows, TextView status, CharSequence query) {
         if (content == null || status.getParent() != content) return;
+        boolean filtering = query.length() != 0;
+        TextView expand = content.findViewWithTag("section-expand");
+        expand.setVisibility(filtering ? View.GONE : View.VISIBLE);
+        expand.setText(expandedSections == ALL_SECTIONS
+                ? tr("Свернуть все", "Collapse all") : tr("Развернуть все", "Expand all"));
         int visible = 0;
         int[] counts = new int[groups.size()];
         for (CategoryRow row : rows) {
-            boolean matches = SettingsCategorySearch.matches(String.valueOf(row.getTag()), query);
-            row.setVisibility(matches ? View.VISIBLE : View.GONE);
+            int index = pins.contains(row.key) ? 0 : row.group;
+            boolean matches = !filtering || SettingsCategorySearch.matches(String.valueOf(row.getTag()), query);
+            boolean opened = filtering || index == 0 || (expandedSections & (1 << index)) != 0;
+            row.setVisibility(matches && opened ? View.VISIBLE : View.GONE);
             if (matches) {
-                counts[pins.contains(row.key) ? 0 : row.group]++;
+                counts[index]++;
                 visible++;
             }
         }
+        int[] icons = {R.drawable.msg_pin_filled, R.drawable.msg_secret, R.drawable.msg_colors,
+                R.drawable.msg_discussion, R.drawable.msg_customize, R.drawable.msg_list,
+                R.drawable.msg_speed, R.drawable.msg_info};
         for (int i = 0; i < groups.size(); i++) {
             TextView header = groups.get(i);
+            boolean interactive = i > 0 && !filtering;
+            boolean opened = !interactive || (expandedSections & (1 << i)) != 0;
             header.setVisibility(counts[i] > 0 ? View.VISIBLE : View.GONE);
+            header.setClickable(interactive);
+            header.setFocusable(interactive);
+            header.setTextSize(interactive ? 17 : 15);
+            header.setTextColor(opened ? accent() : ink());
+            header.setBackground(interactive ? press(opened ? blend(surface(), accent(), .08f) : surface(), 16, 16) : null);
+            android.graphics.drawable.Drawable icon = content.getContext().getDrawable(icons[i]).mutate();
+            icon.setBounds(0, 0, dp(22), dp(22));
+            icon.setTint(accent());
+            android.graphics.drawable.Drawable end = null;
+            if (interactive) {
+                end = content.getContext().getDrawable(R.drawable.settings_arrow).mutate();
+                end.setTint(muted());
+                android.graphics.drawable.RotateDrawable arrow = new android.graphics.drawable.RotateDrawable();
+                arrow.setDrawable(end);
+                arrow.setFromDegrees(opened ? 90 : LocaleController.isRTL ? 180 : 0);
+                arrow.setToDegrees(arrow.getFromDegrees());
+                arrow.setLevel(10000);
+                arrow.setBounds(0, 0, dp(9), dp(14));
+                end = arrow;
+            }
+            header.setCompoundDrawablesRelative(icon, null, end, null);
+            header.setCompoundDrawablePadding(dp(13));
+            header.setContentDescription(header.getText() + (interactive
+                    ? opened ? tr(", развернуто", ", expanded") : tr(", свернуто", ", collapsed") : ""));
+            if (!opened) continue;
             int position = 0;
-            for (int j = content.indexOfChild(header) + 1; position < counts[i]; j++) {
-                CategoryRow row = (CategoryRow) content.getChildAt(j);
-                if (row.getVisibility() == View.GONE) continue;
+            for (CategoryRow row : rows) {
+                if (row.getVisibility() == View.GONE || (pins.contains(row.key) ? 0 : row.group) != i) continue;
                 row.drawDivider = position < counts[i] - 1;
                 row.setBackground(press(surface(), position == 0 ? 20 : 0, row.drawDivider ? 0 : 20));
                 position++;
@@ -2040,6 +2236,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             case FOCUS: return tr("Режимы и расписание", "Modes and schedule");
             case VAULT: return tr("Блокировка чатов", "Chat lock");
             case INSIGHTS: return tr("Статистика на устройстве", "On-device statistics");
+            case WORKSPACE: return tr("Папки, шаблоны, закладки и жесты", "Folders, replies, bookmarks and gestures");
+            case SUPPORT: return tr("История версий и отчёт об ошибке", "Release history and issue report");
             case DESIGN: return tr("AMOLED, акцент, стекло", "AMOLED, accent, glass");
             case CLEAN: return tr("Истории, кнопки и подсказки", "Stories, buttons and hints");
             case BACKUP: return tr("Экспорт и восстановление", "Export and restore");
@@ -2158,7 +2356,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         content.addView(s, controlLayout());
         return s;
     }
-    private EditText field(String hint, String text, int limit) {
+    EditText field(String hint, String text, int limit) {
         EditText e = new EditText(content.getContext());
         e.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         e.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));

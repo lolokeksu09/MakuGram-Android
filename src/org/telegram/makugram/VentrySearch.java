@@ -9,10 +9,15 @@ final class VentrySearch {
     private VentrySearch() {}
 
     private static final class Entry {
-        final String page, ru, en, label, category;
+        final String page, ru, en, label, category, target;
 
         Entry(String page, String ru, String en) {
+            this(page, ru, en, null);
+        }
+
+        Entry(String page, String ru, String en, String target) {
             this.page = page;
+            this.target = target;
             this.ru = ru;
             this.en = en;
             label = SettingsCategorySearch.normalize(ru + " " + en);
@@ -64,6 +69,46 @@ final class VentrySearch {
         new Entry("VAULT", "Блокировка чатов", "Chat lock"),
         new Entry("INSIGHTS", "Статистика на устройстве", "On-device statistics"),
         new Entry("UPDATES", "Проверять раз в сутки", "Check daily"),
+        new Entry("STUDIO", "Скругление карточек", "Card corner radius", "studio-slider-0"),
+        new Entry("STUDIO", "Непрозрачность", "Opacity", "studio-slider-1"),
+        new Entry("STUDIO", "Размер аватара", "Avatar size", "studio-slider-2"),
+        new Entry("STUDIO", "Длительность анимаций", "Animation duration", "studio-slider-3"),
+        new Entry("STUDIO", "Свой цвет HEX", "Custom HEX accent", "studio-hex"),
+        new Entry("STUDIO", "Нижняя панель", "Bottom bar", "studio-tabs"),
+        new Entry("STUDIO", "Плотность списка", "Chat list density", "studio-density"),
+        new Entry("STUDIO", "Форма аватара", "Avatar shape", "studio-avatar-shape"),
+        new Entry("STUDIO", "Скругление входящих", "Incoming bubble radius", "studio-in-radius"),
+        new Entry("STUDIO", "Скругление исходящих", "Outgoing bubble radius", "studio-out-radius"),
+        new Entry("STUDIO", "Интервал сообщений", "Message gap", "studio-spacing"),
+        new Entry("STUDIO", "Шапка профиля", "Profile header", "studio-compact-profile"),
+        new Entry("STUDIO", "Цвет времени и галочек", "Time and check colors", "studio-clock"),
+        new Entry("BACKUP", "Переключить набор", "Quick switch", "back-presets"),
+        new Entry("SUPPORT", "Состояние подключения и режим производительности", "Connection and performance mode", "support-runtime"),
+        new Entry("BACKUP", "Мои наборы", "My presets", "back-presets"),
+        new Entry("BACKUP", "Автокопии", "Automatic backups", "back-auto"),
+        new Entry("BACKUP", "Сброс настроек", "Reset settings", "back-reset"),
+        new Entry("FOCUS", "Настройка режимов", "Customize modes", "focus-options"),
+        new Entry("INSIGHTS", "Сравнение недель", "Weekly comparison", "insights-compare"),
+        new Entry("DOWNLOADS", "Управление загрузками", "Manage downloads", "downloads-actions"),
+        new Entry("DOWNLOADS", "Анализ файлов", "File analysis", "downloads-storage"),
+        new Entry("WORKSPACE", "Умные папки", "Smart folders", "v30Work.filters"),
+        new Entry("WORKSPACE", "Шаблоны ответов", "Reply templates", "v30Work.templates"),
+        new Entry("WORKSPACE", "Закладки сообщений", "Message bookmarks", "v30Work.bookmarks"),
+        new Entry("WORKSPACE", "Свайп для ответа", "Reply swipe", "v30Swipe"),
+        new Entry("WORKSPACE", "Двойное касание", "Double tap", "v30Tap"),
+        new Entry("WORKSPACE", "Переводчик", "Translator", "v30Work.translator"),
+        new Entry("WORKSPACE", "Язык перевода", "Translation language", "v30Work.target"),
+        new Entry("WORKSPACE", "Темы отдельных чатов", "Individual chat themes", "v30Work.color."),
+        new Entry("SUPPORT", "Сообщить об ошибке", "Report a problem", "support-text"),
+        new Entry("SUPPORT", "Добавить версию Android и приложения", "Include Android and app versions", "support-versions"),
+        new Entry("SUPPORT", "Просмотреть отчёт", "Preview report", "support-preview"),
+        new Entry("SUPPORT", "История версий", "Version history", "support-history"),
+        new Entry("UPDATES", "Обновить из файла", "Update from file", "update-local"),
+        new Entry("UPDATES", "Открыть форум 4PDA", "Open the 4PDA forum", "update-forum"),
+        new Entry("UPDATES", "Проверить обновления", "Check for updates", "ventry-check-updates"),
+        new Entry("CONTEXT", "Копировать выделенные сообщения", "Copy selected messages", "hideSelectionCopy"),
+        new Entry("CONTEXT", "Удалить выделенные сообщения", "Delete selected messages", "hideSelectionDelete"),
+        new Entry("CONTEXT", "Копировать в редакторе", "Copy in editor", "format_copy"),
         new Entry("MESSAGES", "Ответить лично из группы", "Reply privately from a group"),
         new Entry("MESSAGES", "Кнопка непрочитанных чатов", "Unread chats button"),
         new Entry("MESSAGES", "Переслать без автора", "Forward without author"),
@@ -215,7 +260,7 @@ final class VentrySearch {
             if (result.size() == scores.length) result.remove(scores.length - 1);
             System.arraycopy(scores, pos, scores, pos + 1, result.size() - pos);
             scores[pos] = rank;
-            result.add(pos, new String[]{entry.page, ru ? entry.ru : entry.en});
+            result.add(pos, new String[]{entry.page, ru ? entry.ru : entry.en, entry.target});
         }
         return result;
     }

@@ -1,0 +1,941 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.telegram.makugram;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.text.InputFilter;
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.IntConsumer;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
+import org.telegram.tlgen.TLGen_Chat;
+import org.telegram.tlgen.TLGen_Dialog;
+import org.telegram.tlgen.TLGen_User;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ChatActivity;
+
+/**
+ * Local tools attached to an existing Telegram chat. Only the text explicitly
+ * entered as a template is stored. Bookmarks contain references, never messages.
+ */
+public final class VentryChatActions {
+    private static final String PREFIX = "v30Work.";
+    private static final String REPLIES = PREFIX + "templates", BOOKS = PREFIX + "bookmarks",
+            FOLDERS = PREFIX + "filters", COLOR = PREFIX + "color.", PROVIDER = PREFIX + "translator",
+            LANGUAGE = PREFIX + "target", TAP = "v30Tap", SWIPE = "v30Swipe";
+    private static final String[] LANGUAGES = {"ru", "en", "ar", "de", "es", "fr", "it", "pt", "tr", "uk",
+            "uz", "kk", "ka", "az", "zh", "ja", "ko", "hi", "fa", "id"};
+    private static final String[] NAMES = {"Русский", "English", "العربية", "Deutsch", "Español",
+            "Français", "Italiano", "Português", "Türkçe", "Українська", "Oʻzbekcha", "Қазақша",
+            "ქართული", "Azərbaycan dili", "中文", "日本語", "한국어", "हिन्दी", "فارسی", "Bahasa Indonesia"};
+
+    /** Callbacks are bound to one live ChatActivity, including its initial dialog and account. */
+    public interface Bridge {
+        boolean ready();
+        boolean writable();
+        void insert(String text);
+        void translate(String language, String text);
+        void recolor();
+    }
+
+    private final BaseFragment host;
+    private final Activity activity;
+    private final int account;
+    private final long owner;
+    private final long peer;
+    private final MessageObject message;
+    private final Bridge bridge;
+    private final SharedPreferences prefs;
+    private final MessagesController mc;
+
+    private VentryChatActions(BaseFragment host, MessageObject message, Bridge bridge) {
+        this.host = host;
+        activity = host.getParentActivity();
+        account = host.getCurrentAccount();
+        owner = Port120.owner(account);
+        peer = host instanceof ChatActivity chat ? chat.getDialogId() : 0;
+        this.message = message;
+        this.bridge = bridge;
+        prefs = owner <= 0 || activity == null ? null : MakuSettings.prefs(activity, owner);
+        mc = MessagesController.getInstance(account);
+    }
+
+    static final class Rules {
+        static boolean securityPeer(long did) {
+            return did == 777000L || did == 489000L || did == 489001L;
+        }
+
+        static boolean privacyChanged(String key) {
+            return key == null || key.equals("streamerMode") || key.startsWith("hiddenUsers")
+                    || key.startsWith("fullHiddenUsers") || key.equals("hideDialogsInSearch")
+                    || key.equals("hiddenDialogIds") || key.equals("localHidden120")
+                    || key.equals("secretArchiveFoldersEnabled") || key.equals("ventryVaultPeers20");
+        }
+
+        static int index(int value, int max, int fallback) {
+            return value >= 0 && value <= max ? value : fallback;
+        }
+
+        static String single(String value) {
+            return value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim();
+        }
+
+        static String[] words(String query) {
+            return query.toLowerCase(Locale.ROOT).split("\\s+");
+        }
+
+        static boolean matches(String title, String[] tokens, int type, int requested, boolean unreadOnly,
+                               boolean unread, boolean soundOnly, boolean muted) {
+            if ((requested != 0 && type != requested) || (unreadOnly && !unread) || (soundOnly && muted)) return false;
+            if (tokens.length == 0 || tokens.length == 1 && tokens[0].isEmpty()) return true;
+            String candidate = title.toLowerCase(Locale.ROOT);
+            for (String token : tokens) {
+                if (!candidate.contains(token)) return false;
+            }
+            return true;
+        }
+
+        static Set<String> tags(String text) {
+            Set<String> result = new LinkedHashSet<>();
+            for (String token : text.toLowerCase(Locale.ROOT).split("[\\s,]+")) {
+                if (token.startsWith("#")) token = token.substring(1);
+                if (!token.isEmpty()) result.add(token);
+            }
+            return result;
+        }
+
+        static boolean deleted(long sourceChannel, long removedChannel, int id, Set<Integer> removed) {
+            return id > 0 && sourceChannel >= 0 && sourceChannel == removedChannel && removed.contains(id);
+        }
+
+        static int limit(boolean bookmarks, boolean folders) { return bookmarks ? 200 : folders ? 12 : 32; }
+    }
+
+    private static int number(SharedPreferences p, String key, int max, int fallback) {
+        try {
+            return p == null ? fallback : Rules.index(p.getInt(key, fallback), max, fallback);
+        } catch (ClassCastException invalid) {
+            return fallback;
+        }
+    }
+
+    public static int gesture(int account, boolean doubleTap) {
+        return number(VentryControl.prefs(account), doubleTap ? TAP : SWIPE, 3, 0);
+    }
+
+    public static int theme(int account, long did) {
+        if (did == 0 || DialogObject.isEncryptedDialog(did)
+                || !DialogObject.isUserDialog(did) && !DialogObject.isChatDialog(did)) return 0;
+        SharedPreferences p = VentryControl.prefs(account);
+        if (p == null || StreamerPreferences.enabled(p)) return 0;
+        return number(p, COLOR + did, VentryStudioData.NAMES.length, 0);
+    }
+
+    /** Called only by the local dialog's provider. No preferences, I/O or allocations in the draw path. */
+    public static int paint(int preset, int key, int fallback, boolean dark) {
+        if (preset < 1 || preset > VentryStudioData.NAMES.length) return fallback;
+        if (key == Theme.key_chat_outBubbleGradient1 || key == Theme.key_chat_outBubbleGradient2
+                || key == Theme.key_chat_outBubbleGradient3 || key == Theme.key_chat_outBubbleGradientAnimated) return 0;
+        final int index = preset - 1;
+        final int accent = (dark ? VentryStyle.NIGHT : VentryStyle.DAY)[index];
+        int color;
+        if (key == Theme.key_chat_inBubble || key == Theme.key_chat_messagePanelBackground) {
+            color = VentryStyle.palette(preset, dark, VentryStyle.SURFACE, 100, index);
+        } else if (key == Theme.key_chat_outBubble || key == Theme.key_chat_inBubbleSelected
+                || key == Theme.key_chat_outBubbleSelected) {
+            int surface = VentryStyle.palette(preset, dark, VentryStyle.SURFACE, 100, index);
+            color = androidx.core.graphics.ColorUtils.blendARGB(surface, accent,
+                    key == Theme.key_chat_outBubble ? (dark ? .16f : .10f) : (dark ? .27f : .21f));
+        } else if (key == Theme.key_chat_messageTextIn || key == Theme.key_chat_messageTextOut
+                || key == Theme.key_chat_messagePanelText || key == Theme.key_chat_outReplyMessageText
+                || key == Theme.key_chat_inReplyMessageText) {
+            color = VentryStyle.palette(preset, dark, VentryStyle.TEXT, 100, index);
+        } else if (key == Theme.key_chat_messagePanelHint || key == Theme.key_chat_messagePanelIcons
+                || key == Theme.key_chat_inTimeText || key == Theme.key_chat_outTimeText) {
+            color = VentryStyle.palette(preset, dark, VentryStyle.MUTED, 100, index);
+        } else if (key == Theme.key_chat_messageLinkIn || key == Theme.key_chat_messageLinkOut
+                || key == Theme.key_chat_messagePanelSend || key == Theme.key_chat_messagePanelCursor
+                || key == Theme.key_chat_outSentCheck || key == Theme.key_chat_outSentCheckRead
+                || key == Theme.key_chat_inVoiceSeekbarFill || key == Theme.key_chat_outVoiceSeekbarFill
+                || key == Theme.key_chat_inReplyLine || key == Theme.key_chat_outReplyLine
+                || key == Theme.key_chat_inReplyNameText || key == Theme.key_chat_outReplyNameText) {
+            color = accent;
+        } else return fallback;
+        return (fallback & 0xff000000) | (color & 0xffffff);
+    }
+
+    /** One snapshot per list. A selection always rechecks against live settings. */
+    private static final class Visibility {
+        private final int account;
+        private final long owner;
+        private final HiddenUsers masked, excluded;
+        private final Set<String> secret, vault;
+        private final Set<Long> dialogs;
+
+        Visibility(Context c, int account, long owner) {
+            this.account = account;
+            this.owner = owner;
+            masked = users(c, owner, HiddenUsers.Mode.MASK);
+            excluded = users(c, owner, HiddenUsers.Mode.FULL);
+            dialogs = MakuSettings.hiddenDialogs(c, owner);
+            Set<String> secretIds = null, vaultIds = null;
+            try {
+                secretIds = MakuDialogs.secretIds(account);
+                vaultIds = VentryVault.ids(MakuSettings.prefs(c, owner));
+            } catch (ClassCastException invalid) {
+                // Refuse to list peers when a protection list cannot be read.
+            }
+            secret = secretIds;
+            vault = vaultIds;
+        }
+
+        private static HiddenUsers users(Context c, long owner, HiddenUsers.Mode mode) {
+            try {
+                return HiddenStore.hiddenUsersEnabled(c, owner, mode)
+                        ? HiddenStore.hiddenUsers(c, owner, mode) : HiddenUsers.empty();
+            } catch (ClassCastException | IllegalArgumentException invalid) {
+                return null;
+            }
+        }
+
+        boolean hidden(long did) {
+            String id = Long.toString(did);
+            return secret == null || vault == null || masked == null || excluded == null
+                    || secret.contains(id) || vault.contains(id) || dialogs.contains(did)
+                    || Rules.securityPeer(did) || UserObject.isService(did)
+                    || did == UserObject.VERIFY || did == UserObject.OAUTH
+                    || MakuSettings.matchesHiddenPeer(masked, account, owner, did)
+                    || MakuSettings.matchesHiddenPeer(excluded, account, owner, did);
+        }
+
+        boolean visible(long did) {
+            return did != 0 && !DialogObject.isEncryptedDialog(did)
+                    && (DialogObject.isUserDialog(did) || DialogObject.isChatDialog(did)) && !hidden(did);
+        }
+
+        private boolean protectedSource(long did) {
+            return did != 0 && (hidden(did) || MessagesController.getInstance(account).isPeerNoForwards(did));
+        }
+
+        boolean safeForward(MessageObject message) {
+            var source = message.messageOwner.fwd_from;
+            return source == null || !protectedSource(MessageObject.getPeerId(source.from_id))
+                    && !protectedSource(MessageObject.getPeerId(source.saved_from_id))
+                    && !protectedSource(MessageObject.getPeerId(source.saved_from_peer));
+        }
+    }
+
+    public static boolean canUse(ChatActivity chat, MessageObject m) {
+        int a = chat.getCurrentAccount();
+        long owner = Port120.owner(a), did = chat.getDialogId();
+        Context c = ApplicationLoader.applicationContext;
+        if (a != UserConfig.selectedAccount || owner <= 0 || c == null || SharedConfig.appLocked
+                || SharedConfig.isWaitingForPasscodeEnter || MakuSettings.streamerMode(c, owner)) return false;
+        Visibility visibility = new Visibility(c, a, owner);
+        if (!visibility.visible(did)) return false;
+        if (m == null) return true;
+        return m.currentAccount == a && m.messageOwner != null && m.getDialogId() == did && m.getId() > 0
+                && (m.messageOwner.action == null || m.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty)
+                && !m.deleted && !m.preview && !m.isRepostPreview && !m.isEditing()
+                && !m.isBotPendingDraft && !m.scheduled && !m.isSending() && !m.isSendError()
+                && !m.isSponsored() && !m.isQuickReply() && !m.isStory() && !m.isEphemeral()
+                && !m.isSecret() && !m.isSecretMedia() && !m.isHiddenSensitive() && !m.isRestrictedMessage
+                && !m.hasMediaSpoilers() && !m.isPaid() && !m.isPaidSuggestedPostProtected()
+                && m.type != MessageObject.TYPE_PAID_MEDIA && !m.hasExtendedMedia() && !m.hasRevealedExtendedMedia()
+                && !m.isVoiceOnce() && !m.isRoundOnce()
+                && !m.messageOwner.noforwards && !chat.isPeerNoForwards() && m.canForwardMessage()
+                && !MessagesController.getInstance(a).isPeerNoForwards(did)
+                && !visibility.hidden(m.getFromChatId()) && visibility.safeForward(m)
+                && !MakuSettings.shouldConcealMessage(c, a, m) && !MakuSettings.isFullyHiddenIncomingMessage(c, a, m)
+                && !MakuSettings.hideReplyPreview(c, a, m)
+                && !MakuSettings.hideOrdinaryHistoryMessage(c, a, did < 0, m);
+    }
+
+    private boolean valid() {
+        return prefs != null && owner > 0 && host.getCurrentAccount() == account && account == UserConfig.selectedAccount
+                && Port120.owner(account) == owner && host.getParentActivity() == activity
+                && !host.isPaused() && !activity.isFinishing() && !activity.isDestroyed()
+                && !SharedConfig.appLocked && !SharedConfig.isWaitingForPasscodeEnter
+                && !MakuSettings.streamerMode(activity, owner)
+                && (bridge == null || bridge.ready());
+    }
+
+    private static String tr(String ru, String en) { return Port120.tr(ru, en); }
+
+    private void toast(String text) {
+        if (valid()) Toast.makeText(activity, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private void dialog(AlertDialog.Builder builder) {
+        if (!valid()) return;
+        showPrivate(builder.create());
+    }
+
+    private void showPrivate(AlertDialog d) {
+        if (d.getWindow() == null || !valid()) return;
+        d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        View root = d.getWindow().getDecorView();
+        if (android.os.Build.VERSION.SDK_INT >= 30)
+            root.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        // A picker is a snapshot. Close it if a peer on it may have just been concealed.
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            final SharedPreferences.OnSharedPreferenceChangeListener watch = (p, key) -> {
+                if (Rules.privacyChanged(key) && d.isShowing()) d.dismiss();
+            };
+            public void onViewAttachedToWindow(View v) { prefs.registerOnSharedPreferenceChangeListener(watch); }
+            public void onViewDetachedFromWindow(View v) { prefs.unregisterOnSharedPreferenceChangeListener(watch); }
+        });
+        host.showDialog(d);
+    }
+
+    private AlertDialog.Builder box(String title) {
+        return new AlertDialog.Builder(activity).setTitle(title).setNegativeButton(android.R.string.cancel, null);
+    }
+
+    private void later(Runnable action) {
+        AndroidUtilities.runOnUIThread(() -> { if (valid()) action.run(); });
+    }
+
+    private void choose(String title, List<String> labels, IntConsumer pick) {
+        dialog(box(title).setItems(labels.toArray(new String[0]), (d, i) -> later(() -> pick.accept(i))));
+    }
+
+    private void confirm(String title, String detail, String accept, Runnable action) {
+        dialog(box(title).setMessage(detail).setPositiveButton(accept, (d, i) -> later(action)));
+    }
+
+    private static String[] gestures(boolean ru) {
+        return ru ? new String[]{"Как в Telegram", "Добавить закладку", "Шаблоны ответов", "Инструменты чата"}
+                : new String[]{"Telegram default", "Add bookmark", "Reply templates", "Chat tools"};
+    }
+
+    private static String[] providers(boolean ru) {
+        return new String[]{"Telegram", ru ? "Выбрать приложение" : "Choose another app"};
+    }
+
+    private static void option(MakuSettingsActivity page, int icon, String title, String key, String[] choices, int fallback) {
+        SharedPreferences p = MakuSettings.prefs(page.content.getContext(), page.userId);
+        int selected = number(p, key, choices.length - 1, fallback);
+        page.action(icon, title, () -> {
+            if (!page.accountValid() || page.isPaused() || page.getParentActivity() == null
+                    || page.getCurrentAccount() != UserConfig.selectedAccount) return;
+            page.showDialog(new AlertDialog.Builder(page.getParentActivity()).setTitle(title)
+                    .setSingleChoiceItems(choices, selected, (d, i) -> {
+                        if (page.accountValid() && !page.isPaused() && page.getCurrentAccount() == UserConfig.selectedAccount) {
+                            p.edit().putInt(key, i).apply();
+                            d.dismiss();
+                            page.refreshV3();
+                        }
+                    }).setNegativeButton(android.R.string.cancel, null).create());
+        }).setTag(key);
+        page.label(choices[selected], false);
+    }
+
+    private static void launch(MakuSettingsActivity page, java.util.function.Consumer<VentryChatActions> action) {
+        if (!page.accountValid() || page.getParentActivity() == null || page.isPaused()
+                || page.getCurrentAccount() != UserConfig.selectedAccount) return;
+        VentryChatActions session = new VentryChatActions(page, null, null);
+        if (session.valid()) action.accept(session);
+    }
+
+    public static void render(MakuSettingsActivity page) {
+        if (page.userId <= 0) return;
+        boolean ru = page.tr("ru", "en").equals("ru");
+        page.label(page.tr("В чатах", "In your chats"), true);
+        if (MakuSettings.streamerMode(page.content.getContext(), page.userId)) {
+            page.label(page.tr("Личные инструменты скрыты в режиме стримера.", "Personal tools are hidden in streamer mode."), false);
+        } else {
+            page.action(R.drawable.msg_list, page.tr("Умные папки", "Smart folders"), () -> launch(page, VentryChatActions::folders)).setTag(FOLDERS);
+            page.action(R.drawable.msg_discussion, page.tr("Шаблоны ответов", "Reply templates"), () -> launch(page, VentryChatActions::templates)).setTag(REPLIES);
+            page.action(R.drawable.msg_saved, page.tr("Закладки сообщений", "Message bookmarks"), () -> launch(page, VentryChatActions::bookmarks)).setTag(BOOKS);
+            page.action(R.drawable.msg_colors, page.tr("Темы отдельных чатов", "Individual chat themes"), () -> launch(page, VentryChatActions::themes)).setTag(COLOR);
+            page.label(page.tr("Меню чата → Инструменты чата. Удерживайте сообщение, чтобы добавить закладку или перевести текст.",
+                    "Chat menu → Chat tools. Hold a message to bookmark or translate it."), false);
+            page.label(page.tr("Папки, шаблоны, закладки и темы хранятся на устройстве до выхода из аккаунта.",
+                    "Folders, templates, bookmarks and themes stay on this device until you log out."), false);
+        }
+        page.label(page.tr("Жесты для сообщений", "Message gestures"), true);
+        option(page, R.drawable.msg_discussion, page.tr("Свайп для ответа", "Reply swipe"), SWIPE, gestures(ru), 0);
+        option(page, R.drawable.msg_fave, page.tr("Двойное касание", "Double tap"), TAP, gestures(ru), 0);
+        page.label(page.tr("Перевод по запросу", "Translate on demand"), true);
+        option(page, R.drawable.msg_translate, page.tr("Переводчик", "Translator"), PROVIDER, providers(ru), 0);
+        option(page, R.drawable.msg_list, page.tr("Язык перевода", "Translation language"), LANGUAGE, NAMES, ru ? 0 : 1);
+        page.label(page.tr("Язык применяется к переводу в Telegram. Для другого приложения подтвердите передачу текста и выберите приложение вручную.",
+                "The target language applies to Telegram. Sharing text with another app requires confirmation and an explicit choice."), false);
+    }
+
+    public static void open(ChatActivity chat, MessageObject message, int action, Bridge bridge) {
+        if (chat.getParentActivity() == null || !bridge.ready()) return;
+        VentryChatActions tools = new VentryChatActions(chat, message, bridge);
+        if (!tools.valid()) return;
+        if (action == 1 && message != null) tools.mark();
+        else if (action == 2 && bridge.writable()) tools.templates();
+        else tools.menu();
+    }
+
+    private void menu() {
+        List<String> rows = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (message != null) {
+            rows.add(tr("Закладка и теги", "Bookmark and tags"));
+            actions.add(this::mark);
+            if (translatable()) {
+                int provider = number(prefs, PROVIDER, 1, 0);
+                rows.add(provider == 0 ? tr("Перевести через Telegram", "Translate with Telegram")
+                        : tr("Перевести в приложении…", "Translate in another app…"));
+                actions.add(() -> {
+                    if (number(prefs, PROVIDER, 1, 0) == provider) translate();
+                });
+            }
+        }
+        if (bridge.writable()) {
+            rows.add(tr("Вставить шаблон", "Insert a template"));
+            actions.add(this::templates);
+        }
+        rows.add(tr("Закладки сообщений", "Message bookmarks"));
+        actions.add(this::bookmarks);
+        rows.add(tr("Умные папки", "Smart folders"));
+        actions.add(this::folders);
+        rows.add(tr("Тема этого чата", "Theme for this chat"));
+        actions.add(() -> chooseTheme(peer));
+        choose(tr("Инструменты чата", "Chat tools"), rows, i -> actions.get(i).run());
+    }
+
+    private boolean translatable() {
+        if (message == null || message.messageOwner == null || message.translated) return false;
+        if (message.messageOwner.entities != null) for (Object entity : message.messageOwner.entities) {
+            if (entity instanceof org.telegram.tgnet.TLRPC.TL_messageEntitySpoiler) return false;
+        }
+        return message.type == MessageObject.TYPE_TEXT
+                && message.messageOwner.rich_message == null && !TextUtils.isEmpty(message.messageOwner.message)
+                && TextUtils.equals(message.messageText, message.messageOwner.message)
+                && message.messageOwner.message.length() <= 4096;
+    }
+
+    private void translate() {
+        if (!valid() || !translatable()) return;
+        String text = message.messageOwner.message;
+        if (number(prefs, PROVIDER, 1, 0) == 0) {
+            int target = number(prefs, LANGUAGE, LANGUAGES.length - 1, tr("ru", "en").equals("ru") ? 0 : 1);
+            bridge.translate(LANGUAGES[target], text);
+            return;
+        }
+        confirm(tr("Передать текст?", "Share this text?"),
+                tr("Выбранное приложение получит текст этого сообщения. Оно может использовать интернет.",
+                   "The app you choose will receive this message text and may use the internet."),
+                tr("Выбрать приложение", "Choose app"), () -> {
+                    if (!translatable() || !text.equals(message.messageOwner.message)) return;
+                    Intent process = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                            .putExtra(Intent.EXTRA_PROCESS_TEXT, text).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
+                    try {
+                        activity.startActivity(Intent.createChooser(process, tr("Перевести через", "Translate using")));
+                    } catch (ActivityNotFoundException | SecurityException unavailable) {
+                        toast(tr("Нет доступного приложения", "No compatible application"));
+                    }
+                });
+    }
+
+    private static int limit(String key) {
+        return Rules.limit(BOOKS.equals(key), FOLDERS.equals(key));
+    }
+
+    /** Bounded local arrays. A stale editor never silently replaces newer edits. */
+    private static final class Store {
+        private final String key, original;
+        private final SharedPreferences p;
+        final JSONArray rows;
+
+        Store(SharedPreferences p, String key) throws JSONException {
+            this.key = key;
+            this.p = p;
+            original = p.getString(key, "[]");
+            if (original.length() > 262144) throw new JSONException("List too long");
+            rows = new JSONArray(original);
+            if (rows.length() > limit(key)) throw new JSONException("Too many items");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONArray item = rows.getJSONArray(i);
+                int width = BOOKS.equals(key) ? 7 : FOLDERS.equals(key) ? 5 : 2;
+                if (item.length() != width) throw new JSONException("Invalid item");
+            }
+        }
+
+        boolean current() {
+            try {
+                return original.equals(p.getString(key, "[]"));
+            } catch (ClassCastException invalid) {
+                return false;
+            }
+        }
+
+        int size() { return rows.length(); }
+        JSONArray get(int index) { return rows.optJSONArray(index); }
+
+        boolean replace(int index, JSONArray row) {
+            synchronized (VentryChatActions.class) {
+                if (!current() || index < -1 || index >= size() || (index == -1 && size() == limit(key))) return false;
+                JSONArray result = new JSONArray();
+                if (row != null) result.put(row);
+                for (int i = 0; i < size(); i++) if (i != index) result.put(get(i));
+                p.edit().putString(key, result.toString()).apply();
+                return true;
+            }
+        }
+    }
+
+    private Store store(String key) {
+        try {
+            return new Store(prefs, key);
+        } catch (ClassCastException | JSONException error) {
+            toast(tr("Список недоступен. Данные не изменены.", "List unavailable. Data left intact."));
+            return null;
+        }
+    }
+
+    private boolean fresh(Store store) {
+        if (!valid()) return false;
+        if (store.current()) return true;
+        toast(tr("Список изменился. Откройте его снова.", "The list changed. Please reopen it."));
+        return false;
+    }
+
+    private boolean save(Store store, int index, JSONArray row) {
+        if (!fresh(store)) return false;
+        if (!store.replace(index, row)) {
+            toast(tr("Лимит записей · ", "Item limit · ") + limit(store.key));
+            return false;
+        }
+        toast(row == null ? tr("Удалено", "Removed") : tr("Сохранено", "Saved"));
+        return true;
+    }
+
+    private void remove(AlertDialog.Builder builder, Store store, int index, String title) {
+        if (index >= 0) builder.setNeutralButton(tr("Удалить", "Remove"), (dialog, button) ->
+                later(() -> confirm(title, tr("Удалить только эту запись с устройства?", "Remove only this local entry?"),
+                        tr("Удалить", "Remove"), () -> save(store, index, null))));
+    }
+
+    private LinearLayout form() {
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout l = new LinearLayout(activity);
+        l.setOrientation(LinearLayout.VERTICAL);
+        int inset = AndroidUtilities.dp(20);
+        l.setPaddingRelative(inset, AndroidUtilities.dp(8), inset, AndroidUtilities.dp(6));
+        scroll.addView(l, new ScrollView.LayoutParams(-1, -2));
+        return l;
+    }
+
+    private EditText input(LinearLayout form, String hint, String content, int maxLength) {
+        EditText field = new EditText(activity);
+        field.setMinHeight(AndroidUtilities.dp(48));
+        field.setSingleLine(true);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        if (android.os.Build.VERSION.SDK_INT >= 26) field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        field.setTextSize(16);
+        field.setHint(hint);
+        field.setContentDescription(hint);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
+        field.setText(content);
+        field.setSelection(field.length());
+        form.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        return field;
+    }
+
+    private CheckBox checkbox(LinearLayout form, String label, boolean value) {
+        CheckBox field = new CheckBox(activity);
+        field.setMinHeight(AndroidUtilities.dp(48));
+        field.setText(label);
+        field.setChecked(value);
+        form.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        return field;
+    }
+
+    private static String value(EditText input) {
+        return Rules.single(input.getText().toString());
+    }
+
+    private boolean required(EditText field) {
+        if (!value(field).isEmpty()) return true;
+        field.requestFocus();
+        field.setError(tr("Заполните поле", "Enter a value"));
+        return false;
+    }
+
+    private void editor(AlertDialog.Builder builder, LinearLayout form, java.util.function.BooleanSupplier commit) {
+        if (!valid()) return;
+        AlertDialog d = builder.setView((View) form.getParent()).setPositiveButton(tr("Сохранить", "Save"), null).create();
+        d.setOnShowListener(ignored -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!valid() || commit.getAsBoolean()) d.dismiss();
+        }));
+        showPrivate(d);
+    }
+
+    private void templates() {
+        Store data = store(REPLIES);
+        if (data == null) return;
+        if (data.size() == 0) {
+            editTemplate(data, -1);
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        names.add(tr("Создать шаблон", "Create template"));
+        for (int i = 0; i < data.size(); i++) names.add(data.get(i).optString(0));
+        choose(tr("Шаблоны ответов", "Reply templates"), names, choice -> {
+            if (!fresh(data)) return;
+            int index = choice - 1;
+            if (index < 0 || bridge == null || !bridge.writable()) {
+                editTemplate(data, index);
+                return;
+            }
+            JSONArray row = data.get(index);
+            String content = Rules.single(row.optString(1));
+            dialog(box(row.optString(0)).setMessage(content)
+                    .setNeutralButton(tr("Изменить", "Edit"), (d, i) -> later(() -> editTemplate(data, index)))
+                    .setPositiveButton(tr("Вставить", "Insert"), (d, i) -> later(() -> {
+                        if (fresh(data) && bridge.writable() && !content.isEmpty() && content.length() <= 1000)
+                            bridge.insert(content);
+                    })));
+        });
+    }
+
+    private void editTemplate(Store data, int index) {
+        if (!fresh(data)) return;
+        JSONArray row = index < 0 ? new JSONArray() : data.get(index);
+        LinearLayout form = form();
+        EditText name = input(form, tr("Название", "Title"), row.optString(0, ""), 48);
+        EditText body = input(form, tr("Текст ответа", "Reply text"), row.optString(1, ""), 1000);
+        AlertDialog.Builder builder = box(tr("Шаблон ответа", "Reply template"));
+        remove(builder, data, index, row.optString(0));
+        editor(builder, form, () -> {
+            if (!required(name) || !required(body)) return false;
+            if (save(data, index, new JSONArray().put(value(name)).put(value(body))) && bridge != null)
+                later(this::templates);
+            return true;
+        });
+    }
+
+    // A folder is evaluated against Telegram's current local dialog cache each time it opens.
+    private void folders() {
+        Store data = store(FOLDERS);
+        if (data == null) return;
+        List<String> names = new ArrayList<>();
+        names.add(tr("Создать папку", "Create folder"));
+        names.add(tr("Непрочитанные со звуком", "Unread and unmuted"));
+        names.add(tr("Личные без ботов", "People without bots"));
+        names.add(tr("Непрочитанные каналы", "Unread channels"));
+        for (int i = 0; i < data.size(); i++) names.add(data.get(i).optString(0));
+        choose(tr("Умные папки", "Smart folders"), names, i -> {
+            if (!fresh(data)) return;
+            if (i == 0) editFolder(data, -1);
+            else if (i <= 3) {
+                int type = i == 1 ? 0 : i == 2 ? 1 : 3;
+                browseFolder(new JSONArray().put(names.get(i)).put("").put(type).put(i != 2).put(i == 1), data, -1);
+            } else browseFolder(data.get(i - 4), data, i - 4);
+        });
+    }
+
+    private void editFolder(Store data, int index) {
+        if (!fresh(data)) return;
+        JSONArray row = index < 0 ? new JSONArray() : data.get(index);
+        LinearLayout form = form();
+        EditText title = input(form, tr("Название папки", "Folder name"), row.optString(0, ""), 36);
+        EditText contains = input(form, tr("Слова в названии чата", "Words in chat name"), row.optString(1, ""), 64);
+        Spinner type = new Spinner(activity);
+        type.setContentDescription(tr("Тип чата", "Chat type"));
+        type.setMinimumHeight(AndroidUtilities.dp(48));
+        String[] types = {tr("Все чаты", "All chats"), tr("Личные", "People"), tr("Группы", "Groups"),
+                tr("Каналы", "Channels"), tr("Боты", "Bots")};
+        type.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, types));
+        type.setSelection(Rules.index(row.optInt(2, 0), 4, 0));
+        form.addView(type, new LinearLayout.LayoutParams(-1, -2));
+        CheckBox unread = checkbox(form, tr("Только непрочитанные", "Only unread"), row.optBoolean(3));
+        CheckBox sound = checkbox(form, tr("Только со звуком", "Only unmuted"), row.optBoolean(4));
+        AlertDialog.Builder builder = box(tr("Правила папки", "Folder rules"));
+        remove(builder, data, index, row.optString(0));
+        editor(builder, form, () -> {
+            if (!required(title)) return false;
+            save(data, index, new JSONArray().put(value(title)).put(value(contains)).put(type.getSelectedItemPosition())
+                    .put(unread.isChecked()).put(sound.isChecked()));
+            return true;
+        });
+    }
+
+    private String title(long did) {
+        return title(did, new Visibility(activity, account, owner));
+    }
+
+    private String title(long did, Visibility visibility) {
+        if (!visibility.visible(did)) return "";
+        if (did > 0) {
+            TLGen_User user = mc.getUser(did);
+            if (user == null || user.deleted) return "";
+        } else {
+            TLGen_Chat chat = mc.getChat(-did);
+            if (chat == null || ChatObject.isNotInChat(chat) || ChatObject.isMonoForum(chat)) return "";
+        }
+        String text = DialogObject.getName(account, did);
+        return text == null ? "" : Rules.single(text);
+    }
+
+    private void browseFolder(JSONArray rule, Store data, int index) {
+        List<String> names = new ArrayList<>();
+        List<Long> peers = new ArrayList<>();
+        Visibility visibility = new Visibility(activity, account, owner);
+        String[] tokens = Rules.words(rule.optString(1));
+        for (int section = 0; section <= 1; section++) {
+            for (TLGen_Dialog row : mc.getDialogs(section)) {
+                if (row == null) continue;
+                long did = row.id;
+                boolean unread = row.unread_count > 0 || row.unread_mark;
+                if (rule.optBoolean(3) && !unread) continue;
+                String name = title(did, visibility);
+                if (name.isEmpty()) continue;
+                int type = did > 0 ? (mc.getUser(did).bot ? 4 : 1)
+                        : ChatObject.isChannelAndNotMegaGroup(mc.getChat(-did)) ? 3 : 2;
+                if (!Rules.matches(name, tokens, type, rule.optInt(2, 0),
+                        rule.optBoolean(3), unread, rule.optBoolean(4), rule.optBoolean(4) && mc.isDialogMuted(did, 0))) continue;
+                peers.add(did);
+                names.add(name + (unread ? "  ·  " + (row.unread_count > 0 ? row.unread_count : "●") : ""));
+            }
+        }
+        AlertDialog.Builder builder = box(rule.optString(0) + "  ·  " + peers.size());
+        if (index >= 0) builder.setNeutralButton(tr("Изменить", "Edit"), (d, i) -> later(() -> editFolder(data, index)));
+        if (names.isEmpty()) builder.setMessage(tr("Среди загруженных чатов совпадений пока нет.", "No matches in the chats loaded so far."));
+        else builder.setItems(names.toArray(new String[0]), (d, i) -> later(() -> {
+            if (fresh(data)) go(peers.get(i), 0);
+        }));
+        dialog(builder);
+    }
+
+    private void go(long did, int mid) {
+        if (!valid() || title(did).isEmpty() || (mid > 0 && mc.isPeerNoForwards(did))) return;
+        if (did == peer && host instanceof ChatActivity chat) {
+            if (mid > 0) chat.scrollToMessageId(mid, 0, true, 0, true, 0);
+            return;
+        }
+        Bundle args = new Bundle();
+        args.putLong(did > 0 ? "user_id" : "chat_id", Math.abs(did));
+        if (mid > 0) args.putInt("message_id", mid);
+        if (!mc.checkCanOpenChat(args, host)) return;
+        ChatActivity destination = new ChatActivity(args);
+        destination.setCurrentAccount(account);
+        host.presentFragment(destination);
+    }
+
+    private void mark() {
+        if (!valid() || message == null) return;
+        Store data = store(BOOKS);
+        if (data == null) return;
+        for (int i = 0; i < data.size(); i++) {
+            JSONArray row = data.get(i);
+            if (row.optLong(0) == peer && row.optInt(1) == message.getId()) {
+                editBookmark(data, i, row);
+                return;
+            }
+        }
+        long channel = peer < 0 && ChatObject.isChannel(mc.getChat(-peer)) ? -peer : 0L;
+        JSONArray row = new JSONArray().put(peer).put(message.getId()).put("").put("")
+                .put(message.getFromChatId()).put(channel).put((long) message.messageOwner.date * 1000L);
+        editBookmark(data, -1, row);
+    }
+
+    private boolean accessible(JSONArray row) {
+        return accessible(row, new Visibility(activity, account, owner));
+    }
+
+    private boolean accessible(JSONArray row, Visibility visibility) {
+        long did = row.optLong(0);
+        return row.optInt(1) > 0 && !title(did, visibility).isEmpty()
+                && !mc.isPeerNoForwards(did) && !visibility.hidden(row.optLong(4));
+    }
+
+    private void editBookmark(Store data, int index, JSONArray row) {
+        if (!fresh(data) || !accessible(row)) return;
+        LinearLayout form = form();
+        EditText folder = input(form, tr("Папка (по желанию)", "Folder (optional)"), row.optString(2), 36);
+        EditText tags = input(form, tr("Теги через пробел", "Tags separated by spaces"), row.optString(3), 96);
+        AlertDialog.Builder builder = box(tr("Закладка", "Bookmark"));
+        remove(builder, data, index, tr("Удалить закладку?", "Remove bookmark?"));
+        editor(builder, form, () -> {
+            if (!accessible(row)) return true;
+            save(data, index, new JSONArray().put(row.optLong(0)).put(row.optInt(1)).put(value(folder))
+                    .put(value(tags)).put(row.optLong(4)).put(row.optLong(5)).put(row.optLong(6)));
+            return true;
+        });
+    }
+
+    private void bookmarks() {
+        Store data = store(BOOKS);
+        if (data == null) return;
+        Set<String> folders = new LinkedHashSet<>(), tags = new LinkedHashSet<>();
+        List<Integer> shown = new ArrayList<>();
+        Visibility visibility = new Visibility(activity, account, owner);
+        for (int i = 0; i < data.size(); i++) {
+            JSONArray row = data.get(i);
+            if (!accessible(row, visibility)) continue;
+            shown.add(i);
+            if (!row.optString(2).isEmpty()) folders.add(row.optString(2));
+            tags.addAll(Rules.tags(row.optString(3)));
+        }
+        if (shown.isEmpty()) {
+            dialog(box(tr("Закладки сообщений", "Message bookmarks"))
+                    .setMessage(tr("Доступных закладок пока нет. Удерживайте сообщение и выберите «Инструменты чата».",
+                            "No available bookmarks yet. Hold a message and select Chat tools.")));
+            return;
+        }
+        if (folders.isEmpty() && tags.isEmpty()) {
+            browseBookmarks(data, shown, null, null);
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        names.add(tr("Все закладки", "All bookmarks") + "  ·  " + shown.size());
+        for (String f : folders) names.add(tr("Папка · ", "Folder · ") + f);
+        for (String t : tags) names.add("#" + t);
+        choose(tr("Закладки сообщений", "Message bookmarks"), names, choice -> {
+            String folder = choice > 0 && choice <= folders.size() ? new ArrayList<>(folders).get(choice - 1) : null;
+            String tag = choice > folders.size() ? new ArrayList<>(tags).get(choice - folders.size() - 1) : null;
+            browseBookmarks(data, shown, folder, tag);
+        });
+    }
+
+    private void browseBookmarks(Store data, List<Integer> keys, String folder, String tag) {
+        if (!fresh(data)) return;
+        List<Integer> positions = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        Visibility visibility = new Visibility(activity, account, owner);
+        java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+        for (int i : keys) {
+            JSONArray row = data.get(i);
+            if (folder != null && !folder.equals(row.optString(2)) || tag != null && !Rules.tags(row.optString(3)).contains(tag)) continue;
+            if (!accessible(row, visibility)) continue;
+            positions.add(i);
+            names.add(title(row.optLong(0), visibility) + "  ·  " + when.format(new java.util.Date(row.optLong(6))));
+        }
+        if (names.isEmpty()) return;
+        String heading = folder != null ? folder : tag != null ? "#" + tag : tr("Закладки", "Bookmarks");
+        choose(heading, names, selection -> {
+            if (!fresh(data)) return;
+            int index = positions.get(selection);
+            JSONArray row = data.get(index);
+            if (!accessible(row)) return;
+            dialog(box(title(row.optLong(0))).setMessage(names.get(selection) + "\n" + row.optString(2) + "  " + row.optString(3))
+                    .setPositiveButton(tr("К сообщению", "Go to message"), (d, i) -> later(() -> {
+                        if (fresh(data) && accessible(row)) go(row.optLong(0), row.optInt(1));
+                    }))
+                    .setNeutralButton(tr("Изменить", "Edit"), (d, i) -> later(() -> editBookmark(data, index, row))));
+        });
+    }
+
+    public static synchronized void forgetDeleted(int account, long channel, List<?> deleted) {
+        long owner = Port120.owner(account);
+        if (owner <= 0 || deleted == null || deleted.isEmpty() || channel < 0) return;
+        SharedPreferences p = HiddenStore.prefs(ApplicationLoader.applicationContext, owner);
+        if (!p.contains(BOOKS)) return;
+        try {
+            Store data = new Store(p, BOOKS);
+            Set<Integer> ids = new HashSet<>();
+            for (Object value : deleted) if (value instanceof Integer id && id > 0) ids.add(id);
+            if (ids.isEmpty()) return;
+            JSONArray remaining = new JSONArray();
+            for (int i = 0; i < data.size(); i++) {
+                JSONArray row = data.get(i);
+                if (!Rules.deleted(row.optLong(5, -1), channel, row.optInt(1), ids)) remaining.put(row);
+            }
+            if (remaining.length() != data.size() && data.current()) p.edit().putString(BOOKS, remaining.toString()).apply();
+        } catch (ClassCastException | JSONException ignored) {
+            // A damaged local index must never interrupt Telegram's deletion observer.
+        }
+    }
+
+    public static synchronized void logout(long owner) {
+        if (owner <= 0 || ApplicationLoader.applicationContext == null) return;
+        SharedPreferences p = HiddenStore.prefs(ApplicationLoader.applicationContext, owner);
+        SharedPreferences.Editor change = p.edit();
+        for (String key : p.getAll().keySet()) if (key.startsWith(PREFIX) || TAP.equals(key) || SWIPE.equals(key)) change.remove(key);
+        change.apply();
+    }
+
+    private void themes() {
+        List<Long> peers = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (String key : prefs.getAll().keySet()) if (key.startsWith(COLOR)) {
+            long did;
+            try { did = Long.parseLong(key.substring(COLOR.length())); }
+            catch (NumberFormatException invalid) { continue; }
+            int preset = theme(account, did);
+            String name = title(did);
+            if (preset == 0 || name.isEmpty()) continue;
+            names.add(name + "  ·  " + VentryStudioData.NAMES[preset - 1]);
+            peers.add(did);
+        }
+        names.add(0, tr("Выбрать чат", "Choose chat"));
+        choose(tr("Темы отдельных чатов", "Individual chat themes"), names, i -> {
+            if (i > 0) {
+                chooseTheme(peers.get(i - 1));
+                return;
+            }
+            List<String> labels = new ArrayList<>();
+            List<Long> loaded = new ArrayList<>();
+            Visibility visibility = new Visibility(activity, account, owner);
+            for (int section = 0; section <= 1; section++) for (TLGen_Dialog row : mc.getDialogs(section)) {
+                if (row == null) continue;
+                String name = title(row.id, visibility);
+                if (!name.isEmpty()) {
+                    labels.add(name);
+                    loaded.add(row.id);
+                }
+            }
+            if (loaded.isEmpty()) toast(tr("Нет доступных чатов", "No chats available"));
+            else choose(tr("Выбрать чат", "Choose chat"), labels, which -> chooseTheme(loaded.get(which)));
+        });
+    }
+
+    private void chooseTheme(long did) {
+        String title = title(did);
+        if (title.isEmpty()) return;
+        List<String> choices = new ArrayList<>(Arrays.asList(VentryStudioData.NAMES));
+        choices.add(0, tr("Общая тема", "App default"));
+        dialog(box(title).setSingleChoiceItems(choices.toArray(new String[0]), theme(account, did), (d, i) -> {
+            d.dismiss();
+            if (!valid() || title(did).isEmpty()) return;
+            SharedPreferences.Editor edit = prefs.edit();
+            if (i == 0) edit.remove(COLOR + did);
+            else edit.putInt(COLOR + did, i);
+            edit.apply();
+            if (bridge != null && did == peer) bridge.recolor();
+            toast(tr("Сохранено на устройстве. Тема Telegram имеет приоритет.",
+                    "Saved on this device. A Telegram chat theme takes priority."));
+        }));
+    }
+}

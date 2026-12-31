@@ -99,7 +99,7 @@ class ReactionOverlayTest(unittest.TestCase):
         activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false)', settings)
         self.assertIn('prefs.getBoolean("disableReactionAnimations", false)', activity)
-        self.assertIn('.putBoolean("disableReactionAnimations", reactionEffects.isChecked())', activity)
+        self.assertIn('persist(reactionEffects, "disableReactionAnimations")', activity)
 
 class HiddenUserOverlayTest(unittest.TestCase):
     def test_profile_menu_declarations_are_java_lines(self):
@@ -798,7 +798,7 @@ class MediaFitOverlayTest(unittest.TestCase):
         settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
         activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean("alwaysZoomMediaToScreen", true)', settings)
-        self.assertIn('putBoolean("alwaysZoomMediaToScreen", mediaFit.isChecked())', activity)
+        self.assertIn('persist(mediaFit, "alwaysZoomMediaToScreen")', activity)
         self.assertIn('message.currentAccount != account', settings)
         self.assertIn('MediaFitPolicy.cap(nativeFit, bitmapWidth, bitmapHeight, w, h)', settings)
 
@@ -837,7 +837,7 @@ class OwnPeriodDeleteOverlayTest(unittest.TestCase):
         settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
         activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean("quickMassDeleteMyMessages", false)', settings)
-        self.assertIn('putBoolean("quickMassDeleteMyMessages", periodDelete.isChecked())', activity)
+        self.assertIn('persist(periodDelete, "quickMassDeleteMyMessages")', activity)
 
 class GhostTypingOverlayTest(unittest.TestCase):
     def test_only_optional_plain_typing_is_suppressed(self):
@@ -1110,9 +1110,10 @@ class AboutPageSourceTest(unittest.TestCase):
                     'https://github.com/lolokeksu09/MakuGram-Android',
                     'https://github.com/lolokeksu09/MakuGram-Android/issues/new',
                     'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/PRIVACY.md',
-                    'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/VENTRYGRAM_2.md'):
+                    'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/CHANGELOG.md'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('action(R.drawable.'), 9)
+        self.assertEqual(about.count('action(R.drawable.'), 11)
+        self.assertIn('openAboutLink("https://4pda.to/forum/")', about)
         general, credits = about.split('private void showCredits()', 1)
         self.assertIn('open(Page.CREDITS)', general)
         for token in ('makugram', 'adderly', 'youtube.com', 't.me/', 'boosty.to', 'makuadarii'):
@@ -1535,12 +1536,12 @@ class SettingsHomeSearchTest(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1]
         source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
-        self.assertEqual(home.count('category(tr('), 30)
+        self.assertEqual(home.count('category(tr('), 32)
         self.assertNotIn('MakuGram', home)
         import re
         pages = re.findall(r'category\(tr\(.*?Page\.(\w+),', home)
         aliases = (root / 'src/org/telegram/makugram/SettingsCategorySearch.java').read_text(encoding='utf-8')
-        self.assertEqual(len(set(pages)), 30)
+        self.assertEqual(len(set(pages)), 32)
         self.assertEqual(set(pages), set(re.findall(r'case "(\w+)": return', aliases)))
         self.assertIn('categorySearch.setSaveEnabled(false)', home)
         self.assertIn('categorySearch.addTextChangedListener', home)

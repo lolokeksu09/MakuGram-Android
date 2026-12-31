@@ -118,6 +118,14 @@ class Test {
         assert !VentryFocus.hide(0,VentryFocus.STORIES)&&VentryFocus.hide(0,VentryFocus.HINTS);
         p.put("v21FocusMode",2);
         assert VentryFocus.hide(0,VentryFocus.COMPOSE)&&!VentryFocus.hide(1,VentryFocus.COMPOSE);
+        p.put("v21FocusMode",3);
+        assert VentryFocus.hide(0,VentryFocus.STORIES);
+        p.put("v30FocusOptions3",12);
+        assert !VentryFocus.hide(0,VentryFocus.STORIES) && VentryFocus.hide(0,VentryFocus.COMPOSE);
+        assert VentryControlPolicy.silence(12,false,false);
+        assert !VentryControlPolicy.silence(3,true,false) && !VentryControlPolicy.silence(-1,false,false);
+        assert VentryControlPolicy.silence(24,false,true) && !VentryControlPolicy.silence(24,true,false);
+        assert VentryControlPolicy.silence(40,true,false) && !VentryControlPolicy.silence(40,false,true);
         p.put("v21FocusMode",4);
         assert !VentryFocus.hide(0,VentryFocus.HINTS);
         p.put("v21FocusMode",0);
@@ -140,6 +148,16 @@ class Test {
 """
 
 STUBS = {
+    'DialogObject.java': '''package org.telegram.messenger;
+        public class DialogObject { public static boolean isUserDialog(long id){return true;}
+        public static boolean isChatDialog(long id){return false;}
+        public static String getName(int a,long id){return "";} }''',
+    'TLGen_Dialog.java': '''package org.telegram.tlgen; public class TLGen_Dialog {public long id;}''',
+    'MessagesController.java': '''package org.telegram.messenger;
+        public class MessagesController {public static MessagesController getInstance(int a){return null;}
+        public java.util.List<org.telegram.tlgen.TLGen_Dialog> getDialogs(int id){return null;} }''',
+    'ApplicationLoader.java': """package org.telegram.messenger;
+        public class ApplicationLoader { public static android.content.Context applicationContext; }""",
     'AndroidUtilities.java': '''package org.telegram.messenger;
         public class AndroidUtilities {public static int dp(float x){return 1;}
         public static void runOnUIThread(Runnable r){}
@@ -148,7 +166,7 @@ STUBS = {
     'MakuSettingsActivity.java': '''package org.telegram.makugram;
         import android.content.*; import android.widget.*;
         abstract class MakuSettingsActivity {
-            LinearLayout content;
+            LinearLayout content; long userId;
             abstract int getCurrentAccount(); abstract boolean accountValid(); abstract boolean isPaused();
             abstract int accent(); abstract android.app.Activity getParentActivity();
             abstract String tr(String ru,String en); abstract TextView label(String t,boolean h);
@@ -156,5 +174,14 @@ STUBS = {
             abstract CheckBox toggle(String t,boolean on);
             abstract android.app.Dialog showDialog(android.app.Dialog d);
         }
+        class Port120 {static long owner(int a) {return 1;}}
+        class MakuDialogs {static boolean isSecret(int a,long did){return false;}}
+        class HiddenUsers {enum Mode {MASK,FULL}}
+        class MakuSettings {
+            static HiddenUsers activeHiddenUsers(Object c,long id,HiddenUsers.Mode m){return null;}
+            static boolean matchesHiddenPeer(HiddenUsers h,int a,long owner,long did){return false;}
+            static boolean streamerForAccount(Context c,int a){return false;}
+        }
+        class HiddenStore {static SharedPreferences prefs(Context c, long u){return null;}}
         class VentryControl{static SharedPreferences prefs(int a){return null;}}'''
 }

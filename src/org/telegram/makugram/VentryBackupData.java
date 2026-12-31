@@ -21,6 +21,9 @@ public final class VentryBackupData {
     private static final String ACCENT = "v3Accent";
     private static final String[] STUDIO = {"studioPreset", "studioRadius", "studioOpacity", "studioAvatar", "studioMotion"};
     private static final int[] LOW = {1, 4, 55, 40, 0}, HIGH = {5, 28, 100, 56, 150};
+    private static final String[] EXTRAS = {"studioHex", "studioShape", "studioTabs", "studioTight",
+            "studioInBubble", "studioOutBubble", "studioSpacing", "studioProfileMini", "studioClock"};
+    private static final int[] MAX_EXTRA = {0xffffff, 2, 2, 1, 17, 17, 6, 1, 2};
     private static final int LIMIT = 16384;
     private static final Set<String> FLAGS = new TreeSet<>(Arrays.asList(
             "v3Amoled", "v3Glass", "v3Motion", "v3Haptics", "v3ChatStyle", "v3ProfileStyle", "v21UnreadMark",
@@ -48,7 +51,7 @@ public final class VentryBackupData {
             "MESSAGES", "PRIVACY", "MODERATION", "PROFILE", "HIDDEN_DIALOGS", "APPEARANCE", "MEDIA",
             "GHOST", "STREAMER", "ABOUT", "LIVE", "FAVORITES", "SIDE", "CONTEXT", "RECENT", "NOTICES",
             "TOOLS", "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES",
-            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS"));
+            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS", "WORKSPACE", "SUPPORT"));
 
     private VentryBackupData() {}
 
@@ -69,6 +72,11 @@ public final class VentryBackupData {
             if (!(data.get(STUDIO[i]) instanceof Integer value) || value < LOW[i] || value > HIGH[i]) return false;
             count++;
         }
+        for (int i = 0; i < EXTRAS.length; i++) {
+            if (!data.containsKey(EXTRAS[i])) continue;
+            if (count == 0 || !(data.get(EXTRAS[i]) instanceof Integer value)
+                    || value < (i == 0 ? -1 : 0) || value > MAX_EXTRA[i]) return false;
+        }
         return count == 0 || count == STUDIO.length && data.containsKey(ACCENT);
     }
 
@@ -88,6 +96,7 @@ public final class VentryBackupData {
         }
         if (!validTheme(source)) throw new IllegalArgumentException("Invalid Studio theme");
         for (String key : STUDIO) if (source.containsKey(key)) result.put(key, source.get(key));
+        for (String key : EXTRAS) if (source.containsKey(key)) result.put(key, source.get(key));
         if (source.containsKey(VentryShortcuts.KEY)) {
             Object value = source.get(VentryShortcuts.KEY);
             if (!(value instanceof String text) || !VentryShortcuts.valid(text)) throw new IllegalArgumentException("Invalid shortcuts");
@@ -99,6 +108,75 @@ public final class VentryBackupData {
             result.put(PINS, value);
         }
         return result;
+    }
+
+    // Fresh-install overrides in DesktopOptions.initialize differ from some old per-key fallbacks.
+    // Other portable keys go back to their normal absent/default state.
+    static Map<String,Object> defaults() {
+        Map<String,Object> values = new LinkedHashMap<>();
+        for (String key : new String[]{"sendMediaHighQuality", "archiveShortcut", "quickSwitch", "newChannel",
+                "showAdminLogButtonInTopBar"}) values.put(key, true);
+        for (String key : new String[]{"increaseMessageSelectLimit", "panelProxy", "nativeWallet", "nativeNight"})
+            values.put(key, false);
+        return snapshot(values);
+    }
+
+    enum Group { STYLE, LAYOUT, MENU, CHAT, MEDIA, SYSTEM }
+
+    // Studio is indivisible: changing only its preset would leave another theme's colours applied.
+    static Group group(String key) {
+        if (key.startsWith("studio") || key.equals(ACCENT) || key.equals("compactChatList")
+                || key.equals("v3Amoled") || key.equals("v3Glass") || key.equals("v3Motion")
+                || key.equals("v3Haptics") || key.equals("v3ChatStyle") || key.equals("v3ProfileStyle")
+                || key.equals("v21UnreadMark")) return Group.STYLE;
+        if (key.equals(PINS) || key.equals(VentryShortcuts.KEY) || key.equals("compactSettingsSections")
+                || key.startsWith("v3Clean")) return Group.LAYOUT;
+        if (key.startsWith("hide") || key.startsWith("format_") || key.startsWith("menuHide")
+                || key.startsWith("native") || key.startsWith("panel") || key.endsWith("Shortcut")
+                || key.equals("quickSwitch") || key.equals("newChannel") || key.equals("promoteFormattingMenu"))
+            return Group.MENU;
+        if (key.equals("v3Lite") || key.equals("v3AutoPower") || key.equals("v3HighRefresh")) return Group.SYSTEM;
+        if (key.equals("videoVolumeWheel") || key.equals("sendMediaHighQuality") || key.contains("Media"))
+            return Group.MEDIA;
+        return Group.CHAT;
+    }
+
+    /** Null denotes a return to the default. File imports never remove missing settings. */
+    static Map<String,Object> differences(Map<String,?> from, Map<String,?> to, boolean local) {
+        Map<String,Object> before = snapshot(from), after = snapshot(to), changes = new LinkedHashMap<>();
+        for (Map.Entry<String,Object> entry : after.entrySet()) {
+            if (!entry.getValue().equals(before.get(entry.getKey()))) changes.put(entry.getKey(), entry.getValue());
+        }
+        // An imported palette (including a 2.1 theme) must not be masked by a local custom accent.
+        if (!local && after.containsKey(ACCENT) && !after.containsKey("studioHex")
+                && before.get("studioHex") instanceof Integer hex && hex >= 0) changes.put("studioHex", -1);
+        if (local) for (String key : before.keySet()) if (!after.containsKey(key)) changes.put(key, null);
+        return changes;
+    }
+
+    /** A single in-memory edit. Both directions cross the allowlist and validate a complete theme. */
+    static final class Edit {
+        final long owner;
+        final Map<String,Object> before, after;
+
+        Edit(long owner, Map<String,?> from, Map<String,?> changes, Set<Group> selected) {
+            if (owner <= 0) throw new IllegalArgumentException("Invalid owner");
+            this.owner = owner;
+            before = Collections.unmodifiableMap(snapshot(from));
+            Map<String,Object> merged = new LinkedHashMap<>(before);
+            for (Map.Entry<String,?> item : changes.entrySet()) {
+                if (!selected.contains(group(item.getKey()))) continue;
+                if (item.getValue() == null) merged.remove(item.getKey());
+                else merged.put(item.getKey(), item.getValue());
+            }
+            after = Collections.unmodifiableMap(snapshot(merged));
+        }
+
+        Map<String,Object> checkedDelta(long currentOwner, Map<String,?> current, boolean undo) {
+            Map<String,Object> expected = undo ? after : before;
+            if (owner != currentOwner || !expected.equals(snapshot(current))) return null;
+            return differences(expected, undo ? before : after, true);
+        }
     }
 
     // Checks accidental corruption. Restores still require an explicit confirmation.
@@ -131,7 +209,7 @@ public final class VentryBackupData {
         if (!text.startsWith(MAGIC) || end <= MAGIC.length() || text.charAt(end - 1) != '\n'
                 || !text.substring(end).equals(footer(text.substring(0,end)))) throw new IOException("Bad settings file");
         String[] lines = text.substring(MAGIC.length(),end - 1).split("\n",-1);
-        if (lines.length > FLAGS.size() + 3 + STUDIO.length) throw new IOException("Too many entries");
+        if (lines.length > FLAGS.size() + 3 + STUDIO.length + EXTRAS.length) throw new IOException("Too many entries");
         Map<String,Object> result = new LinkedHashMap<>();
         for (String line : lines) {
             int split = line.indexOf('=');
@@ -143,6 +221,8 @@ public final class VentryBackupData {
             } else if (ACCENT.equals(key) && value.length() == 1 && value.charAt(0) >= '0' && value.charAt(0) <= '4') {
                 result.put(key, value.charAt(0) - '0');
             } else if (Arrays.asList(STUDIO).contains(key) && value.matches("0|[1-9][0-9]{0,2}")) {
+                result.put(key, Integer.parseInt(value));
+            } else if (Arrays.asList(EXTRAS).contains(key) && value.matches("-1|0|[1-9][0-9]{0,7}")) {
                 result.put(key, Integer.parseInt(value));
             } else if (VentryShortcuts.KEY.equals(key) && VentryShortcuts.valid(value)) {
                 result.put(key, value);

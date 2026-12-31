@@ -29,7 +29,11 @@ class ChatDesignTest(unittest.TestCase):
         self.assertEqual(patched.count('actionBar.setTitle('), 1)
         self.assertIn('actionBar.setTitle(ssb, statusDrawable);', patched)
         self.assertIn('dialogStoriesCell.setVentryLogo(new VentryWordmark(', patched)
-        self.assertIn('dialogStoriesCell.refreshVentryLogo(ventryChatsStyled())', patched)
+        self.assertIn('dialogStoriesCell.refreshVentryLogo()', patched)
+        self.assertIn('new SpannableStringBuilder(ventryMainChats() ? "VentryGram"', patched)
+        draw = patched.split('void draw(android.graphics.Canvas canvas)', 1)[1].split('private Drawable logoDrawable;', 1)[0]
+        self.assertIn('if (ventryMainChats())', draw)
+        self.assertNotIn('ventryChatsStyled()', draw)
         self.assertIn('floatingButton3.updateColors()', patched)
         cell = hooks.stories('    ImageView telegramLogoView;')
         self.assertIn('telegramLogoView.setImageDrawable(logo)', cell)

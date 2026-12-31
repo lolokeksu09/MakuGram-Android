@@ -139,6 +139,12 @@ public final class VentryVault {
             page.label(page.tr("Нужен Android 6 или новее.", "Requires Android 6 or later."), false);
             return;
         }
+        if (MakuSettings.streamerMode(page.content.getContext(), page.userId)) {
+            page.label(page.tr("Доступ закрыт, пока включён режим стримера. Остановите трансляцию перед его отключением.",
+                    "Access is locked during Streamer mode. End screen sharing before turning it off."), false);
+            page.button(page.tr("Настройки стримера", "Streamer settings"), () -> page.openV3("STREAMER"));
+            return;
+        }
         if (Biometrics.supported(page.getParentActivity())) {
             page.action(R.drawable.outline_header_lock_24, page.tr("Открыть по биометрии", "Unlock with biometrics"),
                     () -> start(page, true));

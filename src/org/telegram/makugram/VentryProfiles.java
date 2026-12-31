@@ -97,12 +97,21 @@ public final class VentryProfiles {
 
     private static int restoreMask(SharedPreferences p) {
         int value = p.getInt(RESTORE, -1);
-        if (value < 0 || value >= ALL) throw new ClassCastException("Invalid stored timer");
+        if (value < 0 || value > ALL) throw new ClassCastException("Invalid stored timer");
         return value;
     }
 
     /** A zero duration cancels the future change, keeping the present privacy state. */
     public static boolean timer(int account, long owner, int minutes) {
+        return startTimer(account, owner, minutes, false);
+    }
+
+    // Only the explicit, confirmed "turn off later" action may retire all four.
+    static boolean turnOffLater(int account, long owner, int minutes) {
+        return minutes > 0 && startTimer(account, owner, minutes, true);
+    }
+
+    private static boolean startTimer(int account, long owner, int minutes, boolean off) {
         SharedPreferences p = current(account, owner);
         if (p == null) return false;
         if (minutes == 0) {
@@ -115,7 +124,8 @@ public final class VentryProfiles {
         if (!found) return false;
         try {
             int before = DesktopOptions.mask(p);
-            int restore = before == ALL ? (p.getBoolean(ACTIVE, false) ? restoreMask(p) : 0) : before;
+            if (off && (before != ALL || end(p) > 0)) return false;
+            int restore = off ? 0 : before == ALL && p.getBoolean(ACTIVE, false) ? restoreMask(p) : before;
             long until = System.currentTimeMillis() + minutes * 60_000L;
             DesktopOptions.stageMask(p, ALL).putInt(RESTORE, restore)
                     .putLong(UNTIL, until).putBoolean(ACTIVE, true).apply();
@@ -259,16 +269,39 @@ public final class VentryProfiles {
         host.label(host.tr("Таймер невидимки", "Ghost timer"), true);
         if (until > 0) {
             String time = android.text.format.DateFormat.getTimeFormat(host.content.getContext()).format(new Date(until));
-            host.label(host.tr("Полная невидимка до ", "Full ghost mode until ") + time, false);
+            int after = restoreMask(p);
+            String outcome = after == ALL ? host.tr("все четыре останутся включены", "all four stay on")
+                    : after == 0 ? host.tr("четыре опции выключатся", "all four turn off")
+                    : host.tr("вернутся прежние настройки", "previous settings will return");
+            host.label(host.tr("Полная невидимка до ", "Full ghost mode until ") + time + " · " + outcome, false);
             host.button(host.tr("Отменить таймер и оставить невидимку", "Cancel timer and keep ghost mode"),
                     () -> report(host, timer(account, owner, 0)));
         }
-        host.label(host.tr("Включает полную невидимку на выбранное время. Затем вернутся отдельные опции. Если уже были включены все четыре, они выключатся. При закрытом клиенте таймер проверяется при запуске.",
-                "Enable all four options temporarily, then restore individual choices. If all four were already on, they turn off. A closed app checks the timer on launch."), false);
+        boolean full = until == 0 && mask == ALL;
+        host.label(full
+                ? host.tr("Все четыре опции уже включены. Можно запланировать отключение с подтверждением.",
+                        "All four options are already on. Schedule a switch-off with confirmation.")
+                : host.tr("По окончании таймера вернутся прежние настройки. Если приложение закрыто, таймер проверяется при запуске.",
+                        "Your previous choices return at expiry. If the app is closed, the timer is checked at launch."), false);
         for (int minutes : DURATIONS) {
             String duration = minutes < 60 ? minutes + host.tr(" минут", " minutes")
                     : minutes == 60 ? host.tr("1 час", "1 hour") : host.tr("2 часа", "2 hours");
-            host.button(duration, () -> report(host, timer(account, owner, minutes)));
+            if (full) {
+                String title = host.tr("Выключить через ", "Turn off in ") + duration;
+                host.button(title, () -> {
+                    if (host.isPaused() || host.getParentActivity() == null || !host.accountValid()) return;
+                    host.showDialog(new android.app.AlertDialog.Builder(host.getParentActivity())
+                            .setTitle(title + "?")
+                            .setMessage(host.tr("Все четыре опции невидимки выключатся. Отдельная настройка набора текста сохранится.",
+                                    "All four ghost options will turn off. Your typing-only choice will be preserved."))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(host.tr("Запланировать", "Schedule"), (dialog, which) -> {
+                                if (host.accountValid() && !host.isPaused()) report(host, turnOffLater(account, owner, minutes));
+                            }).create());
+                });
+            } else {
+                host.button(duration, () -> report(host, timer(account, owner, minutes)));
+            }
         }
         host.label(host.tr("Ручное изменение опций невидимки или смена профиля отменяет таймер.",
                 "Changing a ghost option or applying a profile cancels the timer."), false);

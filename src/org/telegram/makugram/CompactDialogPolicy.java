@@ -8,6 +8,9 @@ public final class CompactDialogPolicy {
         return enabled && mainList && !specialRow;
     }
     public static int heightDp(boolean threeLines) { return threeLines ? 66 : 60; }
+    public static int heightDp(boolean threeLines, boolean tight) {
+        return heightDp(threeLines) - (tight ? 6 : 0);
+    }
     public static int avatarDp(boolean threeLines) { return threeLines ? 48 : 44; }
     public static int heightSavingDp(boolean threeLines) {
         return (threeLines ? 76 : 70) - heightDp(threeLines);

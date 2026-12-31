@@ -231,6 +231,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         host.label(tr("Ошибки передачи", "Transfer errors"), true);
         failures = host.label("", false);
         host.button(tr("Обновить показатели", "Refresh readings"), () -> { if (current()) refresh(); });
+        host.button(tr("Подготовить отчёт", "Prepare report"), () -> host.openV3("SUPPORT"));
         host.button(tr("Настроить производительность", "Performance settings"), () -> host.openV3("PERFORMANCE"));
     }
     private static void set(TextView view, String text) {

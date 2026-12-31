@@ -239,7 +239,7 @@ public final class PrivacyCheck extends Instrumentation {
             "LEGACY_HIDDEN_DIALOGS", "PRIVACY", "MESSAGES", "NOTICES", "MEDIA", "RECENT",
             "APPEARANCE", "CONTEXT", "PROFILE", "MODERATION", "ABOUT", "CREDITS",
             "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES",
-            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS"
+            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS", "WORKSPACE", "SUPPORT"
     };
 
     private SharedPreferences settings() {
@@ -282,6 +282,7 @@ public final class PrivacyCheck extends Instrumentation {
                 capturePage(directory, "STUDIO", "-glass");
                 check(!settings().contains("studioPreset"), "preview changed saved theme");
                 capturePersonalization(directory);
+                capturePage(directory, "HOME", "-expanded");
                 capturePage(directory, "HOME", "-compact");
                 capturePage(directory, "HOME", "-search");
                 SharedPreferences p = settings();
@@ -294,6 +295,8 @@ public final class PrivacyCheck extends Instrumentation {
                     capturePage(directory, "HOME", "-amoled");
                     checkSwitches("CLEAN", "v3CleanStories", "v3CleanCompose", "v3CleanArchive", "v3CleanSearch");
                     checkSwitches("PERFORMANCE", "v3Lite", "v3AutoPower", "v3HighRefresh");
+                    checkSwitches("MESSAGES", "replyPrivatelyEnabled");
+                    checkSwitches("CONTEXT", "menuHide3");
                     checkBackup(p);
                 } finally {
                     p.edit().remove("v3Amoled").apply();
@@ -332,12 +335,40 @@ public final class PrivacyCheck extends Instrumentation {
             capturePage(directory, "FOCUS", "-week");
             capturePage(directory, "INSIGHTS", "-week");
             capturePage(directory, "INSIGHTS", "-views");
+            // First verify migration from the old week-only data, then exercise the longer history.
+            java.util.Calendar cursor = java.util.Calendar.getInstance();
+            SharedPreferences.Editor month = p.edit();
+            for (int i = 0; i < 30; i++) {
+                long local = cursor.getTimeInMillis() + cursor.get(java.util.Calendar.ZONE_OFFSET)
+                        + cursor.get(java.util.Calendar.DST_OFFSET);
+                int slot = (int) (local / 86_400_000L % 30);
+                long total = 0;
+                int views = 0;
+                StringBuilder details = new StringBuilder();
+                for (int hour = 0; hour < 24; hour++) {
+                    int visits = hour < 7 ? 0 : (hour * 7 + i) % 5;
+                    long duration = visits * 90_000L;
+                    if (hour != 0) details.append(',');
+                    details.append(duration).append(',').append(visits);
+                    total += duration;
+                    views += visits;
+                }
+                month.putInt("v30Date" + slot, cursor.get(java.util.Calendar.YEAR) * 1000 + cursor.get(java.util.Calendar.DAY_OF_YEAR))
+                        .putLong("v30Time" + slot, total).putInt("v30Views" + slot, views)
+                        .putString("v30Hours" + slot, details.toString());
+                cursor.add(java.util.Calendar.DAY_OF_YEAR, -1);
+            }
+            month.apply();
+            capturePage(directory, "INSIGHTS", "-month");
+            capturePage(directory, "INSIGHTS", "-hours");
             check(!context.getSharedPreferences("makugram_user_" + OTHER, Context.MODE_PRIVATE)
                     .contains("v20Insights"), "stats isolated");
             report.putString("personalization", "custom shortcuts, Studio list and chat, weekdays, time and views");
         } finally {
             SharedPreferences.Editor reset = p.edit().remove("v21Shortcuts").remove("v21FocusDays0").remove("v21FocusDays1")
                     .remove("v20FocusEnabled0").remove("v20FocusEnabled1").remove("v20Insights");
+            for (int i = 0; i < 30; i++) reset.remove("v30Date" + i).remove("v30Time" + i)
+                    .remove("v30Views" + i).remove("v30Hours" + i);
             for (int i = 0; i < 7; i++) reset.remove("v20Day"+i).remove("v20Time"+i).remove("v20ChatViews"+i);
             reset.apply();
         }
@@ -374,6 +405,30 @@ public final class PrivacyCheck extends Instrumentation {
     private void capturePage(File directory, String name, String suffix) throws Exception {
         boolean compact = "-compact".equals(suffix);
         ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix) || "-views".equals(suffix));
+        if ("-expanded".equals(suffix)) {
+            check(scroll.findViewWithTag("section-expand").performClick(), "expand all settings");
+        }
+        if ("CONTEXT".equals(name)) {
+            View row = scroll.findViewWithTag("menuHide3");
+            View heading = scroll.findViewWithTag("menu-heading");
+            check(row.getVisibility() == View.VISIBLE && heading.performClick()
+                    && row.getVisibility() == View.GONE && heading.performClick()
+                    && row.getVisibility() == View.VISIBLE, "context menu group");
+        }
+        if ("SUPPORT".equals(name)) {
+            EditText input = scroll.findViewWithTag("support-text");
+            CheckBox versions = scroll.findViewWithTag("support-versions");
+            check(input != null && !input.isSaveEnabled() && input.length() == 0, "private report draft");
+            CheckBox runtime = scroll.findViewWithTag("support-runtime");
+            check(versions != null && !versions.isChecked() && runtime != null && !runtime.isChecked(), "opt-in diagnostics");
+            check(scroll.findViewWithTag("support-preview").isClickable(), "report review");
+        }
+        if ("WORKSPACE".equals(name)) {
+            for (String tag : new String[]{"v30Swipe", "v30Tap", "v30Work.translator", "v30Work.target"}) {
+                View option = scroll.findViewWithTag(tag);
+                check(option != null && option.isClickable(), "chat control " + tag);
+            }
+        }
         if ("STUDIO".equals(name)) {
             String[] variants = {"-graphite", "-midnight", "-obsidian", "-glacier", "-glass"};
             for (int i = 0; i < variants.length; i++) {
@@ -392,7 +447,19 @@ public final class PrivacyCheck extends Instrumentation {
                 View reset = scroll.findViewWithTag("studio-reset");
                 check(scroll.findViewWithTag("studio-preset-1").performClick() && reset.isEnabled()
                         && reset.performClick() && !reset.isEnabled(), "revert Studio draft");
+                check(scroll.findViewWithTag("studio-show-profile").performClick()
+                        && scroll.findViewWithTag("studio-profile").getVisibility() == View.VISIBLE
+                        && scroll.findViewWithTag("studio-hex").isClickable(), "profile preview and custom accent");
             }
+        }
+        if ("-month".equals(suffix) || "-hours".equals(suffix)) {
+            boolean month = "-month".equals(suffix);
+            View period = scroll.findViewWithTag(month ? "insights-period-1" : "insights-period-2");
+            check(period != null && period.performClick() && period.isSelected(), "switch statistics period");
+            int count = month ? 30 : 24;
+            for (int i = 0; i < count; i++) check(scroll.findViewWithTag("insights-day-" + i) != null, "bar " + i);
+            check(scroll.findViewWithTag("insights-day-" + count) == null, "correct number of data points");
+            check(scroll.findViewWithTag("insights-compare") != null, "weekly comparison");
         }
         if ("-views".equals(suffix)) {
             View views = scroll.findViewWithTag("insights-views"), day = scroll.findViewWithTag("insights-day-2");
@@ -452,7 +519,19 @@ public final class PrivacyCheck extends Instrumentation {
     private void checkCategories() throws Exception {
         LinearLayout home = page(0, OWNER, "HOME");
         ArrayList<LinearLayout> categories = categories(home);
-        check(categories.size() == 30, "category count");
+        check(categories.size() == 32, "category count");
+        for (int i = 0; i < categories.size(); i++)
+            check((categories.get(i).getVisibility() == View.VISIBLE) == (i < 6), "initial group " + i);
+        for (int i = 1; i <= 7; i++) {
+            View header = home.findViewWithTag("home-group-" + i);
+            check(header != null && header.isClickable(), "interactive group " + i);
+        }
+        check(home.findViewWithTag("home-group-2").performClick()
+                && categories.get(6).getVisibility() == View.VISIBLE, "expand design");
+        check(home.findViewWithTag("home-group-2").performClick()
+                && categories.get(6).getVisibility() == View.GONE, "collapse design");
+        check(home.findViewWithTag("section-expand").performClick(), "expand all");
+        layoutSettings((ScrollView) home.getParent(), false);
         for (View row : categories) check(row.isClickable() && row.getHeight() > 0, "category row");
         View density = home.findViewWithTag("section-density");
         check(density != null && !density.isSelected(), "default density");
@@ -479,24 +558,24 @@ public final class PrivacyCheck extends Instrumentation {
         check(density.getVisibility() == View.VISIBLE, "density back after search");
         for (View row : categories) check(row.getVisibility() == View.VISIBLE, "reset");
         search.setText("валюты");
-        View messages = categories.get(4);
+        View messages = categories.get(12);
         check(messages.getVisibility() == View.VISIBLE && messages.performLongClick(), "pin while searching");
         check(categories(home).get(0) == messages && search.length() > 0, "retain query and move");
         LinearLayout again = page(0, OWNER, "HOME");
-        check(categories(again).size() == 30, "never duplicate");
+        check(categories(again).size() == 32, "never duplicate");
         check(categories(again).get(0).getTag().equals(messages.getTag()), "pin saved");
         check(categories(page(1, OWNER + 1, "HOME")).get(0).getTag()
                 .equals(categories.get(0).getTag()), "private to current account");
         search.setText("");
-        for (int i = 5; i <= 8; i++) check(categories.get(i).performLongClick(), "pin " + i);
+        for (int i = 13; i <= 16; i++) check(categories.get(i).performLongClick(), "pin " + i);
         ArrayList<LinearLayout> capped = categories(home);
-        check(capped.get(3) == categories.get(7) && capped.get(4) == categories.get(0), "four pin limit");
-        for (int i = 4; i <= 7; i++) check(categories.get(i).performLongClick(), "unpin " + i);
+        check(capped.get(3) == categories.get(15) && capped.get(4) == categories.get(0), "four pin limit");
+        for (int i = 12; i <= 15; i++) check(categories.get(i).performLongClick(), "unpin " + i);
         check(categories(home).equals(categories), "restore original order");
         check(categories(page(0, OWNER, "HOME")).get(0).getTag().equals(categories.get(0).getTag()),
                 "unpin saved");
         check(rows(page(0, OTHER, "GHOST"), CheckBox.class).isEmpty(), "wrong owner");
-        report.putString("settings", "30 category rows, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+        report.putString("settings", "32 category rows in 7 groups, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
     }
 
     private void checkSwitches(String page, String... keys) throws Exception {

@@ -8,7 +8,7 @@ import java.util.HashSet;
 final class VentryShortcuts {
     static final String KEY = "v21Shortcuts";
     static final String DEFAULT = "CONTROL,GHOST,STUDIO,ACTIONS";
-    enum Target { CONTROL, GHOST, STUDIO, ACTIONS, FOCUS, VAULT, INSIGHTS, PROFILES, DESIGN, DOWNLOADS, UPDATES, BACKUP }
+    enum Target { CONTROL, GHOST, STUDIO, ACTIONS, FOCUS, VAULT, INSIGHTS, PROFILES, DESIGN, DOWNLOADS, UPDATES, BACKUP, WORKSPACE }
 
     private VentryShortcuts() {}
 

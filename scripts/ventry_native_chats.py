@@ -55,7 +55,7 @@ MEMBERS = '''    private boolean ventryMainChats() {
         }
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
         @Override public void draw(android.graphics.Canvas canvas) {
-            if (ventryChatsStyled()) {
+            if (ventryMainChats()) {
                 android.graphics.Rect r = getBounds();
                 canvas.drawText("VentryGram", r.exactCenterX(), r.exactCenterY() + baseline, ink);
             } else {
@@ -74,7 +74,7 @@ def dialogs(source):
         '''                logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
                 if (ventryMainChats()) logoDrawable = new VentryWordmark(logoDrawable);''')
     source = once(source, 'new SpannableStringBuilder(getString(R.string.AppName))',
-                  'new SpannableStringBuilder(ventryChatsStyled() ? "VentryGram" : getString(R.string.AppName))')
+                  'new SpannableStringBuilder(ventryMainChats() ? "VentryGram" : getString(R.string.AppName))')
     source = once(source, 'floatingButton3 = new FragmentFloatingButton(context, resourceProvider);',
                   '''floatingButton3 = new FragmentFloatingButton(context,
                 ventryMainChats() ? this::ventryComposeColor : resourceProvider);''')
@@ -91,7 +91,7 @@ def dialogs(source):
         if (ventryMainChats()) {
             if (floatingButton3 != null) floatingButton3.updateColors();
             if (actionBar != null && actionBar.getTitleTextView() != null) actionBar.getTitleTextView().invalidate();
-            if (dialogStoriesCell != null) dialogStoriesCell.refreshVentryLogo(ventryChatsStyled());
+            if (dialogStoriesCell != null) dialogStoriesCell.refreshVentryLogo();
         }
         if (dialogStoriesCell != null) {
             dialogStoriesCell.onResume();''')
@@ -105,8 +105,8 @@ def stories(source):
         telegramLogoView.setColorFilter(getTextLogoColor(), PorterDuff.Mode.MULTIPLY);
     }
 
-    public void refreshVentryLogo(boolean styled) {
-        telegramLogoView.setContentDescription(styled ? "VentryGram" : getString(R.string.AppName));
+    public void refreshVentryLogo() {
+        telegramLogoView.setContentDescription("VentryGram");
         telegramLogoView.invalidate();
     }''')
 

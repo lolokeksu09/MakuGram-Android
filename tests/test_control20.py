@@ -16,7 +16,10 @@ class Control20(unittest.TestCase):
                               ('VentryGhost', '    static void status('), ('VentryInsights', '    private static String duration(')]:
                 src = (SRC / (name + '.java')).read_text()
                 if end:
-                    src = src[:src.index(end)] + '}'
+                    extra = ''
+                    if name == 'VentryFocus':
+                        extra = src[src.index('    public static boolean silence('):src.index('    private static boolean eligible(')]
+                    src = src[:src.index(end)] + extra + '}'
                 java = '\n'.join(line for line in src.splitlines()
                                  if not line.startswith(('import org.telegram.', 'import android.', 'package ')))
                 java = java.replace('System.currentTimeMillis()', 'Clock.now').replace('Calendar.getInstance()', 'Clock.calendar()')
@@ -43,6 +46,7 @@ class SystemClock {static long elapsedRealtime(){return Clock.now;}}
 class UserConfig { static int selectedAccount=0; }
 class SharedPreferences {
     final Map<String,Object> data=new HashMap<>();
+    String getString(String k, String def){return (String)data.getOrDefault(k,def);}
     boolean contains(String k){return data.containsKey(k);}
     boolean getBoolean(String k,boolean b){return (Boolean)data.getOrDefault(k,b);}
     long getLong(String k,long b){return (Long)data.getOrDefault(k,b);}
@@ -52,6 +56,7 @@ class SharedPreferences {
     }
     Editor edit(){return new Editor();}
     class Editor {
+        Editor putString(String k, String v){data.put(k,v);return this;}
         Editor putLong(String k,long value){data.put(k,value);return this;}
         Editor putInt(String k,int value){data.put(k,value);return this;}
         void apply(){}
@@ -72,6 +77,7 @@ class Port120 {
     static boolean ghost(int a, String key){return VentryControl.owners[a].getBoolean(key,false);}
     static long owner(int a){return 35L+a;}
 }
+class HiddenStore {static SharedPreferences prefs(Object c,long id){return VentryControl.owners[(int)id-35];}}
 class DesktopOptions { static String TIMER_ACTIVE="v3GhostTimerActive"; }
 class ApplicationLoader { static Object applicationContext=new Object(); }
 class DialogObject {static boolean isUserDialog(long did){return did>0&&did<999999;}}
@@ -121,6 +127,20 @@ public class Probe {
         watch.start(0,()->changed[0]++);
         expect(VentryFocus.hide(0,VentryFocus.STORIES));AndroidUtilities.next();
         expect(changed[0]==4&&!VentryFocus.hide(0,VentryFocus.STORIES));watch.stop();
+
+        q.data.put("v20FocusUntil",Clock.now+3000);
+        q.data.put("v30FocusOptions0",8);
+        q.data.put("v30FocusExceptions",Set.of("42","-33"));
+        // Slot 1 is in the background. Its quiet delivery must not follow the active account.
+        expect(VentryFocus.silence(1,43,true,false));
+        expect(!VentryFocus.silence(1,42,true,false) && !VentryFocus.silence(1,-33,false,true));
+        expect(!VentryFocus.silence(0,43,true,false));
+        expect(!VentryFocus.silence(1,777000,true,false));
+        q.data.put("v30FocusOptions0",40);
+        expect(!VentryFocus.silence(1,-44,false,true) && VentryFocus.silence(1,-44,false,false));
+        Clock.now+=3000;
+        expect(!VentryFocus.silence(1,-44,false,false));
+        q.data.clear();
 
         expect(!VentryGhost.blockRead(0,42));
         p.data.put("ghostMarkRead",true);expect(VentryGhost.blockRead(0,42));

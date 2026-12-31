@@ -84,3 +84,9 @@ python3 tests/test_ventry_release.py
 python3 tests/test_visual3.py
 python3 tests/test_runtime3.py
 python3 tests/test_ventry_search.py
+
+# Regression suites for the current client, including native overlay hooks.
+python3 tests/test_studio30.py
+python3 tests/test_chat_actions30.py
+python3 tests/test_personal30.py
+python3 tests/test_release30.py

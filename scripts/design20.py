@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """VentryGram 2 — adapt native controls without replacing Telegram's layout or touch handling."""
 from features120 import JAVA, once
+import studio30
 
 STYLE = 'org.telegram.makugram.VentryStyle'
 ACCOUNT = 'org.telegram.messenger.UserConfig.selectedAccount'
@@ -22,7 +23,7 @@ def theme(source):
         ('chat_outBubbleSelected chat_inBubbleSelected',
          'androidx.core.graphics.ColorUtils.blendARGB(paper, accent, dark ? 0.25f : 0.18f)', True),
         ('chat_messagePanelCursor chat_messagePanelSend chat_messageLinkIn chat_messageLinkOut '
-         'chat_outSentCheck chat_outSentCheckRead '
+         'chat_inAudioProgress chat_outAudioProgress chat_messagePanelVoicePressed '
          'actionBarDefaultSubmenuItemIcon chat_inReplyNameText chat_outReplyNameText chat_inReplyLine chat_outReplyLine '
          'chat_inVoiceSeekbarFill chat_outVoiceSeekbarFill chat_inAudioSeekbarFill chat_outAudioSeekbarFill '
          'chat_inReactionButtonText chat_outReactionButtonText chat_inReactionButtonBackground chat_outReactionButtonBackground',
@@ -31,7 +32,11 @@ def theme(source):
          'dark ? 0xff09101e : 0xffffffff', True),
         ('chat_inVoiceSeekbar chat_outVoiceSeekbar chat_inAudioSeekbar chat_outAudioSeekbar',
          'androidx.core.graphics.ColorUtils.blendARGB(paper, accent, 0.33f)', True),
-        ('chat_messagePanelHint chat_messagePanelIcons chat_inTimeText chat_outTimeText glass_tabUnselected', 'muted', True),
+        ('chat_messagePanelHint chat_messagePanelIcons chat_inAudioDurationText chat_outAudioDurationText '
+         'chat_messagePanelVoiceDuration glass_tabUnselected', 'muted', True),
+        ('chat_inAudioTitleText chat_outAudioTitleText chat_inTimeSelectedText chat_outTimeSelectedText', 'ink', True),
+        ('chat_inTimeText chat_outTimeText', STYLE + '.clock(studioAccount, muted, dark)', True),
+        ('chat_outSentCheck chat_outSentCheckRead', STYLE + '.clock(studioAccount, accent, dark)', True),
     ]
     blocks = []
     for names, expression, custom in rules:
@@ -56,6 +61,8 @@ def theme(source):
             }}''')
     return once(source, '        return ventryBase;', f'''        if (currentTheme != null) {{
             final boolean custom = {STYLE}.custom(studioAccount);
+            if (custom && (key == key_chat_outBubbleGradient1 || key == key_chat_outBubbleGradient2
+                    || key == key_chat_outBubbleGradient3 || key == key_chat_outBubbleGradientAnimated)) return 0;
 {chr(10).join(blocks)}
         }}
         return ventryBase;''')
@@ -171,3 +178,4 @@ def apply(root):
                         ('ActionBar/ActionBarPopupWindow', popup)):
         file = root / JAVA / 'ui' / (name + '.java')
         file.write_text(patch(file.read_text(encoding='utf-8')), encoding='utf-8')
+    studio30.apply(root)

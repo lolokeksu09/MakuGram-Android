@@ -71,8 +71,8 @@ pages=(
   home ghost streamer hidden_dialogs mask_users full_users legacy_hidden_dialogs privacy
   messages notices media recent appearance context profile moderation about credits
   profiles design clean backup downloads diagnostics performance updates
-  control studio focus vault insights
-  focus-week insights-week insights-views
+  control studio focus vault insights workspace support home-expanded
+  focus-week insights-week insights-views insights-month insights-hours
   studio-graphite studio-midnight studio-obsidian studio-glacier studio-glass
   home-dark ghost-dark design-dark updates-dark home-compact home-amoled home-search profiles-timed
 )
@@ -103,6 +103,8 @@ if len({f.read_bytes() for f in directory.glob('studio-*.png')}) != 5:
     raise SystemExit('Studio presets must produce five distinct previews')
 if sizes['home-search'] >= sizes['home']:
     raise SystemExit('Search did not filter the settings page')
+if sizes['home-expanded'] <= sizes['home']:
+    raise SystemExit('Expanding groups did not lengthen the settings page')
 if sizes['home-compact'] >= sizes['home']:
     raise SystemExit('Compact mode did not shorten the settings page')
 PY

@@ -44,7 +44,7 @@ class SharedPreferences {
     java.util.Map<String,Boolean> map=new java.util.HashMap<>();
     int index=0;
     boolean getBoolean(String key,boolean fallback){return map.getOrDefault(key,fallback);}
-    int getInt(String key,int fallback){return index;}
+    int getInt(String key,int fallback){return "v3Accent".equals(key) ? index : fallback;}
 }
 class Probe {
     public static void main(String[] args) {
@@ -65,7 +65,7 @@ class Probe {
         p.map.put("v3ChatStyle", false);
         VentryStyle.read(0,p);
         assert !VentryStyle.chats(0) && VentryStyle.profile(0) && VentryStyle.pinTint(0)==0;
-        assert !VentryStyle.unreadMark(0) && VentryStyle.themeStamp()!=0;
+        assert VentryStyle.unreadMark(0) && VentryStyle.themeStamp()!=0;
         assert VentryStyle.accent(0,true)==VentryStyle.NIGHT[2];
         assert VentryStyle.accent(0,false)==VentryStyle.DAY[2];
         p.map.put("v3ProfileStyle", false);

@@ -7,25 +7,28 @@ import org.telegram.messenger.UserConfig;
 
 /** The draw path uses an immutable snapshot, updated when the account resumes or its settings change. */
 public final class VentryStyle {
-    static final int[] DAY = {0xff294fca, 0xff7840bb, 0xffaa325f, 0xff9c491b, 0xff006773};
+    static final int[] DAY = {0xff294fca, 0xff7840bb, 0xffa02e5b, 0xff924219, 0xff006272};
     static final int[] NIGHT = {0xffa4baff, 0xffceafff, 0xffffa7cd, 0xffffbc89, 0xff79dde9};
     // A matched pair per finish. Preserve Telegram's day/night schedule and contrast of
     // all untouched keys (including paid features, status icons and per-chat themes).
     static final int SURFACE = 0, BACKDROP = 1, TEXT = 2, MUTED = 3;
     private static final int[][] PALETTES = {
-        {0xfffafafa, 0xffe6e8eb, 0xff191c21, 0xff555d68}, // Graphite
-        {0xff24272c, 0xff15171c, 0xfff3f5f7, 0xffb7bec8},
-        {0xfff6f7ff, 0xffe3e7fb, 0xff141e3b, 0xff525e80}, // Midnight
-        {0xff141d38, 0xff090e22, 0xfff3f5ff, 0xffadbce2},
+        {0xfffafafa, 0xffe6e8eb, 0xff191c21, 0xff4c535d}, // Graphite
+        {0xff24272c, 0xff15171c, 0xfff3f5f7, 0xffbbc2cd},
+        {0xfff6f7ff, 0xffe3e7fb, 0xff141e3b, 0xff474f6d}, // Midnight
+        {0xff141d38, 0xff090e22, 0xfff3f5ff, 0xffb1c0e8},
         {0xffffffff, 0xffededed, 0xff0a0a0a, 0xff525252}, // Obsidian
         {0xff0b0b0c, 0xff000000, 0xfff9f9fa, 0xffb4b4ba},
-        {0xfff5fcff, 0xffdaedf2, 0xff102636, 0xff455f6b}, // Glacier
+        {0xfff5fcff, 0xffdaedf2, 0xff102636, 0xff3f5662}, // Glacier
         {0xff132b35, 0xff081a21, 0xffecfcff, 0xffaad0d9},
-        {0xfffafaff, 0xffe1e9fa, 0xff1a2141, 0xff515b7c}, // Ventry Glass
+        {0xfffafaff, 0xffe1e9fa, 0xff1a2141, 0xff45516e}, // Ventry Glass
         {0xff1a253e, 0xff0d1226, 0xfff4f6ff, 0xffbac7e8}
     };
     private static volatile VentryStyle current = new VentryStyle(-1, null);
     final int account, index, studio, radiusDp, opacityPercent, avatarDp, motionPercent;
+    final int hex, shape, navigation, density, inBubble, outBubble, spacing, clock;
+    final boolean mini;
+    private final int dayAccent, nightAccent;
     final boolean black, glass, motion, haptics, chats, profile, unreadMark;
 
     private VentryStyle(int id, SharedPreferences prefs) {
@@ -42,7 +45,19 @@ public final class VentryStyle {
         motion = prefs != null && prefs.getBoolean("v3Motion", true);
         haptics = prefs != null && prefs.getBoolean("v3Haptics", true);
         chats = prefs != null && prefs.getBoolean("v3ChatStyle", true);
-        unreadMark = chats && prefs.getBoolean("v21UnreadMark", true);
+        unreadMark = prefs != null && prefs.getBoolean("v21UnreadMark", true);
+        hex = studio == 0 ? -1 : bounded(prefs, "studioHex", -1, 0xffffff, -1);
+        shape = bounded(prefs, "studioShape", 0, 2, 0);
+        navigation = bounded(prefs, "studioTabs", 0, 2, 0);
+        density = prefs != null && prefs.getBoolean("compactChatList", false)
+                ? 1 + bounded(prefs, "studioTight", 0, 1, 0) : 0;
+        inBubble = bounded(prefs, "studioInBubble", 0, 17, 12);
+        outBubble = bounded(prefs, "studioOutBubble", 0, 17, 12);
+        spacing = bounded(prefs, "studioSpacing", 0, 6, 0);
+        clock = bounded(prefs, "studioClock", 0, 2, 0);
+        mini = bounded(prefs, "studioProfileMini", 0, 1, 0) == 1;
+        dayAccent = readableAccent(hex, false, index);
+        nightAccent = readableAccent(hex, true, index);
         profile = prefs != null && prefs.getBoolean("v3ProfileStyle", true);
     }
 
@@ -90,13 +105,14 @@ public final class VentryStyle {
     }
     public static int accent(int account, boolean dark) {
         VentryStyle selected = current;
-        return (dark ? NIGHT : DAY)[selected.account == account ? selected.index : 0];
+        if (selected.account != account || account != UserConfig.selectedAccount) return dark ? NIGHT[0] : DAY[0];
+        return dark ? selected.nightAccent : selected.dayAccent;
     }
     public static int pinTint(int account) {
         VentryStyle selected = current;
         if (selected.account != account || !selected.chats) return 0;
         int alpha = selected.studio == 0 ? 27 : 27 * selected.opacityPercent / 100;
-        return (alpha << 24) | (DAY[selected.index] & 0x00ffffff);
+        return (alpha << 24) | (selected.dayAccent & 0x00ffffff);
     }
 
     private boolean applies(int id) {
@@ -110,9 +126,12 @@ public final class VentryStyle {
         if (s.account != UserConfig.selectedAccount) return 0L;
         long flags = (s.black ? 1 : 0) | (s.chats ? 0 : 2) | (s.unreadMark ? 0 : 4);
         if (s.studio == 0) return ((long) s.account << 40) | ((long) s.index << 28) | flags;
-        return ((long) (s.account + 1) << 40) | ((long) s.studio << 32) | ((long) s.index << 28)
+        long base = ((long) (s.account + 1) << 40) | ((long) s.studio << 32) | ((long) s.index << 28)
                 | ((long) s.radiusDp << 22) | ((long) s.avatarDp << 15)
                 | ((long) s.opacityPercent << 8) | flags;
+        long extras = (((((s.hex + 1L) * 3 + s.shape) * 3 + s.navigation) * 3 + s.density) * 18
+                + s.inBubble) * 18 + s.outBubble;
+        return base ^ (((extras * 7 + s.spacing) * 2 + (s.mini ? 1 : 0)) * 3 + s.clock) * 0x9E3779B97F4A7C15L;
     }
 
     public static boolean custom(int account) { return current.applies(account); }
@@ -120,6 +139,62 @@ public final class VentryStyle {
     public static int radius(int account, int fallbackDp) {
         VentryStyle s = current;
         return s.applies(account) ? s.radiusDp : fallbackDp;
+    }
+
+    static int avatarFor(int diameter, int density) {
+        return density == 0 ? diameter : Math.min(diameter, density == 1 ? 44 : 40);
+    }
+
+    static int avatarRadius(int shape, int radius) {
+        return shape == 1 ? 28 : shape == 2 ? 5 : radius;
+    }
+
+    public static int portraitRadius(int account, int fallbackDp) {
+        VentryStyle s = current;
+        return s.applies(account) ? avatarRadius(s.shape, s.radiusDp) : fallbackDp;
+    }
+
+    // ProfileActivity scales a 100dp source instead of binding a 56dp list thumbnail.
+    public static int profileRadius(int account, int fallbackDp) {
+        VentryStyle s = current;
+        if (!s.applies(account)) return fallbackDp;
+        return s.shape == 1 ? 50 : avatarRadius(s.shape, s.radiusDp);
+    }
+
+    public static int navigation(int account) {
+        VentryStyle s = current;
+        return s.applies(account) ? s.navigation : 0;
+    }
+
+    public static boolean miniProfile(int account) {
+        VentryStyle s = current;
+        return s.applies(account) && s.profile && s.mini;
+    }
+
+    public static boolean tight(int account) {
+        VentryStyle s = current;
+        return s.applies(account) && s.density == 2;
+    }
+
+    public static int bubble(int account, boolean out, int fallback) {
+        VentryStyle s = current;
+        return s.applies(account) ? (out ? s.outBubble : s.inBubble) : fallback;
+    }
+
+    public static int spacing(int account) {
+        VentryStyle s = current;
+        return s.applies(account) ? s.spacing : 0;
+    }
+
+    public static int clock(int account, int fallback, boolean dark) {
+        VentryStyle s = current;
+        if (!s.applies(account) || s.clock == 0) return fallback;
+        return s.clock == 1 ? accent(account, dark) : themeColor(account, fallback, dark, TEXT);
+    }
+
+    public static int compactAvatar(int account, int fallback) {
+        VentryStyle s = current;
+        return s.applies(account) && s.chats ? avatarFor(s.avatarDp, Math.max(1, s.density)) : fallback;
     }
 
     public static int avatar(int account, int fallbackDp) {
@@ -137,11 +212,34 @@ public final class VentryStyle {
         return s.applies(account) ? fallback * s.opacityPercent / 100 : fallback;
     }
 
+    private static double channel(int value) {
+        double x = (value & 255) / 255.0;
+        return x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4);
+    }
+
+    // Compute once per style snapshot. Keep the chosen hue if it already contrasts
+    // with the active surface, otherwise move towards the legible endpoint.
+    static int readableAccent(int rgb, boolean dark, int index) {
+        if (rgb < 0) return (dark ? NIGHT : DAY)[index];
+        for (int step = 0; step <= 32; step++) {
+            int end = dark ? 255 * step : 0;
+            int r = ((rgb >> 16 & 255) * (32 - step) + end) / 32;
+            int g = ((rgb >> 8 & 255) * (32 - step) + end) / 32;
+            int b = ((rgb & 255) * (32 - step) + end) / 32;
+            double y = .2126 * channel(r) + .7152 * channel(g) + .0722 * channel(b);
+            if (dark ? y >= .50 : y <= .09) return 0xff000000 | r << 16 | g << 8 | b;
+        }
+        return dark ? 0xffffffff : 0xff000000;
+    }
+
     static int palette(int preset, boolean dark, int role, int opacity, int accent) {
+        return tintedPalette(preset, dark, role, opacity, DAY[accent]);
+    }
+
+    static int tintedPalette(int preset, boolean dark, int role, int opacity, int tint) {
         int base = PALETTES[(preset - 1) * 2 + (dark ? 1 : 0)][role];
         if (role != SURFACE || opacity == 100) return base;
         // Precompose translucent panels to keep the root opaque while scrolling.
-        int tint = DAY[accent];
         int weight = (100 - opacity) / (dark ? 2 : 4);
         int color = 0xff000000;
         for (int shift = 0; shift <= 16; shift += 8) {
@@ -156,7 +254,7 @@ public final class VentryStyle {
         if (!s.applies(id)) return fallback;
         boolean darkColor = ((fallback >> 16 & 255) * 3 + (fallback >> 8 & 255) * 6 + (fallback & 255)) < 1280;
         boolean dark = role < TEXT ? darkColor : !darkColor;
-        return (fallback & 0xff000000) | (palette(s.studio, dark, role, s.opacityPercent, s.index) & 0x00ffffff);
+        return themeColor(id, fallback, dark, role);
     }
 
     public static int surface(int account, int fallback) { return tone(account, fallback, SURFACE); }
@@ -167,8 +265,9 @@ public final class VentryStyle {
     public static int themeColor(int account, int fallback, boolean dark, int role) {
         VentryStyle s = current;
         if (!s.applies(account)) return fallback;
-        int paint = role == 4 ? (dark ? NIGHT : DAY)[s.index]
-                : palette(s.studio, dark, role, s.opacityPercent, s.index);
+        if (s.black && dark && role == BACKDROP) return fallback & 0xff000000;
+        int paint = role == 4 ? (dark ? s.nightAccent : s.dayAccent)
+                : tintedPalette(s.studio, dark, role, s.opacityPercent, s.dayAccent);
         return (fallback & 0xff000000) | (paint & 0x00ffffff);
     }
 }

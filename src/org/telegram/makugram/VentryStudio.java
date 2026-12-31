@@ -4,20 +4,27 @@ package org.telegram.makugram;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -25,13 +32,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.Theme;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.WeakHashMap;
@@ -52,9 +62,15 @@ final class VentryStudio {
     private final VentryStudioData saved;
     private final Preview sample;
     private final TextView heading;
-    private final Button reset, apply;
+    private final Button reset, apply, hexButton;
+    private final Button[] options = new Button[8];
+    private final List<String[]> choices = new ArrayList<>();
+    private final List<String> optionNames = new ArrayList<>();
+    private final TextView avatarHint;
+    private static final String PREVIOUS = "studioPreviousV3";
     private final HorizontalScrollView rail;
     private VentryStudioData draft;
+    private int dayAccent, nightAccent;
     private int request;
     private byte[] exportBytes;
 
@@ -72,6 +88,22 @@ final class VentryStudio {
         return ref == null ? null : ref.get();
     }
 
+    static boolean isDirty(MakuSettingsActivity host) {
+        VentryStudio studio = current(host);
+        return host != null && studio != null && studio.page == host.content && !studio.saved.matches(studio.draft);
+    }
+
+    static void reveal(MakuSettingsActivity host, String tag) {
+        VentryStudio studio = current(host);
+        if (studio == null || tag == null || !tag.startsWith("studio-")) return;
+        switch (tag) {
+            case "studio-compact-profile": studio.sample.select(2); break;
+            case "studio-in-radius": case "studio-out-radius": case "studio-spacing": case "studio-clock":
+                studio.sample.select(1); break;
+            case "studio-avatar-shape": case "studio-density": case "studio-tabs": studio.sample.select(0); break;
+        }
+    }
+
     private boolean valid() {
         Activity a = host.getParentActivity();
         return current(host) == this && host.content == page && account == UserConfig.selectedAccount
@@ -85,20 +117,32 @@ final class VentryStudio {
         context = page.getContext();
         account = host.getCurrentAccount();
         active = VentryStyle.read(account, MakuSettings.prefs(context, host.userId));
-        dark = active.black || Theme.isCurrentThemeDark();
+        dark = Theme.isCurrentThemeDark();
         animate = active.motion && !VentryTools.lite(context, host.userId)
                 && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
         saved = active.studio == 0 ? VentryStudioData.defaults(5, active.index)
                 : new VentryStudioData(active.studio, active.index, active.radiusDp, active.opacityPercent,
                         active.avatarDp, active.motionPercent);
+        saved.hex = active.hex;
+        saved.shape = active.shape;
+        saved.navigation = active.navigation;
+        saved.density = active.density;
+        saved.inBubble = active.inBubble;
+        saved.outBubble = active.outBubble;
+        saved.spacing = active.spacing;
+        saved.mini = active.mini;
+        saved.clock = active.clock;
         draft = saved.copy();
-        controls = new String[]{host.tr("Скругление", "Corner radius"), host.tr("Непрозрачность", "Opacity"),
+        readAccent();
+        controls = new String[]{host.tr("Скругление карточек", "Card corners"), host.tr("Непрозрачность", "Opacity"),
                 host.tr("Размер аватара", "Avatar size"), host.tr("Длительность анимаций", "Motion duration")};
 
         LinearLayout top = new LinearLayout(context);
         top.setGravity(Gravity.CENTER_VERTICAL);
         heading = text("", 17, true);
         heading.setPaddingRelative(dp(5), 0, dp(4), 0);
+        heading.setMaxLines(2);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         reset = previewButton(host.tr("Вернуть", "Revert"), "studio-reset");
@@ -109,6 +153,7 @@ final class VentryStudio {
             showSelectedPreset();
             sample.pulse();
         });
+        top.addView(sample.night, new LinearLayout.LayoutParams(-2, -2));
         top.addView(reset, new LinearLayout.LayoutParams(-2, -2));
         page.addView(top, new LinearLayout.LayoutParams(-1, -2));
         page.addView(sample, new LinearLayout.LayoutParams(-1, -2));
@@ -127,7 +172,7 @@ final class VentryStudio {
             tile.setFocusable(true);
             tile.setPadding(dp(14), dp(8), dp(14), dp(8));
             tile.setOnClickListener(v -> {
-                update(VentryStudioData.defaults(id, draft.accent));
+                update(draft.copyOptions(VentryStudioData.defaults(id, draft.accent)));
                 showSelectedPreset();
                 sample.pulse();
             });
@@ -152,11 +197,36 @@ final class VentryStudio {
             dot.setBackground(shape(VentryStyle.DAY[i], 16));
             box.addView(dot, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
             box.setFocusable(true);
+            box.setTag("studio-accent-" + id);
             box.setContentDescription(host.tr("Акцент, ", "Accent, ") + colorNames[i]);
-            box.setOnClickListener(v -> update(new VentryStudioData(draft.preset, id, draft.values)));
+            box.setOnClickListener(v -> {
+                VentryStudioData next = draft.copyOptions(new VentryStudioData(draft.preset, id, draft.values));
+                next.hex = -1;
+                update(next);
+            });
             colors.addView(box, new LinearLayout.LayoutParams(0, dp(48), 1));
         }
+        hexButton = previewButton("HEX", "studio-hex");
+        hexButton.setOnClickListener(v -> pickHex());
+        hexButton.setMinWidth(dp(58));
+        hexButton.setMinimumWidth(dp(58));
+        colors.addView(hexButton, new LinearLayout.LayoutParams(-2, -2));
         page.addView(colors, new LinearLayout.LayoutParams(-1, -2));
+
+        option("studio-density", host.tr("Плотность списка", "Row density"),
+                host.tr("Обычная", "Standard"), host.tr("Компактная", "Compact"), host.tr("Плотная", "Dense"));
+        option("studio-avatar-shape", host.tr("Аватары", "Avatars"),
+                host.tr("Как карточки", "Match cards"), host.tr("Круг", "Circle"), host.tr("Квадрат", "Square"));
+        option("studio-in-radius", host.tr("Скругление входящих", "Incoming corners"), sizes(17));
+        option("studio-out-radius", host.tr("Скругление исходящих", "Outgoing corners"), sizes(17));
+        option("studio-spacing", host.tr("Интервал сообщений", "Message gap"), sizes(6));
+        option("studio-compact-profile", host.tr("Шапка профиля", "Profile header"),
+                host.tr("Полная", "Full"), host.tr("Компактная", "Compact"));
+        option("studio-tabs", host.tr("Нижняя панель", "Bottom bar"),
+                host.tr("С подписями", "Labels"), host.tr("Значки", "Icons"), host.tr("Подпись активной", "Active label"));
+        option("studio-clock", host.tr("Время и галочки", "Time and checks"),
+                host.tr("Как в теме", "Theme"), host.tr("Акцент", "Accent"), host.tr("Контрастные", "High contrast"));
+        avatarHint = host.label("", false);
 
         for (int i = 0; i < sliders.length; i++) {
             int id = i;
@@ -177,9 +247,9 @@ final class VentryStudio {
             });
             page.addView(bar, new LinearLayout.LayoutParams(-1, dp(48)));
         }
-        if (!animate || !active.chats || active.black) {
-            host.label(host.tr("Настройки AMOLED, экономии энергии и списка чатов имеют приоритет.",
-                    "AMOLED, power saving and chat list preferences take priority."), false);
+        if (!animate || !active.chats || !active.profile || active.black) {
+            host.label(host.tr("Настройки AMOLED, экономии энергии и стиля чатов и профиля имеют приоритет.",
+                    "AMOLED, power saving, chat list and profile preferences take priority."), false);
         }
         apply = new Button(context);
         apply.setTag("studio-apply");
@@ -191,6 +261,25 @@ final class VentryStudio {
         update(draft);
         apply.setOnClickListener(v -> save(false));
         page.addView(apply, new LinearLayout.LayoutParams(-1, -2));
+        String previous;
+        try {
+            previous = MakuSettings.prefs(context, host.userId).getString(PREVIOUS, "");
+        } catch (ClassCastException invalid) {
+            previous = "";
+        }
+        if (!previous.isEmpty()) {
+            try {
+                VentryStudioData rollback = VentryStudioData.decode(new ByteArrayInputStream(previous.getBytes(StandardCharsets.US_ASCII)));
+                if (!rollback.matches(saved)) host.button(host.tr("Посмотреть предыдущую тему", "Preview previous theme"), () -> {
+                    if (!valid()) return;
+                    update(rollback.copy());
+                    showSelectedPreset();
+                    sample.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sample.getWidth(), sample.getHeight()));
+                });
+            } catch (IOException ignored) {
+                // A stale local history slot should not prevent editing the current theme.
+            }
+        }
         if (active.studio != 0)
             host.button(host.tr("Отключить Studio", "Turn off Studio"), () -> save(true));
         host.label(host.tr("Файл темы", "Theme file"), true);
@@ -198,6 +287,119 @@ final class VentryStudio {
         host.button(host.tr("Сохранить тему в файл", "Save theme to file"), () -> pick(EXPORT));
         host.label(host.tr("Файл содержит только оформление. После открытия проверьте тему и нажмите «Применить тему».",
                 "Only appearance is shared. Review an imported theme before tapping Apply theme."), false);
+    }
+
+    private static String[] sizes(int max) {
+        String[] result = new String[max + 1];
+        for (int i = 0; i <= max; i++) result[i] = i + " dp";
+        return result;
+    }
+
+    private void option(String tag, String title, String... values) {
+        int id = choices.size();
+        choices.add(values);
+        optionNames.add(title);
+        Button button = options[id] = previewButton("", tag);
+        button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        button.setPaddingRelative(dp(15), dp(10), dp(15), dp(10));
+        button.setOnClickListener(v -> {
+            if (!valid()) return;
+            host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                    .setTitle(title).setSingleChoiceItems(values, selection(id), (dialog, index) -> {
+                        dialog.dismiss();
+                        if (!valid()) return;
+                        switch (id) {
+                            case 0: draft.density = index; break;
+                            case 1: draft.shape = index; break;
+                            case 2: draft.inBubble = index; break;
+                            case 3: draft.outBubble = index; break;
+                            case 4: draft.spacing = index; break;
+                            case 5: draft.mini = index == 1; break;
+                            case 6: draft.navigation = index; break;
+                            case 7: draft.clock = index; break;
+                        }
+                        update(draft);
+                        sample.pulse();
+                    }).setNegativeButton(android.R.string.cancel, null).create());
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(4);
+        page.addView(button, params);
+    }
+
+    private int selection(int id) {
+        switch (id) {
+            case 0: return draft.density;
+            case 1: return draft.shape;
+            case 2: return draft.inBubble;
+            case 3: return draft.outBubble;
+            case 4: return draft.spacing;
+            case 5: return draft.mini ? 1 : 0;
+            case 6: return draft.navigation;
+            default: return draft.clock;
+        }
+    }
+
+    private void pickHex() {
+        if (!valid()) return;
+        Activity owner = host.getParentActivity();
+        EditText code = new EditText(owner);
+        code.setSingleLine(true);
+        code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        code.setHint("#365FFC");
+        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
+        code.setText(draft.hex < 0 ? "" : "#" + draft.hexLabel());
+        code.setSelectAllOnFocus(true);
+        code.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        LinearLayout wrap = new LinearLayout(owner);
+        wrap.setPadding(dp(20), 0, dp(20), 0);
+        wrap.addView(code, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog picker = new AlertDialog.Builder(owner)
+                .setTitle(host.tr("Свой цвет", "Custom accent"))
+                .setMessage(host.tr("Введите HEX. Яркость подстроится под светлую и тёмную темы.",
+                        "Enter a HEX color. Brightness adapts to light and dark surfaces."))
+                .setView(wrap)
+                .setPositiveButton(host.tr("Посмотреть", "Preview"), null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(host.tr("Сбросить", "Reset"), (d, w) -> {
+                    if (valid()) { draft.hex = -1; update(draft); }
+                }).create();
+        picker.setOnShowListener(d -> picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!valid()) return;
+            int value = VentryStudioData.parseHex(code.getText().toString());
+            if (value < 0) {
+                code.setError(host.tr("Укажите 6 символов от 0 до 9 и от A до F", "Enter 6 digits from 0–9 and A–F"));
+                return;
+            }
+            draft.hex = value;
+            update(draft);
+            picker.dismiss();
+        }));
+        code.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE || !picker.isShowing()) return false;
+            picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            return true;
+        });
+        if (picker.getWindow() != null) picker.getWindow().setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        code.requestFocus();
+        host.showDialog(picker);
+    }
+
+    private void showOptions(int scene) {
+        if (avatarHint == null) return;
+        for (int i = 0; i < options.length; i++) {
+            boolean visible = (i == 6 || i < 2) ? scene == 0 : i == 5 ? scene == 2 : scene == 1;
+            options[i].setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+        String hint = scene == 0 && draft.density != 0
+                ? host.tr("В компактных строках видны имя и статус набора. Аватар до ", "Compact rows show names and typing. Avatars up to ")
+                        + (draft.density == 1 ? "44" : "40") + " dp."
+                : scene == 2 ? host.tr("Свой цвет профиля в Telegram имеет приоритет.", "Your Telegram profile color takes priority.")
+                : "";
+        avatarHint.setText(hint);
+        avatarHint.setVisibility(hint.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private TextView text(String value, int size, boolean medium) {
@@ -215,9 +417,28 @@ final class VentryStudio {
         return bg;
     }
 
+    private void readAccent() {
+        dayAccent = VentryStyle.readableAccent(draft.hex, false, draft.accent);
+        nightAccent = VentryStyle.readableAccent(draft.hex, true, draft.accent);
+    }
+
     private void update(VentryStudioData value) {
         draft = value;
-        int accent = (dark ? VentryStyle.NIGHT : VentryStyle.DAY)[draft.accent];
+        readAccent();
+        int accent = dark ? nightAccent : dayAccent;
+        hexButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa), shape(
+                draft.hex == -1 ? color(VentryStyle.SURFACE) : accent, 15), null));
+        hexButton.setTextColor(draft.hex < 0 ? accent : dark ? 0xff09101e : Color.WHITE);
+        hexButton.setSelected(draft.hex >= 0);
+        hexButton.setContentDescription(host.tr("Свой цвет HEX ", "Custom HEX color ") + draft.hexLabel());
+        for (int i = 0; i < options.length; i++) {
+            Button button = options[i];
+            button.setText(optionNames.get(i) + "   ·   " + choices.get(i)[selection(i)]);
+            button.setTextColor(accent);
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa),
+                    shape(color(VentryStyle.SURFACE), 14), null));
+        }
+        showOptions(sample.scene);
         for (int i = 0; i < presets.length; i++) {
             boolean checked = draft.preset == i + 1;
             GradientDrawable bg = shape(VentryStyle.palette(i + 1, dark, VentryStyle.SURFACE, 100, draft.accent), 16);
@@ -225,13 +446,13 @@ final class VentryStudio {
             presets[i].setSelected(checked);
             presets[i].setTextColor(VentryStyle.palette(i + 1, dark, VentryStyle.TEXT, 100, draft.accent));
             presets[i].setBackground(bg);
-            accents[i].setText(i == draft.accent ? "✓" : "");
-            ((View) accents[i].getParent()).setSelected(i == draft.accent);
+            accents[i].setText(draft.hex < 0 && i == draft.accent ? "✓" : "");
+            ((View) accents[i].getParent()).setSelected(draft.hex < 0 && i == draft.accent);
         }
         for (int i = 0; i < sliders.length; i++) {
             SeekBar s = sliders[i];
             s.setProgress(draft.values[i] - VentryStudioData.MIN[i]);
-            ColorStateList tint = ColorStateList.valueOf(active.black ? VentryStyle.NIGHT[draft.accent] : accent);
+            ColorStateList tint = ColorStateList.valueOf(accent);
             s.setProgressTintList(tint);
             s.setThumbTintList(tint);
             showValue(i);
@@ -239,7 +460,7 @@ final class VentryStudio {
         heading.setText(VentryStudioData.NAMES[draft.preset - 1]);
         heading.setTextColor(color(VentryStyle.TEXT));
         apply.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
-                shape(VentryStyle.DAY[draft.accent], 16), null));
+                shape(dayAccent, 16), null));
         reset.setTextColor(accent);
         reset.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa), null, shape(Color.WHITE, 14)));
         preview();
@@ -258,7 +479,7 @@ final class VentryStudio {
     }
 
     private int color(int role) {
-        return VentryStyle.palette(draft.preset, dark, role, draft.values[1], draft.accent);
+        return VentryStyle.tintedPalette(draft.preset, dark, role, draft.values[1], dayAccent);
     }
 
     private void preview() {
@@ -283,22 +504,34 @@ final class VentryStudio {
 
     /** The scenes use only local sample text. Switching views never opens or reads a dialog. */
     private final class Preview extends LinearLayout {
+        private final LinearLayout navigation = new LinearLayout(context), profileActions = new LinearLayout(context);
+        private final LinearLayout[] navItems = new LinearLayout[4], profileItems = new LinearLayout[3];
+        private final VoiceWave wave = new VoiceWave();
         private final String sender = host.tr("Мира", "Mira");
         private final String question = host.tr("В семь у метро?", "Metro at seven?");
         private final Button chats = previewButton(host.tr("Чаты", "Chats"), "studio-show-list");
         private final Button dialog = previewButton(host.tr("Диалог", "Chat"), "studio-show-chat");
+        private final Button profileTab = previewButton(host.tr("Профиль", "Profile"), "studio-show-profile");
         private final Button night = previewButton("", "studio-night");
-        private final GradientDrawable chatsFill = tabFill(chats), dialogFill = tabFill(dialog), nightFill = tabFill(night);
+        private final GradientDrawable chatsFill = tabFill(chats), dialogFill = tabFill(dialog), profileFill = tabFill(profileTab);
         private boolean previewDark = dark;
         private final LinearLayout list = column(), chat = column();
         private final LinearLayout incoming = column(), outgoing = column();
-        private final TextView[] avatars = new TextView[3];
+        private final LinearLayout profile = column();
+        private final TextView[] avatars = new TextView[4], snippets = new TextView[2];
+        private final TextView profileName = text(host.tr("Мира", "Mira"), 19, true);
+        private final TextView profileStatus = text(host.tr("в сети", "online"), 13, false);
+        private final TextView input = text(host.tr("Сообщение", "Message"), 14, false);
+        private final TextView voice = text("▶  0:08", 12, true);
+        private final TextView received = stamp("18:36");
+        private final TextView delivery = stamp("18:37  ✓✓");
+        private final FrameLayout profilePortrait = portrait(3, sender);
         private final TextView badge = text("2", 13, true);
         private final View divider = new View(context), line = new View(context);
         private final List<TextView> primary = new ArrayList<>();
         private final List<TextView> secondary = new ArrayList<>();
         private final List<TextView> tinted = new ArrayList<>();
-        private boolean conversation;
+        private int scene;
 
         Preview() {
             super(VentryStudio.this.context);
@@ -308,17 +541,24 @@ final class VentryStudio {
             LinearLayout tabs = new LinearLayout(context);
             tabs.addView(chats, new LayoutParams(0, -2, 1));
             tabs.addView(dialog, new LayoutParams(0, -2, 1));
-            LayoutParams mode = new LayoutParams(0, -2, 1);
-            mode.setMarginStart(dp(6));
-            tabs.addView(night, mode);
+            tabs.addView(profileTab, new LayoutParams(0, -2, 1));
+            for (Button tab : new Button[]{chats, dialog, profileTab, night}) {
+                tab.setMinWidth(0);
+                tab.setMinimumWidth(0);
+                tab.setPadding(dp(4), dp(6), dp(4), dp(6));
+                tab.setTextSize(14);
+            }
+            night.setMinWidth(dp(64));
+            night.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa), null, shape(Color.WHITE, 14)));
             tabs.setBaselineAligned(false);
             night.setOnClickListener(v -> {
                 previewDark = !previewDark;
                 describeLighting();
                 refresh();
             });
-            chats.setOnClickListener(v -> select(false));
-            dialog.setOnClickListener(v -> select(true));
+            chats.setOnClickListener(v -> select(0));
+            dialog.setOnClickListener(v -> select(1));
+            profileTab.setOnClickListener(v -> select(2));
             addView(tabs, new LayoutParams(-1, -2));
 
             list.setTag("studio-list");
@@ -329,6 +569,16 @@ final class VentryStudio {
             list.addView(divider, inset);
             list.addView(contact(1, host.tr("Путешествия", "Travel"), host.tr("Альбом из 6 фото", "Album of 6 photos"), "17:14"));
 
+            navigation.setTag("studio-navigation");
+            navigation.setBaselineAligned(false);
+            item(navigation, navItems, 0, R.drawable.msg_discussion, host.tr("Чаты", "Chats"));
+            item(navigation, navItems, 1, R.drawable.msg_contacts, host.tr("Контакты", "Contacts"));
+            item(navigation, navItems, 2, R.drawable.msg_settings, host.tr("Настройки", "Settings"));
+            item(navigation, navItems, 3, R.drawable.msg_contact, host.tr("Профиль", "Profile"));
+            LayoutParams navParams = new LayoutParams(-1, -2);
+            navParams.setMargins(dp(6), dp(12), dp(6), dp(8));
+            list.addView(navigation, navParams);
+
             chat.setTag("studio-chat");
             LinearLayout first = new LinearLayout(context);
             first.setGravity(Gravity.BOTTOM);
@@ -336,7 +586,7 @@ final class VentryStudio {
             incoming.setPadding(dp(13), dp(8), dp(13), dp(8));
             incoming.addView(copy(sender, 14, true, tinted));
             incoming.addView(copy(question, 15, false, primary));
-            incoming.addView(stamp("18:36", secondary));
+            incoming.addView(received);
             LayoutParams bubble = new LayoutParams(-2, -2);
             bubble.setMarginStart(dp(6));
             first.addView(incoming, bubble);
@@ -353,23 +603,83 @@ final class VentryStudio {
             TextView answer = copy(host.tr("Да, до встречи!", "Yes, see you!"), 15, false, primary);
             answer.setPadding(0, dp(3), 0, 0);
             outgoing.addView(answer);
-            TextView delivery = stamp("18:37  ✓✓", primary);
+            voice.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
+            voice.setContentDescription(host.tr("Голосовое сообщение, 8 секунд", "Voice message, 8 seconds"));
+            wave.setBounds(0, 0, dp(56), dp(16));
+            voice.setCompoundDrawablePadding(dp(6));
+            voice.setCompoundDrawablesRelative(null, null, wave, null);
+            outgoing.addView(voice, new LayoutParams(-2, -2));
             delivery.setContentDescription(host.tr("18:37, прочитано", "18:37, read"));
             outgoing.addView(delivery);
             LayoutParams last = new LayoutParams(-2, -2);
             last.gravity = Gravity.END;
             last.topMargin = dp(6);
             chat.addView(outgoing, last);
+            input.setPaddingRelative(dp(12), dp(9), dp(12), dp(9));
+            input.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            input.setCompoundDrawablePadding(dp(9));
+            input.setCompoundDrawablesRelative(icon(R.drawable.input_smile), null, icon(R.drawable.input_mic), null);
+            LayoutParams composer = new LayoutParams(-1, -2);
+            composer.topMargin = dp(8);
+            chat.addView(input, composer);
+
+            profile.setTag("studio-profile");
+            profile.setGravity(Gravity.CENTER_HORIZONTAL);
+            profile.setPadding(dp(8), dp(10), dp(8), dp(10));
+            profile.addView(profilePortrait, new LayoutParams(dp(84), dp(84)));
+            profileName.setPadding(0, dp(5), 0, 0);
+            profile.addView(profileName, new LayoutParams(-2, -2));
+            profileStatus.setPadding(0, dp(3), 0, dp(14));
+            profile.addView(profileStatus, new LayoutParams(-2, -2));
+            profileActions.setBaselineAligned(false);
+            item(profileActions, profileItems, 0, R.drawable.msg_camera, host.tr("Фото", "Photo"));
+            item(profileActions, profileItems, 1, R.drawable.msg_edit, host.tr("Изменить", "Edit"));
+            item(profileActions, profileItems, 2, R.drawable.msg_settings, host.tr("Настройки", "Settings"));
+            profile.addView(profileActions, new LayoutParams(-1, -2));
 
             // INVISIBLE keeps the stage stable when changing the preview or adjusting the avatar.
             FrameLayout stage = new FrameLayout(context);
             stage.addView(list, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
             stage.addView(chat, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
-            LayoutParams scene = new LayoutParams(-1, -2);
-            scene.topMargin = dp(7);
-            addView(stage, scene);
+            stage.addView(profile, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+            LayoutParams sceneParams = new LayoutParams(-1, -2);
+            sceneParams.topMargin = dp(7);
+            addView(stage, sceneParams);
             describeLighting();
-            select(false);
+            select(0);
+        }
+
+        private Drawable icon(int res) {
+            Drawable drawable = context.getDrawable(res).mutate();
+            drawable.setBounds(0, 0, dp(19), dp(19));
+            return drawable;
+        }
+
+        private void item(LinearLayout panel, LinearLayout[] items, int i, int res, String title) {
+            LinearLayout cell = items[i] = column();
+            cell.setGravity(Gravity.CENTER);
+            cell.setMinimumHeight(dp(48));
+            cell.setPadding(0, dp(5), 0, dp(5));
+            cell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            ImageView image = new ImageView(context);
+            image.setImageDrawable(icon(res));
+            cell.addView(image, new LayoutParams(dp(19), dp(19)));
+            TextView label = text(title, 10, true);
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            label.setIncludeFontPadding(false);
+            label.setPadding(0, dp(2), 0, 0);
+            cell.addView(label, new LayoutParams(-2, -2));
+            panel.addView(cell, new LayoutParams(0, -2, 1));
+        }
+
+        private void paintItem(LinearLayout cell, boolean labels, int color, int tint, int radius) {
+            ImageView image = (ImageView) cell.getChildAt(0);
+            TextView label = (TextView) cell.getChildAt(1);
+            image.setColorFilter(color);
+            label.setVisibility(labels ? VISIBLE : GONE);
+            label.setTextColor(color);
+            paint(cell, tint, radius);
         }
 
         private void describeLighting() {
@@ -391,10 +701,13 @@ final class VentryStudio {
             return label;
         }
 
-        private TextView stamp(String time, List<TextView> group) {
-            TextView label = copy(time, 12, false, group);
+        private TextView stamp(String time) {
+            TextView label = text(time, 12, false);
+            label.setIncludeFontPadding(false);
             label.setGravity(Gravity.END);
-            label.setPadding(0, dp(2), 0, 0);
+            label.setPadding(0, dp(2), dp(1), 0);
+            label.setSingleLine(true);
+            label.setMinWidth((int) Math.ceil(label.getPaint().measureText(time)) + dp(5));
             return label;
         }
 
@@ -417,7 +730,7 @@ final class VentryStudio {
             LinearLayout words = column();
             words.setPaddingRelative(dp(9), 0, dp(6), 0);
             TextView name = copy(who, 16, true, primary);
-            TextView detail = copy(message, 14, false, id == 0 ? secondary : tinted);
+            TextView detail = snippets[id] = copy(message, 14, false, id == 0 ? secondary : tinted);
             detail.setPadding(0, dp(3), 0, 0);
             name.setMaxLines(1);
             detail.setMaxLines(1);
@@ -428,7 +741,9 @@ final class VentryStudio {
             row.addView(words, new LayoutParams(0, -2, 1));
             LinearLayout meta = column();
             meta.setGravity(Gravity.END);
-            meta.addView(stamp(time, id == 0 ? tinted : secondary));
+            TextView timestamp = stamp(time);
+            (id == 0 ? tinted : secondary).add(timestamp);
+            meta.addView(timestamp, new LayoutParams(-2, -2));
             if (id == 0) {
                 badge.setGravity(Gravity.CENTER);
                 badge.setMinWidth(dp(23));
@@ -442,17 +757,21 @@ final class VentryStudio {
             return row;
         }
 
-        private void select(boolean showChat) {
-            conversation = showChat;
-            list.setVisibility(showChat ? INVISIBLE : VISIBLE);
-            chat.setVisibility(showChat ? VISIBLE : INVISIBLE);
-            chats.setSelected(!showChat);
-            dialog.setSelected(showChat);
+        private void select(int selected) {
+            scene = selected;
+            list.setVisibility(selected == 0 ? VISIBLE : INVISIBLE);
+            chat.setVisibility(selected == 1 ? VISIBLE : INVISIBLE);
+            profile.setVisibility(selected == 2 ? VISIBLE : INVISIBLE);
+            chats.setSelected(selected == 0);
+            dialog.setSelected(selected == 1);
+            profileTab.setSelected(selected == 2);
+            showOptions(scene);
             refresh();
         }
 
         private int tone(int role) {
-            return VentryStyle.palette(draft.preset, previewDark, role, draft.values[1], draft.accent);
+            if (active.black && previewDark && role == VentryStyle.BACKDROP) return Color.BLACK;
+            return VentryStyle.tintedPalette(draft.preset, previewDark, role, draft.values[1], dayAccent);
         }
 
         // Reuse shapes while dragging the sliders, including the ripple underneath each control.
@@ -472,59 +791,151 @@ final class VentryStudio {
         }
 
         void refresh() {
-            int accent = (previewDark ? VentryStyle.NIGHT : VentryStyle.DAY)[draft.accent];
+            int accent = previewDark ? nightAccent : dayAccent;
             int surface = tone(VentryStyle.SURFACE), ink = tone(VentryStyle.TEXT);
-            int radius = draft.values[0], size = dp(draft.values[2]);
+            int radius = draft.values[0], size = dp(VentryStyle.avatarFor(draft.values[2], draft.density));
             paint(this, tone(VentryStyle.BACKDROP), radius + 6);
-            chats.setTextColor(conversation ? ink : accent);
-            dialog.setTextColor(conversation ? accent : ink);
-            chatsFill.setColor(conversation ? Color.TRANSPARENT : surface);
-            dialogFill.setColor(conversation ? surface : Color.TRANSPARENT);
-            night.setTextColor(ink);
-            nightFill.setStroke(dp(1), (ink & 0x00ffffff) | 0x40000000);
+            chats.setTextColor(scene == 0 ? accent : ink);
+            dialog.setTextColor(scene == 1 ? accent : ink);
+            profileTab.setTextColor(scene == 2 ? accent : ink);
+            chatsFill.setColor(scene == 0 ? surface : Color.TRANSPARENT);
+            dialogFill.setColor(scene == 1 ? surface : Color.TRANSPARENT);
+            profileFill.setColor(scene == 2 ? surface : Color.TRANSPARENT);
+            night.setTextColor(dark ? nightAccent : dayAccent);
             for (TextView label : primary) label.setTextColor(ink);
             for (TextView label : secondary) label.setTextColor(tone(VentryStyle.MUTED));
             for (TextView label : tinted) label.setTextColor(accent);
             for (int i = 0; i < avatars.length; i++) {
                 TextView avatar = avatars[i];
                 int index = i == 1 ? (draft.accent + 2) % VentryStyle.DAY.length : draft.accent;
-                paint(avatar, VentryStyle.DAY[index], radius);
-                if (avatar.getLayoutParams().width != size)
-                    avatar.setLayoutParams(new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+                int avatarInk = i == 1 ? VentryStyle.DAY[index] : dayAccent;
+                int diameter = i == 3 ? dp(draft.mini ? 62 : 84) : i == 2 ? dp(40) : size;
+                paint(avatar, avatarInk, i == 3 && draft.shape == 1 ? 42 : i == 2 ? 20 : VentryStyle.avatarRadius(draft.shape, radius));
+                if (avatar.getLayoutParams().width != diameter)
+                    avatar.setLayoutParams(new FrameLayout.LayoutParams(diameter, diameter, Gravity.CENTER));
+            }
+            for (int i = 0; i < snippets.length; i++) {
+                snippets[i].setVisibility(draft.density == 0 ? VISIBLE : GONE);
+                LinearLayout row = (LinearLayout) ((View) avatars[i].getParent()).getParent();
+                int inset = dp(draft.density == 0 ? 7 : draft.density == 1 ? 4 : 2);
+                row.setPaddingRelative(dp(8), inset, dp(12), inset);
+                View portrait = (View) avatars[i].getParent();
+                int rowSize = dp(draft.density == 0 ? 56 : draft.density == 1 ? 52 : 50);
+                if (portrait.getLayoutParams().height != rowSize)
+                    portrait.setLayoutParams(new LayoutParams(dp(56), rowSize));
             }
             paint(list, surface, radius);
             divider.setBackgroundColor((ink & 0x00ffffff) | 0x20000000);
             paint(badge, accent, 24);
             badge.setTextColor(previewDark ? 0xff09101e : Color.WHITE);
-            paint(incoming, surface, Math.min(20, radius));
+            paint(incoming, surface, draft.inBubble);
             paint(line, accent, 2);
-            paint(outgoing, VentryStudioData.outgoing(surface, accent, previewDark), Math.min(20, radius));
+            paint(outgoing, VentryStudioData.outgoing(surface, accent, previewDark), draft.outBubble);
+            LayoutParams gap = (LayoutParams) outgoing.getLayoutParams();
+            int margin = dp(6 + draft.spacing);
+            if (gap.topMargin != margin) {
+                gap.topMargin = margin;
+                outgoing.setLayoutParams(gap);
+            }
+            int clock = draft.clock == 2 ? ink : draft.clock == 1 ? accent : tone(VentryStyle.MUTED);
+            received.setTextColor(clock);
+            if (delivery.getCurrentTextColor() != clock || !Integer.valueOf(accent).equals(delivery.getTag())) {
+                delivery.setTextColor(clock);
+                android.text.SpannableString time = new android.text.SpannableString("18:37  ✓✓");
+                time.setSpan(new android.text.style.ForegroundColorSpan(draft.clock == 2 ? ink : accent),
+                        7, time.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                delivery.setText(time);
+                delivery.setTag(accent);
+            }
+            input.setTextColor(tone(VentryStyle.MUTED));
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                input.setCompoundDrawableTintList(ColorStateList.valueOf(tone(VentryStyle.MUTED)));
+            } else {
+                for (Drawable icon : input.getCompoundDrawablesRelative()) if (icon != null) icon.setTint(tone(VentryStyle.MUTED));
+            }
+            paint(input, surface, 18);
+            voice.setTextColor(accent);
+            wave.setTint(accent);
+            paint(voice, surface, 12);
+            paint(profile, surface, radius);
+            profileName.setTextColor(ink);
+            profileStatus.setTextColor(tone(VentryStyle.MUTED));
+            int highlight = VentryStudioData.outgoing(surface, accent, previewDark);
+            paint(profileActions, highlight, Math.min(17, radius));
+            paint(navigation, tone(VentryStyle.BACKDROP), 24);
+            for (LinearLayout item : profileItems) paintItem(item, true, ink, Color.TRANSPARENT, 0);
+            for (int i = 0; i < navItems.length; i++) {
+                boolean show = draft.navigation == 0 || draft.navigation == 2 && i == 0;
+                paintItem(navItems[i], show, i == 0 ? accent : ink, i == 0 ? highlight : Color.TRANSPARENT, radius);
+            }
+            int h = dp(draft.mini ? 62 : 84);
+            if (profilePortrait.getLayoutParams().height != h)
+                profilePortrait.setLayoutParams(new LayoutParams(dp(84), h));
         }
 
         void pulse() {
-            View target = conversation ? outgoing : badge;
+            View target = scene == 2 ? profilePortrait : scene == 1 ? outgoing : badge;
             target.animate().cancel();
             target.setScaleX(1f);
             target.setScaleY(1f);
             if (!animate || draft.values[3] == 0) return;
-            float from = conversation ? .94f : .72f;
+            float from = scene == 0 ? .72f : .94f;
             target.setScaleX(from);
             target.setScaleY(from);
             target.animate().scaleX(1f).scaleY(1f).setDuration(draft.values[3] * 3L).start();
         }
     }
 
+    private static final class VoiceWave extends Drawable {
+        private static final int[] HEIGHTS = {5, 7, 11, 6, 12, 14, 8, 4, 8, 11, 9, 6, 10, 7, 4, 6};
+        private final Paint bars = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        VoiceWave() {
+            bars.setStrokeCap(Paint.Cap.ROUND);
+            bars.setStrokeWidth(dp(1.7f));
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            float step = getBounds().width() / (float) HEIGHTS.length;
+            float mid = getBounds().exactCenterY();
+            for (int i = 0; i < HEIGHTS.length; i++) {
+                float x = getBounds().left + step * (i + .5f);
+                float half = dp(HEIGHTS[i]) / 2f;
+                canvas.drawLine(x, mid - half, x, mid + half, bars);
+            }
+        }
+
+        @Override public void setTint(int value) {
+            if (bars.getColor() == value) return;
+            bars.setColor(value);
+            invalidateSelf();
+        }
+        @Override public void setAlpha(int alpha) { bars.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { bars.setColorFilter(f); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private void save(boolean disable) {
         if (!valid()) return;
         SharedPreferences prefs = MakuSettings.prefs(context, host.userId);
         SharedPreferences.Editor edit = prefs.edit();
+        if (active.studio != 0 && (disable || !saved.matches(draft))) {
+            edit.putString(PREVIOUS, new String(saved.encode(), StandardCharsets.US_ASCII));
+        }
         if (disable) {
+            edit.remove("studioHex").remove("studioShape").remove("studioTabs").remove("studioTight")
+                    .remove("studioInBubble").remove("studioOutBubble").remove("studioSpacing").remove("studioProfileMini").remove("studioClock");
             edit.remove("studioPreset").remove("studioRadius").remove("studioOpacity")
                     .remove("studioAvatar").remove("studioMotion");
         } else {
             edit.putInt("studioPreset", draft.preset).putInt("v3Accent", draft.accent)
                     .putInt("studioRadius", draft.values[0]).putInt("studioOpacity", draft.values[1])
-                    .putInt("studioAvatar", draft.values[2]).putInt("studioMotion", draft.values[3]);
+                    .putInt("studioAvatar", draft.values[2]).putInt("studioMotion", draft.values[3])
+                    .putInt("studioHex", draft.hex).putInt("studioShape", draft.shape).putInt("studioTabs", draft.navigation)
+                    .putBoolean("compactChatList", draft.density != 0).putInt("studioTight", draft.density == 2 ? 1 : 0)
+                    .putInt("studioInBubble", draft.inBubble).putInt("studioOutBubble", draft.outBubble)
+                    .putInt("studioSpacing", draft.spacing).putInt("studioProfileMini", draft.mini ? 1 : 0)
+                    .putInt("studioClock", draft.clock);
         }
         edit.apply();
         VentryStyle.read(account, prefs);
@@ -596,6 +1007,7 @@ final class VentryStudio {
                 if (imported == null) {
                     toast(host.tr("Тема сохранена", "Theme saved"));
                 } else {
+                    if (imported.legacy) imported.density = draft.density;
                     update(imported);
                     showSelectedPreset();
                     sample.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sample.getWidth(), sample.getHeight()));

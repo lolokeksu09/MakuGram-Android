@@ -30,6 +30,9 @@ class Color {
 class Check {
     static final int key_windowBackgroundWhite=1, key_windowBackgroundGray=2, key_actionBarDefault=3;
     static int currentColors;
+    static Check currentTheme = new Check();
+    boolean dark = true;
+    boolean isDark(){return dark;}
     static int getColorFromTable(int argb, int key, boolean[] flag){flag[0]=true; return argb;}
     static int color(int key, boolean[] isDefault) {
         return getColorFromTable(currentColors, key, isDefault);
@@ -44,6 +47,9 @@ class Check {
             def[0]=false;
             assert color(key, def)==(key==4?currentColors:0x77000000);
             assert def[0];
+            currentTheme.dark = false; // a light theme can have a very dark action bar
+            assert color(key, def)==currentColors;
+            currentTheme.dark = true;
             for(int bright : new int[]{0xff500000,0xff005000,0xff000050,0xffffffff}) {
                 currentColors=bright;
                 assert color(key, def)==bright;
