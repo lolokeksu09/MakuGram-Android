@@ -1,0 +1,346 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+package org.telegram.makugram;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.text.format.Formatter;
+import android.view.FrameMetrics;
+import android.view.View;
+import android.view.Window;
+import android.widget.CheckBox;
+import android.widget.TextView;
+import java.util.Locale;
+import java.util.WeakHashMap;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.DataSettingsActivity;
+import org.telegram.ui.DataUsage2Activity;
+import org.telegram.ui.LiteModeSettingsActivity;
+
+/** Page-owned sampling. No service, periodic worker, logs, network probes or account identifiers. */
+public final class VentryTools extends View implements Runnable, NotificationCenter.NotificationCenterDelegate {
+    private static final String MANUAL = "v3Lite", AUTO = "v3AutoPower", FAST = "v3HighRefresh";
+    private static final WeakHashMap<View, Float> originalRates = new WeakHashMap<>();
+    private final MakuSettingsActivity host;
+    private final String page;
+    private final int account;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean running;
+    private int errors;
+    private TextView network, memory, battery, frames, failures, policy;
+    private VentryDownloads downloads;
+    private FrameProbe probe;
+
+    private VentryTools(MakuSettingsActivity host, String page) {
+        super(host.content.getContext());
+        this.host = host;
+        this.page = page;
+        account = host.getCurrentAccount();
+        setVisibility(GONE);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+    private String tr(String ru, String en) { return host.tr(ru, en); }
+    private boolean current() {
+        return host.accountValid() && account == UserConfig.selectedAccount && getParent() != null
+                && getParent() == host.content;
+    }
+    private static PowerManager power(Context context) {
+        return (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+    }
+    private static int thermal(PowerManager pm) {
+        if (Build.VERSION.SDK_INT < 29 || pm == null) return -1;
+        try { return pm.getCurrentThermalStatus(); }
+        catch (RuntimeException unavailable) { return -1; }
+    }
+
+    public static boolean lite(int account) {
+        return lite(ApplicationLoader.applicationContext, Port120.owner(account));
+    }
+    static boolean watchPower(int account) {
+        return account >= 0 && account == UserConfig.selectedAccount && Port120.flag(account, AUTO, false);
+    }
+    static boolean lite(Context context, long owner) {
+        if (context == null || owner <= 0) return false;
+        try {
+            SharedPreferences p = HiddenStore.prefs(context, owner);
+            if (p.getBoolean(MANUAL, false)) return true;
+            if (!p.getBoolean(AUTO, false)) return false;
+            PowerManager pm = power(context);
+            return VentryMetrics.lite(false, true, pm != null && pm.isPowerSaveMode(), thermal(pm));
+        } catch (ClassCastException invalid) { return false; }
+    }
+
+    /** Per-view preference only. Restores the original value and never forces a display mode. */
+    public static void rate(View view, int account) {
+        if (view == null || Build.VERSION.SDK_INT < 35) return;
+        boolean fast = account == UserConfig.selectedAccount && Port120.flag(account, FAST, false)
+                && !lite(account);
+        if (fast) {
+            if (!originalRates.containsKey(view)) originalRates.put(view, view.getRequestedFrameRate());
+            view.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
+        } else {
+            Float original = originalRates.remove(view);
+            if (original != null && view.getRequestedFrameRate() == View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+                view.setRequestedFrameRate(original);
+        }
+    }
+
+    static void render(MakuSettingsActivity host, String page) {
+        VentryTools tools = new VentryTools(host, page);
+        host.content.addView(tools, 0, 0);
+        switch (page) {
+            case "DOWNLOADS":
+                tools.downloads = new VentryDownloads(host);
+                tools.downloads.render();
+                host.button(host.tr("Статистика трафика", "Data usage"), () -> tools.open(new DataUsage2Activity()));
+                host.button(host.tr("Данные и память", "Data and storage"), () -> tools.open(new DataSettingsActivity()));
+                break;
+            case "DIAGNOSTICS": tools.diagnostics(); break;
+            case "PERFORMANCE": tools.performance(); break;
+            default: throw new IllegalArgumentException(page);
+        }
+        tools.refresh();
+        if (!host.isPaused() && tools.isAttachedToWindow()) tools.start();
+    }
+
+    private void open(BaseFragment fragment) {
+        if (!current() || host.isPaused() || host.getParentActivity() == null) return;
+        fragment.setCurrentAccount(account);
+        host.presentFragment(fragment);
+    }
+
+    static void resume(MakuSettingsActivity host) {
+        if (host.content == null) return;
+        rate(host.getFragmentView(), host.getCurrentAccount());
+        for (int i = 0; i < host.content.getChildCount(); i++)
+            if (host.content.getChildAt(i) instanceof VentryTools tools) tools.start();
+    }
+    static void pause(MakuSettingsActivity host) {
+        if (host.content == null) return;
+        for (int i = 0; i < host.content.getChildCount(); i++)
+            if (host.content.getChildAt(i) instanceof VentryTools tools) tools.stop();
+    }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!host.isPaused()) start();
+    }
+    @Override protected void onDetachedFromWindow() {
+        stop();
+        super.onDetachedFromWindow();
+    }
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (host == null) return;
+        if (visibility != VISIBLE) stop();
+        else if (!host.isPaused() && isAttachedToWindow()) start();
+    }
+    private void start() {
+        if (running || !current() || !isAttachedToWindow() || getWindowVisibility() != VISIBLE) return;
+        running = true;
+        if ("DIAGNOSTICS".equals(page)) {
+            NotificationCenter.getInstance(account).addObserver(this, NotificationCenter.fileLoadFailed);
+            NotificationCenter.getInstance(account).addObserver(this, NotificationCenter.fileUploadFailed);
+            Activity activity = host.getParentActivity();
+            if (Build.VERSION.SDK_INT >= 24 && activity != null) {
+                try { probe = new FrameProbe(activity.getWindow(), ui); }
+                catch (RuntimeException unavailable) { probe = null; }
+            }
+        }
+        if (downloads != null) downloads.restart();
+        run();
+    }
+    private void stop() {
+        if (!running) return;
+        running = false;
+        ui.removeCallbacks(this);
+        if ("DIAGNOSTICS".equals(page)) {
+            NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.fileLoadFailed);
+            NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.fileUploadFailed);
+            if (probe != null) { probe.close(); probe = null; }
+        }
+        if (downloads != null) downloads.clear();
+    }
+    @Override public void run() {
+        if (!running || !current() || host.isPaused() || !isAttachedToWindow() || getWindowVisibility() != VISIBLE) {
+            stop();
+            return;
+        }
+        refresh();
+        ui.postDelayed(this, downloads == null || lite(account) ? 3000L : 1000L);
+    }
+    @Override public void didReceivedNotification(int id, int slot, Object... args) {
+        if (!running || slot != account || !current()) return;
+        if (id == NotificationCenter.fileLoadFailed && args.length > 1 && Integer.valueOf(1).equals(args[1])) return;
+        errors++;
+    }
+
+    private void option(String key, String ru, String en) {
+        SharedPreferences prefs = MakuSettings.prefs(getContext(), host.userId);
+        CheckBox option = host.toggle(tr(ru, en), prefs.getBoolean(key, false));
+        option.setTag(key);
+        option.setOnCheckedChangeListener((box, on) -> {
+            if (!current()) return;
+            prefs.edit().putBoolean(key, on).apply();
+            refresh();
+        });
+    }
+
+    private void performance() {
+        host.label(tr("Нагрузка", "Resource use"), true);
+        option(MANUAL, "Облегчённый режим", "Lite mode");
+        host.label(tr("Приостанавливает живые обои и отключает анимацию реакций. Ваши настройки сохранятся.",
+                "Pauses live wallpapers and disables reaction animations. Your preferences are preserved."), false);
+        option(AUTO, "Автоматическое энергосбережение", "Automatic power saving");
+        host.label(tr("Включает облегчённый режим при нагреве устройства или экономии заряда в Android.",
+                "Uses lite mode when the device heats up or Android Battery Saver is active."), false);
+        policy = host.label("", false);
+        host.label(tr("Плавность", "Motion"), true);
+        if (Build.VERSION.SDK_INT >= 35) {
+            option(FAST, "Высокая частота прокрутки", "High refresh rate while scrolling");
+            host.label(tr("Для чатов, списка диалогов, профилей и настроек. Частоту выбирает Android. При облегчённом режиме запрос снимается.",
+                    "For chats, conversations, profiles and settings. Android chooses the rate. Disabled in lite mode."), false);
+        } else {
+            host.label(tr("Управление частотой отдельных списков доступно с Android 15.",
+                    "Per-list refresh preferences require Android 15."), false);
+        }
+        host.button(tr("Энергосбережение Telegram", "Telegram power saving"), () -> open(new LiteModeSettingsActivity()));
+        host.button(tr("Проверить нагрузку", "Check performance"), () -> host.openV3("DIAGNOSTICS"));
+    }
+    private void diagnostics() {
+        host.label(tr("Соединение", "Connection"), true);
+        network = host.label("", false);
+        host.label(tr("Память и отрисовка", "Memory and rendering"), true);
+        memory = host.label("", false);
+        frames = host.label("", false);
+        host.label(tr("Заряд и нагрев", "Battery and heat"), true);
+        battery = host.label("", false);
+        host.label(tr("Ошибки передачи", "Transfer errors"), true);
+        failures = host.label("", false);
+        host.button(tr("Обновить показатели", "Refresh readings"), () -> { if (current()) refresh(); });
+        host.button(tr("Настроить производительность", "Performance settings"), () -> host.openV3("PERFORMANCE"));
+    }
+    private static void set(TextView view, String text) {
+        if (!text.contentEquals(view.getText())) view.setText(text);
+    }
+    private void refresh() {
+        if (!current()) return;
+        if (downloads != null) { downloads.refresh(); return; }
+        if (policy != null) {
+            set(policy, lite(account) ? tr("Сейчас включён облегчённый режим", "Lite mode is active")
+                    : tr("Сейчас включён обычный режим", "Standard mode is active"));
+            rate(host.getFragmentView(), account);
+            return;
+        }
+        if (network == null) return;
+        set(network, "Telegram  ·  " + connection() + "\n" + transport());
+        Runtime vm = Runtime.getRuntime();
+        String used = tr("Память Java  ·  ", "Java heap  ·  ")
+                + bytes(vm.totalMemory() - vm.freeMemory()) + " / " + bytes(vm.maxMemory());
+        ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) {
+            ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(info);
+            used += tr("\nСвободно в системе  ·  ", "\nAvailable RAM  ·  ") + bytes(info.availMem);
+        }
+        set(memory, used);
+        String display = getDisplay() == null ? "" : Math.round(getDisplay().getRefreshRate()) + tr(" Гц\n", " Hz\n");
+        if (probe != null && probe.samples.count() > 0) {
+            VentryMetrics m = probe.samples;
+            display += tr("Среднее время кадра  ·  ", "Mean frame time  ·  ")
+                    + String.format(Locale.ROOT, "%.1f", m.meanMs()) + tr(" мс\nЗадержаны  ·  ", " ms\nLate frames  ·  ")
+                    + m.slow() + " / " + m.count();
+        } else display += Build.VERSION.SDK_INT < 24 ? tr("Метрики кадров недоступны", "Frame metrics unavailable")
+                : tr("Прокрутите экран для замера кадров", "Scroll to sample frames");
+        set(frames, display);
+        set(battery, battery());
+        set(failures, tr("Сбои загрузки и отправки при открытом экране  ·  ", "Download and upload failures while this page is open  ·  ") + errors);
+    }
+    private String bytes(long value) { return Formatter.formatShortFileSize(getContext(), value); }
+    private String connection() {
+        return switch (host.getConnectionsManager().getConnectionState()) {
+            case ConnectionsManager.ConnectionStateConnected -> tr("Подключено", "Connected");
+            case ConnectionsManager.ConnectionStateConnecting -> tr("Подключение", "Connecting");
+            case ConnectionsManager.ConnectionStateConnectingToProxy -> tr("Подключение к прокси", "Connecting to proxy");
+            case ConnectionsManager.ConnectionStateWaitingForNetwork -> tr("Ожидание сети", "Waiting for network");
+            case ConnectionsManager.ConnectionStateUpdating -> tr("Синхронизация", "Updating");
+            default -> tr("Состояние неизвестно", "Unknown state");
+        };
+    }
+    private String transport() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null && Build.VERSION.SDK_INT >= 23) {
+                NetworkCapabilities c = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                if (c == null) return tr("Нет активной сети", "No active network");
+                String kind = c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ? "VPN"
+                        : c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi"
+                        : c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? tr("Мобильная сеть", "Cellular")
+                        : tr("Сеть", "Network");
+                return kind + (c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                        ? tr("  ·  Интернет доступен", "  ·  Internet validated")
+                        : tr("  ·  Интернет не подтверждён", "  ·  Internet not validated"));
+            }
+        } catch (RuntimeException unavailable) { /* Network state is optional. */ }
+        return tr("Сведения о сети недоступны", "Network information unavailable");
+    }
+    private String battery() {
+        PowerManager pm = power(getContext());
+        StringBuilder text = new StringBuilder();
+        try {
+            Intent i = getContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (i != null) {
+                int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 0);
+                if (scale > 0 && level >= 0) text.append(Math.round(100f * level / scale)).append("%  ·  ");
+                int t = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+                if (t != Integer.MIN_VALUE) text.append(tr("Аккумулятор ", "Battery ")).append(t / 10f).append(" °C\n");
+            }
+            BatteryManager bm = (BatteryManager)getContext().getSystemService(Context.BATTERY_SERVICE);
+            int current = bm == null ? Integer.MIN_VALUE : bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            if (current != Integer.MIN_VALUE && current != 0) text.append(tr("Ток батареи  ·  ", "Battery current  ·  "))
+                    .append(Math.round(current / 1000f)).append(tr(" мА\n", " mA\n"));
+        } catch (RuntimeException unavailable) { /* Some vendors restrict battery telemetry. */ }
+        int heat = thermal(pm);
+        if (heat >= 0) text.append(tr("Нагрев  ·  ", "Thermal status  ·  "))
+                .append(heat == 0 ? tr("В норме", "Normal") : heat < 3 ? tr("Повышен", "Elevated") : tr("Высокий", "High")).append('\n');
+        text.append(pm != null && pm.isPowerSaveMode() ? tr("Экономия заряда включена", "Battery Saver on")
+                : tr("Экономия заряда выключена", "Battery Saver off"));
+        return text.toString();
+    }
+
+    /** Isolated so that API 23 never loads Window.OnFrameMetricsAvailableListener. */
+    private static final class FrameProbe implements Window.OnFrameMetricsAvailableListener {
+        final Window window;
+        final VentryMetrics samples = new VentryMetrics();
+        FrameProbe(Window window, Handler ui) {
+            this.window = window;
+            window.addOnFrameMetricsAvailableListener(this, ui);
+        }
+        @Override public void onFrameMetricsAvailable(Window window, FrameMetrics metrics, int dropped) {
+            long deadline = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.DEADLINE) : -1;
+            if (deadline <= 0) {
+                View decor = window.getDecorView();
+                float hz = decor.getDisplay() == null ? 60 : decor.getDisplay().getRefreshRate();
+                deadline = Math.round(1_000_000_000d / Math.max(1f, hz));
+            }
+            samples.frame(metrics.getMetric(FrameMetrics.TOTAL_DURATION), deadline);
+        }
+        void close() {
+            try { window.removeOnFrameMetricsAvailableListener(this); }
+            catch (IllegalArgumentException alreadyRemoved) { /* Window was destroyed. */ }
+        }
+    }
+}

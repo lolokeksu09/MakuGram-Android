@@ -16,7 +16,9 @@ tools="$ANDROID_HOME/build-tools/36.0.0"
 version=$(python3 - "$1" "$root" <<'PY'
 import hashlib, json, os, sys
 from pathlib import Path
-from scripts.build_metadata import app_label_edits
+import sys
+sys.path.insert(0,"scripts")
+from build_metadata import app_label_edits
 src, root = Path('candidate'), Path(sys.argv[2])
 m = json.loads((src/'BUILD_METADATA.json').read_text())
 if (m['build_mode'],m['package'],m['overlay_commit'],m['run_id'],m['signing'],m['signer_sha256']) != (
@@ -33,12 +35,13 @@ for path, content in app_label_edits(root, preview=True).items():
 print(m['version_code'])
 PY
 )
+python3 scripts/ventry_build.py "$root"
 (
   cd "$root"
   extra=()
   if [[ "$mode" == preview-test ]]; then extra+=("-PAPP_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))"); fi
   python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew \
-    :TMessagesProj_AppStandalone:assembleAfatDebug -PAPP_PACKAGE=dev.ventry.ventrygram.v2 \
+    :TMessagesProj_AppStandalone:assembleAfatDebug -PAPP_PACKAGE=dev.ventry.gram \
     "${extra[@]}" --build-cache --no-daemon --no-scan --console=plain --max-workers=2 \
     -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 )
@@ -56,3 +59,21 @@ python3 scripts/build_metadata.py "$apk" preview/manifest.txt preview/SIGNER.txt
   "$GITHUB_SHA" "$mode" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > preview/BUILD_METADATA.json
 python3 scripts/verify_candidate.py preview "$tools" "$GITHUB_SHA" "$mode" \
   "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$EXPECTED_SIGNER"
+# A lower build number, same exact source. Only for the disposable update test.
+if [[ "$mode" == preview-test ]]; then
+  (
+    cd "$root"
+    python3 "$GITHUB_WORKSPACE/scripts/gradle_network_retry.py" bash gradlew \
+      :TMessagesProj_AppStandalone:assembleAfatDebug -PAPP_PACKAGE=dev.ventry.gram -PAPP_VERSION_CODE=100000 \
+      --build-cache --no-daemon --no-scan --console=plain --max-workers=2 \
+      -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+  )
+  base=preview/VentryGram-update-base.apk
+  cp "${apks[0]}" "$base"
+  "$tools/apksigner" verify --print-certs "$base" > preview/baseline-cert.txt
+  grep -Fq "SHA-256 digest: $EXPECTED_SIGNER" preview/baseline-cert.txt
+  "$tools/aapt" dump badging "$base" > preview/baseline.txt
+  grep -Fq "package: name='dev.ventry.gram.web' versionCode='1000009' versionName='3.0.0'" preview/baseline.txt
+  if grep -q '^application-debuggable' preview/baseline.txt; then exit 1; fi
+  sha256sum "$base"
+fi

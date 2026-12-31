@@ -105,6 +105,7 @@ public final class MakuDialogs {
         SharedPreferences p = settings(account);
         if (p == null) return false;
         try {
+            if ("archiveShortcut".equals(key) && p.getBoolean("v3CleanArchive", false)) return false;
             return p.getBoolean(key, !"archiveShortcut".equals(key) && !"quickSwitch".equals(key)
                     && !"newChannel".equals(key) && !"ghostShortcut".equals(key) && !"streamerShortcut".equals(key));
         } catch (ClassCastException invalid) {
@@ -316,6 +317,9 @@ public final class MakuDialogs {
     public static void panel(BaseFragment parent, int account) {
         if (ready(parent, account)) new MakuDialogs(parent, account).side();
     }
+    public static void actions(BaseFragment parent, int account) {
+        if (ready(parent, account)) new MakuDialogs(parent, account).quickActions();
+    }
 
     private void say(String text) {
         Toast.makeText(host, text, Toast.LENGTH_SHORT).show();
@@ -395,6 +399,10 @@ public final class MakuDialogs {
     }
 
     private void showMenu(PanelList list, boolean editing) {
+        showMenu(list, editing ? tr("Настройка меню", "Edit menu") : "VentryGram", !editing);
+    }
+
+    private void showMenu(PanelList list, String title, boolean customizable) {
         LinearLayout frame = new LinearLayout(host);
         frame.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable surface = new GradientDrawable();
@@ -409,7 +417,7 @@ public final class MakuDialogs {
         mark.setImageResource(R.drawable.ventry_mark);
         bar.addView(mark, dp(32), dp(32));
         TextView header = new TextView(host);
-        header.setText(editing ? tr("Настройка меню", "Edit menu") : "VentryGram");
+        header.setText(title);
         header.setTextColor(list.text);
         header.setTextSize(19);
         header.setMaxLines(2);
@@ -417,7 +425,7 @@ public final class MakuDialogs {
         header.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         header.setPaddingRelative(dp(10), 0, 0, 0);
         bar.addView(header, new LinearLayout.LayoutParams(0, -2, 1));
-        if (!editing) {
+        if (customizable) {
             list.icon(bar, R.drawable.msg_customize, tr("Изменить меню", "Edit menu"), () -> {
                 if (!valid()) return;
                 parent.dismissCurrentDialog();
@@ -476,6 +484,10 @@ public final class MakuDialogs {
         item.setMinHeight(dp(48));
         item.setText(title);
         item.setChecked(option(account, key));
+        if ("archiveShortcut".equals(key) && prefs.getBoolean("v3CleanArchive", false)) {
+            item.setEnabled(false);
+            item.setText(title + tr(" · скрыт в настройках интерфейса", " · hidden in interface settings"));
+        }
         item.setOnCheckedChangeListener((box, on) -> {
             if (!valid()) return;
             prefs.edit().putBoolean(key, on).apply();
@@ -486,7 +498,7 @@ public final class MakuDialogs {
 
     private void customize() {
         PanelList list = new PanelList(host);
-        defaultGridOption(list);
+        gridOptions(list);
         check(list, "archiveShortcut", tr("Архив над чатами", "Archive above chats"));
         int start = list.section(0, tr("Список чатов", "Chat list"));
         check(list, "quickSwitch", tr("Смена аккаунта", "Switch account"));
@@ -518,6 +530,55 @@ public final class MakuDialogs {
             }
         }
         showMenu(list, true);
+    }
+
+    private void preset(String key, String label) {
+        Runnable apply = () -> {
+            if (!valid()) return;
+            if (!VentryProfiles.apply(account, owner, key)) {
+                say(tr("Не удалось изменить профиль", "Profile change failed"));
+            } else if ("streamer".equals(key)) {
+                say(tr("Перезапустите клиент и проверьте экран перед трансляцией",
+                        "Restart the app and check the screen before sharing"));
+            } else {
+                say(tr("Профиль · ", "Profile · ") + label);
+            }
+        };
+        if (streaming() && !"streamer".equals(key)) {
+            show(box(label).setMessage(tr("При смене профиля личные данные могут стать видимыми. Продолжить?",
+                    "Changing profile may reveal personal data. Continue?"))
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> apply.run()));
+        } else {
+            apply.run();
+        }
+    }
+
+    private void quickActions() {
+        PanelList list = new PanelList(host);
+        String normal = tr("Обычный", "Normal");
+        String privacy = tr("Приватный", "Private");
+        String stream = tr("Стример", "Streamer");
+        command(list, R.drawable.msg_contact, normal, () -> preset("normal", normal));
+        command(list, R.drawable.outline_shield_plain_24, privacy, () -> preset("private", privacy));
+        command(list, R.drawable.msg_screencast, stream, () -> preset("streamer", stream));
+        int start = list.section(0, tr("Профили", "Profiles"));
+        long deadline = VentryProfiles.deadline(account, owner);
+        String timed = tr("Невидимка на 30 минут", "Ghost mode for 30 minutes");
+        command(list, R.drawable.msg_stories_stealth2, timed, () -> {
+            if (valid() && VentryProfiles.timer(account, owner, 30)) say(timed);
+        });
+        if (deadline > 0) {
+            command(list, R.drawable.msg_recent, tr("Отменить таймер и оставить невидимку", "Cancel timer and keep ghost mode"), () -> {
+                if (valid() && deadline == VentryProfiles.deadline(account, owner)
+                        && VentryProfiles.timer(account, owner, 0)) say(tr("Таймер отменён", "Timer cancelled"));
+            });
+        }
+        command(list, R.drawable.msg_customize, tr("Профили и таймер", "Profiles and timer"),
+                () -> parent.presentFragment(MakuSettingsActivity.forSection(account, owner, this::refresh, "PROFILES")));
+        command(list, R.drawable.msg_download, tr("Загрузки", "Downloads"),
+                () -> parent.presentFragment(MakuSettingsActivity.forSection(account, owner, this::refresh, "DOWNLOADS")));
+        list.section(start, tr("Инструменты", "Tools"));
+        showMenu(list, tr("Быстрые действия", "Quick actions"), false);
     }
 
     private void shortcut(LinearLayout list, String key, String title) {
@@ -567,6 +628,7 @@ public final class MakuDialogs {
         });
         if (option(account, "quickSwitch")) command(list, R.drawable.msg_limit_accounts, tr("Сменить аккаунт", "Switch account"), () -> quick(parent, account));
         int start = list.section(0, tr("Аккаунт", "Account"));
+        command(list, R.drawable.msg_speed, tr("Быстрые действия", "Quick actions"), this::quickActions);
         if (option(account, "panelSettings")) command(list, R.drawable.msg_settings, tr("Настройки VentryGram", "VentryGram settings"),
                 () -> parent.presentFragment(new MakuSettingsActivity(account, owner, this::refresh)));
         if (option(account, "panelProxy")) command(list, R.drawable.outline_shield_plain_24, tr("Прокси", "Proxy"),
@@ -1009,6 +1071,12 @@ public final class MakuDialogs {
         }
     }
 
+    private void gridOptions(LinearLayout list) {
+        defaultGridOption(list);
+        check(list, "gridDivider", tr("Подчеркнуть закреплённые", "Underline pinned chats"));
+        check(list, "gridTyping", tr("Показывать набор текста", "Show typing"));
+    }
+
     private void gridSettings() {
         if (!visible()) return;
         LinearLayout list = stack();
@@ -1018,9 +1086,7 @@ public final class MakuDialogs {
         columns.setValue(prefs.getInt("gridColumns", 4));
         columns.setWrapSelectorWheel(false);
         list.addView(columns);
-        defaultGridOption(list);
-        check(list, "gridDivider", tr("Подчеркнуть закреплённые", "Underline pinned chats"));
-        check(list, "gridTyping", tr("Показывать набор текста", "Show typing"));
+        gridOptions(list);
         show(box(tr("Число колонок", "Columns")).setView(list).setPositiveButton(android.R.string.ok, (d,i) -> {
             if (!valid()) return;
             prefs.edit().putInt("gridColumns", columns.getValue()).apply();

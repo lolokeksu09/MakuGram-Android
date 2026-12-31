@@ -52,6 +52,7 @@ CHAT = [
 SET = 'public final class MakuSettingsActivity extends BaseFragment {'
 SETTINGS = [(SET, SET + '''
     @Override public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
+        if (org.telegram.makugram.VentryBackup.result(this,requestCode,resultCode,data)) return;
         if (org.telegram.makugram.PortUpdater.result(this,requestCode,resultCode,data)) return;
         if (!org.telegram.makugram.LiveWallpaper.result(this,requestCode,resultCode,data))
             super.onActivityResultFragment(requestCode,resultCode,data);

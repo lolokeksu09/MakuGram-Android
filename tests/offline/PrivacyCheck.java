@@ -4,6 +4,7 @@ package dev.ventry.makugram.offlinetest;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Path;
@@ -27,6 +28,8 @@ import android.widget.TextView;
 import org.telegram.makugram.MakuSettings;
 import org.telegram.makugram.MakuSettingsActivity;
 import org.telegram.makugram.Port120;
+import org.telegram.makugram.VentryBackupData;
+import org.telegram.makugram.VentryProfiles;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -47,7 +50,9 @@ import org.telegram.utils.roundvideo.RoundVideoShapes;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -86,8 +91,21 @@ public final class PrivacyCheck extends Instrumentation {
                     UserConfig.getInstance(i).setCurrentUser(u);
                 }
                 checkCategories();
+            } catch (Throwable error) {
+                failure = error;
+            }
+        });
+        if (failure == null) {
+            try {
                 captureSettings();
+            } catch (Throwable error) {
+                failure = error;
+            }
+        }
+        if (failure == null) runOnMainSync(() -> {
+            try {
                 checkGhost();
+                checkProfiles();
                 checkShapes();
                 requireOffline();
             } catch (Throwable error) {
@@ -96,7 +114,20 @@ public final class PrivacyCheck extends Instrumentation {
         });
         if (failure == null) {
             try {
-                checkEditor();
+                runOnMainSync(() -> {
+                    try {
+                        // The normal preference read after simulated expiry posts a UI callback.
+                        check(VentryProfiles.deadline(0, OWNER) == 0, "expired deadline removed");
+                        verify(ghost(0), 0, 1);
+                        ghost(0).get(1).performClick();
+                        verify(ghost(0), 0, 0);
+                        verify(ghost(1), 1, 0);
+                        report.putString("profiles", "privacy, streamer, reset, timer cancel and expiry, isolation");
+                    } catch (Throwable error) {
+                        failure = error;
+                    }
+                });
+                if (failure == null) checkEditor();
                 requireOffline();
             } catch (Throwable error) {
                 failure = error;
@@ -128,7 +159,7 @@ public final class PrivacyCheck extends Instrumentation {
         return (LinearLayout) scroll.getChildAt(0);
     }
 
-    // Only the two dark captures use this local palette. Do not change global Telegram settings.
+    // The dark captures use this local palette. Do not change global Telegram settings.
     private static final Theme.ResourcesProvider DARK = new Theme.ResourcesProvider() {
         @Override public boolean isDark() { return true; }
         @Override public boolean isCompactMode() { return false; }
@@ -193,35 +224,94 @@ public final class PrivacyCheck extends Instrumentation {
             for (int i = 0; i < group.getChildCount(); i++) checkSettingsCopy(group.getChildAt(i), name);
     }
 
-    // Draw only the newly constructed fixture, without the device screen, status bar or notifications.
-    private void captureSettings() throws Exception {
-        File directory = new File(context.getFilesDir(), "ventry-ui");
-        check(directory.mkdir() || directory.isDirectory(), "UI fixture directory");
-        for (String name : new String[]{"HOME", "GHOST", "ABOUT", "CREDITS"}) {
-            ScrollView english = settingsView(0, OWNER, name, false, false);
-            layoutSettings(english, true);
-            checkSettingsCopy(english, name);
-            capturePage(directory, name, false, false);
-        }
-        capturePage(directory, "HOME", true, false);
-        capturePage(directory, "GHOST", true, false);
-        capturePage(directory, "HOME", false, true);
-        report.putString("settingsDesign", "4 RU/EN pages, 2 dark captures, compact view, labels and descriptions");
+    // The four launchers LIVE, FAVORITES, SIDE and TOOLS open separate dialogs.
+    // Draw real fragment views, never the device screen, status bar, dialogs or notifications.
+    private static final String[] PAGES = {
+            "HOME", "GHOST", "STREAMER", "HIDDEN_DIALOGS", "MASK_USERS", "FULL_USERS",
+            "LEGACY_HIDDEN_DIALOGS", "PRIVACY", "MESSAGES", "NOTICES", "MEDIA", "RECENT",
+            "APPEARANCE", "CONTEXT", "PROFILE", "MODERATION", "ABOUT", "CREDITS",
+            "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES"
+    };
+
+    private SharedPreferences settings() {
+        return context.getSharedPreferences("makugram_user_" + OWNER, Context.MODE_PRIVATE);
     }
 
-    private void capturePage(File directory, String name, boolean dark, boolean compact) throws Exception {
-        ScrollView scroll = settingsView(0, OWNER, name, true, dark);
+    private File captures() {
+        return new File(context.getFilesDir(), "ventry-ui");
+    }
+
+    private void captureSettings() {
+        File directory = captures();
+        check(directory.mkdir() || directory.isDirectory(), "UI fixture directory");
+        // Yield between pages to drain posted UI callbacks and release large view trees.
+        for (String name : PAGES) {
+            runOnMainSync(() -> {
+                try {
+                    requireOffline();
+                    ScrollView english = settingsView(0, OWNER, name, false, false);
+                    layoutSettings(english, true);
+                    checkSettingsCopy(english, name);
+                    capturePage(directory, name, "");
+                } catch (Throwable error) {
+                    failure = new AssertionError("Rendering " + name, error);
+                }
+            });
+            if (failure != null) return;
+        }
+        runOnMainSync(() -> {
+            try {
+                capturePage(directory, "HOME", "-dark");
+                capturePage(directory, "GHOST", "-dark");
+                capturePage(directory, "HOME", "-compact");
+                capturePage(directory, "HOME", "-search");
+                SharedPreferences p = settings();
+                check(!p.contains("v3Amoled"), "fresh AMOLED setting");
+                page(0, OWNER, "DESIGN").findViewWithTag("v3Amoled").performClick();
+                try {
+                    check(p.getBoolean("v3Amoled", false), "AMOLED preference saved");
+                    CheckBox enabled = page(0, OWNER, "DESIGN").findViewWithTag("v3Amoled");
+                    check(enabled != null && enabled.isChecked(), "AMOLED switch reflects preferences");
+                    capturePage(directory, "HOME", "-amoled");
+                    checkSwitches("CLEAN", "v3CleanStories", "v3CleanCompose", "v3CleanArchive", "v3CleanSearch");
+                    checkSwitches("PERFORMANCE", "v3Lite", "v3AutoPower", "v3HighRefresh");
+                    checkBackup(p);
+                } finally {
+                    p.edit().remove("v3Amoled").apply();
+                }
+                report.putString("settingsDesign", PAGES.length + " RU/EN pages, dark, compact, AMOLED and search");
+            } catch (Throwable error) {
+                failure = error;
+            }
+        });
+    }
+
+    private void capturePage(File directory, String name, String suffix) throws Exception {
+        boolean compact = "-compact".equals(suffix);
+        ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix));
         if (compact) {
             View density = scroll.findViewWithTag("section-density");
             check(density != null && density.performClick(), "select compact view");
         }
+        if ("-search".equals(suffix)) {
+            EditText search = scroll.findViewWithTag("section-search");
+            search.setText("AMOLED");
+            TextView direct = scroll.findViewWithTag("v3-hit-DESIGN");
+            check(direct != null && direct.getVisibility() == View.VISIBLE && direct.isClickable()
+                    && direct.getText().toString().contains("AMOLED"), "AMOLED direct search hit");
+            boolean found = false;
+            for (LinearLayout row : categories((LinearLayout) scroll.getChildAt(0)))
+                if (row.getVisibility() == View.VISIBLE && String.valueOf(row.getTag())
+                        .toLowerCase(java.util.Locale.ROOT).contains("amoled")) found = true;
+            check(found, "AMOLED category hit");
+        }
         try {
             layoutSettings(scroll, true);
             checkSettingsCopy(scroll, name);
+            check(((ViewGroup) scroll.getChildAt(0)).getChildCount() != 0, "empty settings page " + name);
             check(scroll.getHeight() >= scroll.getChildAt(0).getHeight() && scroll.getHeight() > 0,
                     "clipped settings page " + name);
             scroll.jumpDrawablesToCurrentState();
-            String suffix = dark ? "-dark" : compact ? "-compact" : "";
             File png = new File(directory, name.toLowerCase(java.util.Locale.ROOT) + suffix + ".png");
             Bitmap bitmap = Bitmap.createBitmap(scroll.getWidth(), scroll.getHeight(), Bitmap.Config.ARGB_8888);
             try (FileOutputStream stream = new FileOutputStream(png)) {
@@ -242,10 +332,16 @@ public final class PrivacyCheck extends Instrumentation {
         return result;
     }
 
+    private static ArrayList<LinearLayout> categories(ViewGroup home) {
+        ArrayList<LinearLayout> result = rows(home, LinearLayout.class);
+        result.removeIf(row -> row.findViewWithTag("section-detail") == null);
+        return result;
+    }
+
     private void checkCategories() throws Exception {
         LinearLayout home = page(0, OWNER, "HOME");
-        ArrayList<LinearLayout> categories = rows(home, LinearLayout.class);
-        check(categories.size() == 17, "category count");
+        ArrayList<LinearLayout> categories = categories(home);
+        check(categories.size() == 25, "category count");
         for (View row : categories) check(row.isClickable() && row.getHeight() > 0, "category row");
         View density = home.findViewWithTag("section-density");
         check(density != null && !density.isSelected(), "default density");
@@ -274,22 +370,100 @@ public final class PrivacyCheck extends Instrumentation {
         search.setText("валюты");
         View messages = categories.get(4);
         check(messages.getVisibility() == View.VISIBLE && messages.performLongClick(), "pin while searching");
-        check(rows(home, LinearLayout.class).get(0) == messages && search.length() > 0, "retain query and move");
+        check(categories(home).get(0) == messages && search.length() > 0, "retain query and move");
         LinearLayout again = page(0, OWNER, "HOME");
-        check(rows(again, LinearLayout.class).size() == 17, "never duplicate");
-        check(rows(again, LinearLayout.class).get(0).getTag().equals(messages.getTag()), "pin saved");
-        check(rows(page(1, OWNER + 1, "HOME"), LinearLayout.class).get(0).getTag()
+        check(categories(again).size() == 25, "never duplicate");
+        check(categories(again).get(0).getTag().equals(messages.getTag()), "pin saved");
+        check(categories(page(1, OWNER + 1, "HOME")).get(0).getTag()
                 .equals(categories.get(0).getTag()), "private to current account");
         search.setText("");
         for (int i = 5; i <= 8; i++) check(categories.get(i).performLongClick(), "pin " + i);
-        ArrayList<LinearLayout> capped = rows(home, LinearLayout.class);
+        ArrayList<LinearLayout> capped = categories(home);
         check(capped.get(3) == categories.get(7) && capped.get(4) == categories.get(0), "four pin limit");
         for (int i = 4; i <= 7; i++) check(categories.get(i).performLongClick(), "unpin " + i);
-        check(rows(home, LinearLayout.class).equals(categories), "restore original order");
-        check(rows(page(0, OWNER, "HOME"), LinearLayout.class).get(0).getTag().equals(categories.get(0).getTag()),
+        check(categories(home).equals(categories), "restore original order");
+        check(categories(page(0, OWNER, "HOME")).get(0).getTag().equals(categories.get(0).getTag()),
                 "unpin saved");
         check(rows(page(0, OTHER, "GHOST"), CheckBox.class).isEmpty(), "wrong owner");
-        report.putString("settings", "17 category rows, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+        report.putString("settings", "25 category rows, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+    }
+
+    private void checkSwitches(String page, String... keys) throws Exception {
+        LinearLayout form = page(0, OWNER, page);
+        for (String key : keys) {
+            CheckBox option = form.findViewWithTag(key);
+            check(option != null && !option.isChecked(), "fresh switch " + key);
+            option.performClick();
+            check(option.isChecked() && Port120.flag(0, key, false) && !Port120.flag(1, key, false),
+                    "switch account isolation " + key);
+            CheckBox reopened = page(0, OWNER, page).findViewWithTag(key);
+            check(reopened.isChecked(), "switch persisted " + key);
+            reopened.performClick();
+            check(!Port120.flag(0, key, true), "switch off " + key);
+        }
+    }
+
+    private void checkProfiles() throws Exception {
+        requireOffline();
+        check(!VentryProfiles.apply(0, OTHER, "private") && !VentryProfiles.apply(1, OTHER, "streamer")
+                && !VentryProfiles.timer(0, OTHER, 15) && !VentryProfiles.timer(0, OWNER, 1), "owner and duration");
+        ghost(0).get(1).performClick();
+        verify(ghost(0), 0, 1);
+        check(VentryProfiles.apply(0, OWNER, "private"), "apply private");
+        verify(ghost(0), 0, 15);
+        check(!MakuSettings.streamerMode(context, OWNER), "private alone");
+        check(VentryProfiles.apply(0, OWNER, "streamer") && MakuSettings.streamerMode(context, OWNER)
+                && !MakuSettings.streamerMode(context, OTHER), "streamer isolated");
+        verify(ghost(0), 0, 15);
+        verify(ghost(1), 1, 0);
+        check(VentryProfiles.apply(0, OWNER, "normal") && !MakuSettings.streamerMode(context, OWNER), "normal");
+        verify(ghost(0), 0, 1);
+        check(VentryProfiles.timer(0, OWNER, 15) && VentryProfiles.deadline(0, OWNER) > System.currentTimeMillis(),
+                "15 minute timer");
+        verify(ghost(0), 0, 15);
+        check(VentryProfiles.timer(0, OWNER, 0) && VentryProfiles.deadline(0, OWNER) == 0, "cancel timer");
+        verify(ghost(0), 0, 15);
+        ghost(0).get(0).performClick();
+        ghost(0).get(1).performClick();
+        verify(ghost(0), 0, 1);
+        check(VentryProfiles.timer(0, OWNER, 30) && VentryProfiles.timer(0, OWNER, 60), "extend timer");
+        capturePage(captures(), "PROFILES", "-timed");
+        // Simulate reopening after the saved deadline without changing the device clock.
+        settings().edit().putLong("v3GhostUntil", System.currentTimeMillis() - 1000).apply();
+        MakuSettings.streamerMode(context, OWNER);
+    }
+
+    private void checkBackup(SharedPreferences prefs) throws Exception {
+        Map<String, ?> before = prefs.getAll();
+        java.util.HashMap<String,Object> fixture = new java.util.HashMap<>(before);
+        fixture.put("v3Accent", 3);
+        fixture.put("hiddenUsersEntriesV1", "fixture");
+        fixture.put("streamerMode", true);
+        fixture.put("ghostMode", true);
+        fixture.put("v3GhostUntil", 1L);
+        byte[] bytes = VentryBackupData.encode(fixture);
+        File file = File.createTempFile("settings", ".vgb", context.getCacheDir());
+        try {
+            try (FileOutputStream stream = new FileOutputStream(file)) { stream.write(bytes); }
+            try (FileInputStream stream = new FileInputStream(file)) {
+                Map<String,Object> copy = VentryBackupData.decode(stream);
+                check(Boolean.TRUE.equals(copy.get("v3Amoled")) && Integer.valueOf(3).equals(copy.get("v3Accent")),
+                        "export round trip");
+                for (String key : new String[]{"hiddenUsersEntriesV1", "streamerMode", "ghostMode", "v3GhostUntil"})
+                    check(!copy.containsKey(key), "private key in export");
+                check(Arrays.equals(bytes, VentryBackupData.encode(copy)), "stable settings export");
+            }
+        } finally {
+            check(file.delete(), "remove temporary backup fixture");
+        }
+        bytes[bytes.length / 2] ^= 1;
+        try {
+            VentryBackupData.decode(new ByteArrayInputStream(bytes));
+            throw new AssertionError("corrupt backup accepted");
+        } catch (IOException expected) {
+            check(before.equals(prefs.getAll()), "export mutated preferences");
+        }
+        report.putString("backup", "local file round trip, exclusions, corrupt input, preferences unchanged");
     }
 
     private void checkState(String value) throws Exception {

@@ -41,6 +41,19 @@ class BootReadyTest(unittest.TestCase):
         with patch.object(smoke, "shell", side_effect=wrong), self.assertRaises(RuntimeError):
             smoke.boot_ready()
 
+    def test_api_37_requires_explicit_selection(self):
+        def api37(*args):
+            return "37" if args == ("getprop", "ro.build.version.sdk") else self.shell(*args)
+        with patch.object(smoke, "shell", side_effect=api37):
+            with self.assertRaises(RuntimeError):
+                smoke.boot_ready()
+            smoke.boot_ready(api="37")
+        with patch.object(smoke, "shell", side_effect=self.shell), self.assertRaises(RuntimeError):
+            smoke.boot_ready(api="37")
+        with patch.object(smoke, "shell") as device, self.assertRaises(ValueError):
+            smoke.boot_ready(api="36")
+        device.assert_not_called()
+
     def test_reject_existing_app(self):
         def installed(*args):
             return "package:" + smoke.PACKAGE if args == ("pm", "list", "packages", smoke.PACKAGE) else self.shell(*args)
@@ -150,7 +163,7 @@ class StartupContractTest(unittest.TestCase):
                 smoke.main(self.directory, preview=True)
             packages["dev.ventry."] += "\n" + main
             smoke.main(self.directory, preview=True)
-            boot.assert_called_with(alt)
+            boot.assert_called_with(alt, api="35")
 
     def test_digest_mismatch_stops_before_device_access(self):
         self.apk.write_bytes(b"changed")
@@ -224,7 +237,7 @@ class OfflineGuardTest(unittest.TestCase):
 echo "$@" >> calls
 case "$*" in
     "-s emulator-5554 shell getprop ro.kernel.qemu") echo "${QEMU:-1}" ;;
-    "-s emulator-5554 shell getprop ro.build.version.sdk") echo 35 ;;
+    "-s emulator-5554 shell getprop ro.build.version.sdk") echo "${API:-35}" ;;
     "-s emulator-5554 shell getprop ro.product.cpu.abi") echo x86_64 ;;
     *) exit 9 ;;
 esac
@@ -245,6 +258,23 @@ esac
                     dict(GITHUB_REF="refs/heads/other")):
             self.assertEqual(self.rejected(**env)[0], "")
         self.assertEqual(len(self.rejected(QEMU="0")[0].splitlines()), 1)
+
+    def test_api_opt_in(self):
+        self.assertEqual(self.rejected(VENTRY_API="36")[0], "")
+        self.assertEqual(len(self.rejected(API="37")[0].splitlines()), 2)
+        self.assertEqual(len(self.rejected(VENTRY_API="37")[0].splitlines()), 2)
+        self.assertEqual(len(self.rejected(VENTRY_API="37", API="37")[0].splitlines()), 3)
+
+    def test_all_captures_collected(self):
+        import re
+        java = self.script.with_name("PrivacyCheck.java").read_text()
+        pages = java.split("String[] PAGES = {", 1)[1].split("};", 1)[0]
+        expected = {page.lower() for page in re.findall(r'"([A-Z_]+)"', pages)}
+        expected.update(name.lower() + suffix for name, suffix in
+                        re.findall(r'capturePage\([^,]+, "([A-Z_]+)", "(-[a-z]+)"\)', java))
+        actual = self.script.read_text().split("pages=(", 1)[1].split(")", 1)[0].split()
+        self.assertEqual(len(expected), 32)
+        self.assertCountEqual(expected, actual)
 
     def test_reject_foreign_or_changed_build(self):
         d = self.root / "candidate"

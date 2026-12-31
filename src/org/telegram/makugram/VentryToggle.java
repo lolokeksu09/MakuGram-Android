@@ -20,6 +20,7 @@ final class VentryToggle extends CheckBox {
     private final int reserve;
     private final int accent;
     private final int offTrack;
+    boolean allowAnimation = true;
     private float progress;
     private ValueAnimator motion;
 
@@ -56,7 +57,7 @@ final class VentryToggle extends CheckBox {
         super.setChecked(checked);
         // A listener can reconcile a change synchronously, including reverting it.
         if (before == isChecked()) return;
-        if (!isLaidOut() || !isShown()) {
+        if (!allowAnimation || !isLaidOut() || !isShown()) {
             snap();
             return;
         }

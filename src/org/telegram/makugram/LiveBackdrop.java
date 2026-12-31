@@ -29,6 +29,9 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
     private final Runnable error;
     boolean ready;
     private boolean keepPlayback;
+    private int powerAccount = -1;
+    private boolean powerPaused;
+    private VentryPowerWatch powerWatch;
     private long clockStarted;
     private int clockOffset;
 
@@ -39,6 +42,26 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
     void keepPlayback(boolean enabled) {
         keepPlayback=enabled;
         if(!enabled)clockStarted=0;
+    }
+
+    void monitorPower(int account) {
+        powerAccount = account;
+    }
+
+    private void updatePower() {
+        if (!isAttachedToWindow()) return;
+        boolean pause = VentryTools.lite(powerAccount);
+        if (powerPaused == pause) return;
+        powerPaused = pause;
+        if (!ready) return;
+        if (gif != null && gif.getDrawable() instanceof Animatable animation) {
+            if (pause) animation.stop(); else animation.start();
+        }
+        if (player != null) {
+            try {
+                if (pause) player.pause(); else player.start();
+            } catch (IllegalStateException unavailable) { release(); }
+        }
     }
 
     LiveBackdrop(Context context, File file, LiveCrop crop, Runnable error) {
@@ -65,6 +88,10 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (VentryTools.watchPower(powerAccount)) {
+            powerWatch = new VentryPowerWatch(getContext().getApplicationContext(), this::updatePower);
+            updatePower();
+        }
         if (gif == null) return;
         final int request = ++generation;
         LiveWallpaper.IO.execute(() -> {
@@ -84,7 +111,7 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
                 gif.setImageDrawable(image);
                 ready = true;
                 transform();
-                if (image instanceof Animatable) ((Animatable)image).start();
+                if (!powerPaused && image instanceof Animatable) ((Animatable)image).start();
             });
         });
     }
@@ -134,7 +161,7 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
                         int offset=(int)((android.os.SystemClock.elapsedRealtime()-clockStarted+clockOffset)%mp.getDuration());
                         if(offset>0)mp.seekTo(offset);
                     }
-                    mp.start();
+                    if (!powerPaused) mp.start();
                     clockStarted=0;
                     ready = true;
                 } catch (RuntimeException bad) { fail(); }
@@ -170,6 +197,11 @@ public final class LiveBackdrop extends FrameLayout implements TextureView.Surfa
 
     @Override protected void onDetachedFromWindow() {
         generation++;
+        if (powerWatch != null) {
+            powerWatch.close();
+            powerWatch = null;
+        }
+        powerPaused = false;
         release();
         if (gif != null) {
             if (gif.getDrawable() instanceof Animatable) ((Animatable)gif.getDrawable()).stop();

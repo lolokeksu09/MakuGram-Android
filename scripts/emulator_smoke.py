@@ -3,6 +3,7 @@
 import hashlib
 import json
 import pathlib
+import os
 import re
 import subprocess
 import sys
@@ -38,9 +39,11 @@ def foreground(dump, package=PACKAGE):
                if re.search(r"\b(?:topResumedActivity|mResumedActivity)\s*[:=]", line))
 
 
-def boot_ready(package=PACKAGE):
+def boot_ready(package=PACKAGE, *, api="35"):
+    if api not in ("35", "37"):
+        raise ValueError("Unsupported Android API")
     wait_for(lambda: shell("getprop", "sys.boot_completed") == "1", 420, "Android boot")
-    if shell("getprop", "ro.kernel.qemu") != "1" or shell("getprop", "ro.build.version.sdk") != "35":
+    if shell("getprop", "ro.kernel.qemu") != "1" or shell("getprop", "ro.build.version.sdk") != api:
         raise RuntimeError("Unexpected target; refusing installation")
     if "x86_64" not in shell("getprop", "ro.product.cpu.abilist").split(","):
         raise RuntimeError("Emulator ABI mismatch")
@@ -50,10 +53,10 @@ def boot_ready(package=PACKAGE):
     # successful read even when the filter has no matches; match exactly.
     if "package:" + package in shell("pm", "list", "packages", package).splitlines():
         raise RuntimeError("Target already has VentryGram installed")
-    print("Emulator preflight PASS: fresh API 35 x86_64 device, package manager ready.")
+    print(f"Emulator preflight PASS: fresh API {api} x86_64 device, package manager ready.")
 
 
-def main(directory, preview=False):
+def main(directory, preview=False, *, api="35"):
     directory = pathlib.Path(directory)
     meta = json.loads((directory / "BUILD_METADATA.json").read_text())
     package = PREVIEW_PACKAGE if preview else PACKAGE
@@ -64,7 +67,7 @@ def main(directory, preview=False):
     with apk.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != meta["apk_sha256"]:
             raise RuntimeError("APK digest mismatch")
-    boot_ready(package)
+    boot_ready(package, api=api)
     if preview and "package:" + PACKAGE not in shell("pm", "list", "packages", PACKAGE).splitlines():
         raise RuntimeError("The original test install must be present for this check")
     shell("input", "keyevent", "82")
@@ -100,18 +103,28 @@ def main(directory, preview=False):
         if not {"package:" + PACKAGE, "package:" + PREVIEW_PACKAGE} <= set(installed):
             raise RuntimeError("Missing simultaneous installation")
         print("Side-by-side PASS:", PACKAGE, PREVIEW_PACKAGE)
-    print("Emulator smoke PASS: API 35 x86_64, fresh install, foreground UI, stable process for 15 seconds.")
+        # Freshly provisioned emulator only, before any instrumentation or account setup.
+        if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GITHUB_EVENT_NAME") == "push":
+            launch = pathlib.Path(os.environ["RUNNER_TEMP"]) / ("ventry-launch-" + api + ".png")
+            with launch.open("xb") as file:
+                file.write(shot)
+    print(f"Emulator smoke PASS: API {api} x86_64, fresh install, foreground UI, stable process for 15 seconds.")
     print("APK SHA-256:", meta["apk_sha256"])
     print("No login, account functions, ARM64 runtime or production update tested.")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--preview":
-        main(sys.argv[2], preview=True)
-    elif len(sys.argv) != 2:
-        raise SystemExit("Usage: emulator_smoke.py CANDIDATE_DIR | --boot-only")
-    elif sys.argv[1] == "--boot-only":
-        boot_ready()
+    args = sys.argv[1:]
+    api = "35"
+    if args[:1] == ["--api37"]:
+        api = "37"
+        args = args[1:]
+    if len(args) == 2 and args[0] == "--preview":
+        main(args[1], preview=True, api=api)
+    elif args == ["--boot-only"]:
+        boot_ready(api=api)
         print("Boot-only infrastructure test; no APK built, installed or launched.")
+    elif len(args) == 1 and not args[0].startswith("--"):
+        main(args[0], api=api)
     else:
-        main(sys.argv[1])
+        raise SystemExit("Usage: emulator_smoke.py [--api37] [--preview] CANDIDATE_DIR | --boot-only")

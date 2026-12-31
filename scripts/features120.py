@@ -8,6 +8,7 @@ JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
 PKG = 'org.telegram.makugram.'
 PORT = PKG + 'Port120.'
 EXTRA = {
+         'ui/ActionBar/Theme.java': '4f999e0147ff166ec527f2e5b6d145bbb3b21678',
          'messenger/LocationController.java': '0975af0d36a4d034603986210fe61146ea8619ac',
          'ui/LocationActivity.java': 'efe30bd6a38c26fdc378a67c0e2f7016a40f7788',
          'ui/EmojiAnimationsOverlay.java': '66b14344874f3edf16a14b056b4015bf9262bd23',

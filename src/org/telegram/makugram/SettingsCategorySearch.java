@@ -9,6 +9,14 @@ public final class SettingsCategorySearch {
 
     static String aliases(String page) {
         switch (page) {
+            case "PROFILES": return "профили обычный приватный стример таймер минуты час быстрые действия profiles normal private streamer timer minutes quick actions";
+            case "DESIGN": return "дизайн чёрный черный amoled стекло матовое значки тактильный отклик стиль вид design black frosted glass icons haptic feedback style";
+            case "CLEAN": return "чистый интерфейс убрать скрыть истории кнопка архив подсказки clean interface hide stories button archive search hints";
+            case "BACKUP": return "резервная копия сохранение восстановление экспорт импорт настройки backup restore export import preferences";
+            case "DOWNLOADS": return "загрузки файлы скорость очередь трафик сеть хранилище downloads files speed queue data usage storage";
+            case "DIAGNOSTICS": return "диагностика показатели память нагрузка diagnostics readings memory performance";
+            case "PERFORMANCE": return "производительность облегчённый режим энергосбережение батарея прокрутка частота performance lite power saving battery scroll refresh rate";
+            case "UPDATES": return "обновления журнал изменений проверить версия updates changelog releases check daily version apk";
             case "GHOST": return "невидимка невидимки инкогнито онлайн прочтение галочки набор текста прослушивание просмотры историй ghost stealth online presence read receipts typing played stories";
             case "PRIVACY": return "приватность безопасность телефон номер блокировки заблокированные privacy security phone number blocked";
             case "HIDDEN_DIALOGS": return "скрытие пользователей фильтр диалогов маскировка hidden users mask full search filter";
@@ -30,13 +38,12 @@ public final class SettingsCategorySearch {
         }
     }
 
-    private static String normalize(String value) {
+    static String normalize(String value) {
         return value.toLowerCase(Locale.ROOT).replace('ё', 'е');
     }
 
-    private static boolean contains(String haystack, String word) {
-        if (haystack.contains(word)) return true;
-        if (word.length() < 3) return false;
+    private static String swapLayout(String word) {
+        if (word.length() < 3) return null;
         String en = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
         String ru = "йцукенгшщзхъфывапролджэячсмитьбю";
         String from = en.indexOf(word.charAt(0)) >= 0 ? en : ru;
@@ -44,21 +51,76 @@ public final class SettingsCategorySearch {
         StringBuilder translated = new StringBuilder(word.length());
         for (int i = 0; i < word.length(); i++) {
             int key = from.indexOf(word.charAt(i));
-            if (key < 0) return false;
+            if (key < 0) return null;
             translated.append(to.charAt(key));
         }
-        return haystack.contains(translated);
+        return translated.toString();
+    }
+
+    /** At most one insertion, deletion, substitution or adjacent transposition in a whole word. */
+    private static boolean near(String token, String text, int start, int end) {
+        int n = token.length(), len = end - start;
+        if (Math.abs(n - len) > 1) return false;
+        int i = 0;
+        while (i < n && i < len && token.charAt(i) == text.charAt(start + i)) i++;
+        if (i == n || i == len) return true;
+        if (n == len && i + 1 < n && token.charAt(i) == text.charAt(start + i + 1)
+                && token.charAt(i + 1) == text.charAt(start + i)
+                && token.regionMatches(i + 2, text, start + i + 2, n - i - 2)) return true;
+        int tail = i + (n >= len ? 1 : 0);
+        return token.regionMatches(tail, text, start + i + (len >= n ? 1 : 0), n - tail);
+    }
+
+    private static boolean typo(String text, String token) {
+        if (token.length() < 5) return false;
+        int start = 0;
+        for (int i = 0; i <= text.length(); i++) {
+            if (i < text.length() && Character.isLetterOrDigit(text.charAt(i))) continue;
+            if (near(token, text, start, i)) return true;
+            start = i + 1;
+        }
+        return false;
+    }
+
+    // One query per keystroke for the complete toggle index. No user data is indexed.
+    static final class Query {
+        final String text;
+        final String[] tokens, layouts;
+
+        Query(CharSequence query) {
+            text = query == null ? "" : normalize(query.toString()).trim();
+            tokens = text.isEmpty() || text.length() > 256 ? new String[0] : text.split("[\\s\\-–—/]+");
+            layouts = new String[tokens.length];
+            for (int i = 0; i < tokens.length; i++) layouts[i] = swapLayout(tokens[i]);
+        }
+
+        // Category words may refine a hit, but at least one token must match the setting.
+        int rank(String label, String category) {
+            if (tokens.length == 0) return -1;
+            int rank = 0;
+            boolean found = false;
+            for (int i = 0; i < tokens.length; i++) {
+                String token = tokens[i], layout = layouts[i];
+                if (token.isEmpty()) continue;
+                if (label.contains(token)) {
+                    found = true;
+                } else if (layout != null && label.contains(layout)) {
+                    found = true;
+                    rank = Math.max(rank, 1);
+                } else if (category != null && (category.contains(token) || (layout != null && category.contains(layout)))) {
+                    rank = Math.max(rank, 2);
+                } else if (typo(label, token) || (layout != null && typo(label, layout))) {
+                    found = true;
+                    rank = 3;
+                } else return -1;
+            }
+            return found ? rank : -1;
+        }
     }
 
     public static boolean matches(String label, CharSequence query) {
-        if (query == null) return true;
-        String normalized = normalize(query.toString()).trim();
-        if (normalized.isEmpty()) return true;
-        if (label == null) return false;
-        String haystack = normalize(label);
-        for (String token : normalized.split("[\\s\\-–—/]+")) {
-            if (!contains(haystack, token)) return false;
-        }
-        return true;
+        Query parsed = new Query(query);
+        if (parsed.text.isEmpty()) return true;
+        return label != null && parsed.rank(normalize(label), null) >= 0;
     }
 }

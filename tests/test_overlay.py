@@ -1511,16 +1511,16 @@ class StreamerPreferenceRecoveryTest(unittest.TestCase):
         self.assertIn('catch (ClassCastException invalid) { configuredProfileVisible = false; }', preview)
 
 class SettingsHomeSearchTest(unittest.TestCase):
-    def test_search_only_filters_category_rows(self):
+    def test_read_only_switch_and_category_search(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
-        self.assertEqual(home.count('category(tr('), 17)
+        self.assertEqual(home.count('category(tr('), 25)
         self.assertNotIn('MakuGram', home)
         import re
         pages = re.findall(r'category\(tr\(.*?Page\.(\w+),', home)
         aliases = (root / 'src/org/telegram/makugram/SettingsCategorySearch.java').read_text(encoding='utf-8')
-        self.assertEqual(len(set(pages)), 17)
+        self.assertEqual(len(set(pages)), 25)
         self.assertEqual(set(pages), set(re.findall(r'case "(\w+)": return', aliases)))
         self.assertIn('categorySearch.setSaveEnabled(false)', home)
         self.assertIn('categorySearch.addTextChangedListener', home)

@@ -39,7 +39,12 @@ final class DesktopOptions {
         // Only a separately saved choice should survive switching that group off.
         return p.getBoolean((mask & HIDE_ACTIVITY) != 0 ? TYPING_BEFORE_ACTIVITY : "hideTypingStatus", false);
     }
+    static final String TIMER_ACTIVE = "v3GhostTimerActive";
+    // A direct edit always takes precedence over a previously scheduled change.
     static void setMask(SharedPreferences p,int mask) {
+        stageMask(p,mask).putBoolean(TIMER_ACTIVE,false).apply();
+    }
+    static SharedPreferences.Editor stageMask(SharedPreferences p,int mask) {
         if ((mask & ~ALL)!=0) throw new IllegalArgumentException("Invalid visibility settings");
         int previous=mask(p);
         SharedPreferences.Editor e=p.edit().putBoolean("ghostMode",mask==ALL);
@@ -50,7 +55,7 @@ final class DesktopOptions {
             if (activity) e.putBoolean(TYPING_BEFORE_ACTIVITY, standalone);
             e.putBoolean("hideTypingStatus", activity || standalone);
         }
-        e.apply();
+        return e;
     }
     static boolean canSignal(long captured,long owner,boolean hidden) {
         return captured>0 && captured==owner && hidden;

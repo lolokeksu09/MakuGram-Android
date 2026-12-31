@@ -78,3 +78,9 @@ python3 tests/test_selection121.py
 python3 tests/test_delivery097.py
 python3 tests/test_ghost098.py
 python3 tests/test_signals098.py
+python3 tests/test_ventry_profiles.py
+python3 tests/test_ventry_backup.py
+python3 tests/test_ventry_release.py
+python3 tests/test_visual3.py
+python3 tests/test_runtime3.py
+python3 tests/test_ventry_search.py

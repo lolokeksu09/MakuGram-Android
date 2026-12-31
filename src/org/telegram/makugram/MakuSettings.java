@@ -11,6 +11,7 @@ public final class MakuSettings {
     static SharedPreferences prefs(Context context, long userId) {
         SharedPreferences p=HiddenStore.prefs(context,userId);
         DesktopOptions.initialize(p);
+        VentryProfiles.ensureTimer(userId,p);
         return p;
     }
     public static boolean hiddenUsersEnabled(Context context, long userId, HiddenUsers.Mode mode) {
@@ -224,6 +225,7 @@ public final class MakuSettings {
         writeHiddenUsers(context, owner, mode, changed);
     }
     public static boolean disableReactionAnimations(Context context, long userId) {
+        if (VentryTools.lite(context, userId)) return true;
         try { return userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false); }
         catch (ClassCastException invalid) { return false; }
     }

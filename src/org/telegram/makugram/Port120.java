@@ -33,6 +33,9 @@ public final class Port120 {
         if (user<=0 || owner(account)!=user || UserConfig.selectedAccount!=account) return;
         int before=DesktopOptions.mask(prefs);
         DesktopOptions.setMask(prefs,mask);
+        ghostChanged(account,user,before,mask);
+    }
+    static void ghostChanged(int account,long user,int before,int mask) {
         int changed = before ^ mask;
         if ((changed & DesktopOptions.HIDE_ACTIVITY) != 0) activityGenerations[account]++;
         if ((changed & 2) != 0) readGenerations[account]++;

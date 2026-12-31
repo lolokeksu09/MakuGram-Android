@@ -7,7 +7,11 @@ import re
 import sys
 
 PACKAGE = "dev.ventry.makugram.web"
-PREVIEW_PACKAGE = "dev.ventry.ventrygram.v2.web"
+if __package__:
+    from .ventry_build import APP, VERSION
+else:
+    from ventry_build import APP, VERSION
+PREVIEW_PACKAGE = APP + ".web"
 TEST_LABEL = "VentryGram Test"
 PREVIEW_LABEL = "VentryGram"
 MODES = {
@@ -63,15 +67,16 @@ def describe(apk, badging, certs, overlay, mode, run_id, attempt):
         badging, "APK package/version")
     if package != expected_package or not 0 < int(code) <= 2100000000:
         raise ValueError("Unexpected package or version code")
-    if name != UPSTREAM_VERSION:
+    if name != (VERSION if package == PREVIEW_PACKAGE else UPSTREAM_VERSION):
         raise ValueError("Unexpected Telegram version name")
     expected_label = PREVIEW_LABEL if package == PREVIEW_PACKAGE else TEST_LABEL
     label = single(r"^application-label:'([^'\r\n]+)'\r?$", badging, "application label")
     localized = re.findall(r"^application-label-[^:\r\n]+:([^\r\n]*)", badging, re.MULTILINE)
     if label != expected_label or any(value != f"'{label}'" for value in localized):
         raise ValueError("Unexpected application label")
-    if not re.search(r"^application-debuggable\r?$", badging, re.MULTILINE):
-        raise ValueError("Expected a debug candidate")
+    debuggable = bool(re.search(r"^application-debuggable\r?$", badging, re.MULTILINE))
+    if debuggable != (package != PREVIEW_PACKAGE):
+        raise ValueError("Wrong debuggable flag for this build")
     signer = single(r"^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\r?$",
                     certs, "signer fingerprint").lower()
     native = single(r"^native-code: ([^\r\n]+)\r?$", badging, "native ABI list")
@@ -96,7 +101,7 @@ def describe(apk, badging, certs, overlay, mode, run_id, attempt):
         "run_id": int(run_id),
         "run_attempt": int(attempt),
         "build_mode": mode,
-        "debuggable": True,
+        "debuggable": debuggable,
         "signing": "ephemeral-debug",
         "update_eligible": False,
     }

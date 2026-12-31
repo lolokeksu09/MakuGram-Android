@@ -259,7 +259,7 @@ public final class LiveWallpaper {
     public static void pause(ChatActivity chat) {
         int account=chat.getCurrentAccount();
         if (ApplicationLoader.mainInterfacePaused && UserConfig.selectedAccount==account
-                && chat.isLastFragment() && enabled(account)
+                && chat.isLastFragment() && enabled(account) && !VentryTools.lite(account)
                 && Port120.flag(account,"liveWallpapersKeepPlayingMinimized",false)
                 && !MakuDialogs.isSecret(account,chat.getDialogId())
                 && !MakuSettings.streamerForAccount(ApplicationLoader.applicationContext,account)) return;
@@ -269,7 +269,7 @@ public final class LiveWallpaper {
     public static void attach(ChatActivity chat) {
         SizeNotifierFrameLayout root = chat.getContentView();
         if (root == null || chat.getParentActivity() == null || chat.isSecretChat()
-                || !enabled(chat.getCurrentAccount())) {detach(chat);return;}
+                || !enabled(chat.getCurrentAccount()) || VentryTools.lite(chat.getCurrentAccount())) {detach(chat);return;}
         LiveWallpaper editor = new LiveWallpaper(chat);
         if (!editor.current() || editor.peer == 0 || MakuSettings.streamerForAccount(editor.host,editor.account)) {
             detach(chat);
@@ -287,6 +287,7 @@ public final class LiveWallpaper {
         }
         detach(chat);
         LiveBackdrop view = new LiveBackdrop(editor.host, editor.file(saved), LiveCrop.parse(saved), null);
+        view.monitorPower(editor.account);
         view.keepPlayback(editor.keepPlaying());
         int index = root.backgroundView == null ? 0 : root.indexOfChild(root.backgroundView) + 1;
         root.addView(view,index,new FrameLayout.LayoutParams(-1,-1));

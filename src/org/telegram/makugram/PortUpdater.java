@@ -40,6 +40,7 @@ public final class PortUpdater {
                 c.setRequestProperty("User-Agent","VentryGram-Android");
                 int code=c.getResponseCode();
                 if(code==404) return -1;
+                if(code==401 || code==403 || code==429) return -2;
                 if(code==301 || code==302 || code==307 || code==308){
                     url=new URL(url,c.getHeaderField("Location")); continue;
                 }
@@ -55,9 +56,18 @@ public final class PortUpdater {
         int a=p.getCurrentAccount(); long user=Port120.owner(a);
         Activity host=p.getParentActivity();
         if(host==null||user<=0)return;
+        if(!VentryRelease.PACKAGE.equals(host.getPackageName())){
+            if(manual)notice(host,"Обновления доступны в основной сборке VentryGram", "Use the main VentryGram build for updates");
+            return;
+        }
         SharedPreferences pref=MakuSettings.prefs(host,user);
         if (!manual && !Port120.flag(a,"autoUpdate",false)) return;
-        if(!manual && System.currentTimeMillis()-pref.getLong("updateCheck",0)<86400000L)return;
+        if(!manual){
+            try{
+                long elapsed=System.currentTimeMillis()-pref.getLong("updateCheck",0);
+                if(elapsed>=0 && elapsed<86400000L)return;
+            }catch(ClassCastException invalid){return;}
+        }
         if(!busy.compareAndSet(false,true)){if(manual)notice(host,"Проверка уже идёт","Update in progress");return;}
         if(manual)notice(host,"Проверяю релизы…","Checking releases…");
         queue.execute(()->{
@@ -65,41 +75,63 @@ public final class PortUpdater {
                 cleanup(host);
                 ByteArrayOutputStream body=new ByteArrayOutputStream();
                 long bytes=transfer(API,body,1048576);
-                if(bytes<0){if(manual)notice(host,"Релизов для Android пока нет","No Android releases yet");return;}
+                if(bytes==-1){
+                    if(manual)notice(host,"Открытый релиз не найден. Репозиторий может быть закрыт. Можно выбрать подписанный APK на устройстве.",
+                            "No public release found. The repository may be private. You can select a signed APK from this device.");
+                    return;
+                }
+                if(bytes==-2){
+                    if(manual)notice(host,"GitHub ограничил доступ. Повторите позже или выберите подписанный APK.",
+                            "GitHub restricted access. Try later or choose a signed APK.");
+                    return;
+                }
                 JSONObject rel=new JSONObject(body.toString("UTF-8"));
+                String tag=rel.getString("tag_name");
+                String current=host.getPackageManager().getPackageInfo(host.getPackageName(),0).versionName;
+                if(rel.optBoolean("draft",true) || rel.optBoolean("prerelease",true)
+                        || VentryRelease.version(tag).isEmpty() || VentryRelease.version(current).isEmpty()){
+                    if(manual)notice(host,"Стабильный релиз не найден","No stable release found");
+                    return;
+                }
+                if(!VentryRelease.newer(current,tag)){
+                    if(manual)notice(host,"Установлена актуальная версия","Your version is up to date");
+                    return;
+                }
+                if(!manual && VentryRelease.version(tag).equals(VentryRelease.version(pref.getString("updateSeen",""))))return;
                 JSONArray files=rel.getJSONArray("assets");
                 JSONObject file=null;
+                boolean arm64=Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
                 for(int i=0;i<files.length();i++){
                     JSONObject f=files.getJSONObject(i);
-                    String name=f.getString("name").toLowerCase(java.util.Locale.ROOT);
-                    if(!name.endsWith(".apk")||!(name.contains("ventrygram") || name.contains("makugram"))||f.getLong("size")>LIMIT)continue;
-                    if(name.contains("x86")||name.contains("armeabi")||name.contains("arm64") && !Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))continue;
-                    if (name.contains("ventrygram")) { file=f; break; }
-                    if (file==null) file=f;
+                    long length=f.optLong("size",-1);
+                    if(length>0 && length<=LIMIT && VentryRelease.asset(tag, f.optString("name"),
+                            f.optString("browser_download_url"),arm64)){
+                        file=f;
+                        break;
+                    }
                 }
                 if(file==null){if(manual)notice(host,"Подходящего APK в релизе нет","No compatible APK in this release");return;}
-                String tag=rel.getString("tag_name");
                 String url=file.getString("browser_download_url");
-                if(!url.startsWith("https://github.com/lolokeksu09/MakuGram-Android/releases/download/")) throw new IOException();
                 long size=file.getLong("size");
-                String current=host.getPackageManager().getPackageInfo(host.getPackageName(),0).versionName;
-                if(tag.equals(current)||tag.equals("v"+current)||(!manual && tag.equals(pref.getString("updateSeen","")))){
-                    if(manual)notice(host,"Эта версия уже установлена","Already installed");return;
-                }
+                String notes=VentryRelease.notes(rel.isNull("body") ? "" : rel.optString("body"));
                 AndroidUtilities.runOnUIThread(()->{
-                    if(!valid(p,user,host))return;
-                    pref.edit().putString("updateSeen",tag).apply();
-                    p.showDialog(new AlertDialog.Builder(host).setTitle("VentryGram · "+tag)
-                            .setMessage(Port120.tr("Скачать и проверить обновление? ","Download and verify the update? ")+(size/1048576)+" MB")
+                    if(!valid(p,user,host) || (!manual && !Port120.flag(a,"autoUpdate",false)))return;
+                    String summary=Port120.tr("Скачать и проверить обновление? ","Download and verify the update? ")
+                            +String.format(java.util.Locale.getDefault(),"%.1f MB",size/1048576.0);
+                    String message=notes.isEmpty()?summary:Port120.tr("Что нового","What's new")
+                            +"\n"+notes+"\n\n"+summary;
+                    if(p.showDialog(new AlertDialog.Builder(host).setTitle("VentryGram · "+tag)
+                            .setMessage(message)
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(android.R.string.ok,(d,w)->{
                                 if(valid(p,user,host)&&busy.compareAndSet(false,true)){
                                     notice(host,"Загрузка APK…","Downloading APK…");
-                                    queue.execute(()->prepare(p,user,host,url,size,null));
+                                    queue.execute(()->prepare(p,user,host,url,size,null,tag));
                                 }
-                            }).create());
+                            }).create())!=null)pref.edit().putString("updateSeen",tag).apply();
                 });
-            }catch(Exception e){if(manual)notice(host,"Не удалось проверить релиз","Unable to check release");}
+            }catch(Exception e){if(manual)notice(host,"Не удалось получить релиз. Проверьте подключение или выберите подписанный APK.",
+                    "Unable to fetch the release. Check your connection or choose a signed APK.");}
             finally{pref.edit().putLong("updateCheck",System.currentTimeMillis()).apply();busy.set(false);}
         });
     }
@@ -128,7 +160,7 @@ public final class PortUpdater {
             if(!valid(p,user,host))return;
             if(!busy.compareAndSet(false,true)){notice(host,"Проверка уже идёт","Update in progress");return;}
             notice(host,"Проверяю APK…","Checking package…");
-            queue.execute(()->prepare(p,user,host,null,0,uri));
+            queue.execute(()->prepare(p,user,host,null,0,uri,null));
         });
         return true;
     }
@@ -143,7 +175,7 @@ public final class PortUpdater {
         return dir;
     }
 
-    private static void prepare(BaseFragment p,long user,Activity host,String url,long size,Uri local){
+    private static void prepare(BaseFragment p,long user,Activity host,String url,long size,Uri local,String expected){
         File file=null;
         try{
             file=File.createTempFile("candidate-",".apk",cleanup(host));
@@ -157,6 +189,14 @@ public final class PortUpdater {
             long code=UpdatePackage.inspect(host,file);
             if(code<=0){
                 notice(host,"Эта сборка уже установлена или устарела","Already installed or out of date");
+                return;
+            }
+            android.content.pm.PackageManager pm=host.getPackageManager();
+            android.content.pm.PackageInfo archive=pm.getPackageArchiveInfo(file.getAbsolutePath(),0);
+            String current=pm.getPackageInfo(host.getPackageName(),0).versionName;
+            if(archive==null || !VentryRelease.PACKAGE.equals(archive.packageName)
+                    || !VentryRelease.candidate(current,archive.versionName,expected)){
+                notice(host,"Версия APK не подходит для обновления","The APK version is not a compatible update");
                 return;
             }
             File verified=file;
