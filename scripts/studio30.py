@@ -81,9 +81,48 @@ def compact_lines(source):
 
 
 def cell(source):
+    # DialogCell shares Telegram's text paints with other screens. Cache a local copy
+    # for the optional subtitle size and follow the live color during transitions.
+    source = once(source, '    private TextPaint currentMessagePaint;', '''    private TextPaint currentMessagePaint;
+    private TextPaint ventrySubtitle, ventrySubtitleBase;
+    private int ventrySize, ventryGap;
+
+    private boolean ventryListRow() {
+        return isDialogCell && !isTopic && !isSavedDialogCell && !isShareToStoryCell
+                && !inPreviewMode && customDialog == null;
+    }''')
+    mark = '        boolean compact = makuCompactEligible();'
+    source = once(source, mark, mark + f'''
+        int detailSize = ventryListRow() ? {STYLE}.previewSize(currentAccount) : 0;
+        int rowGap = ventryListRow() ? {STYLE}.rowGap(currentAccount) : 0;
+        if (detailSize != ventrySize || rowGap != ventryGap) {{
+            ventrySize = detailSize;
+            ventryGap = rowGap;
+            makuCompactLayoutDirty = true;
+            updateLayout = true;
+        }}''')
+    mark = '            CharSequence messageStringFinal;'
+    source = once(source, mark, mark + '''
+            if (ventrySize != 0 && currentMessagePaint != null && currentDialogFolderId == 0) {
+                if (ventrySubtitle == null) ventrySubtitle = new TextPaint();
+                ventrySubtitleBase = currentMessagePaint;
+                ventrySubtitle.set(ventrySubtitleBase);
+                ventrySubtitle.setTextSize(dp(ventrySize));
+                currentMessagePaint = ventrySubtitle;
+            }''')
+    mark = '                    int oldAlpha = messageLayout.getPaint().getAlpha();'
+    source = once(source, mark, '''                    if (messageLayout.getPaint() == ventrySubtitle && ventrySubtitleBase != null) {
+                        ventrySubtitle.setColor(ventrySubtitleBase.getColor());
+                        ventrySubtitle.linkColor = ventrySubtitleBase.linkColor;
+                    }
+''' + mark)
+    source = once(source, 'height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 86 : 91);',
+                'height = dp((useForceThreeLines || SharedConfig.useThreeLinesLayout ? 86 : 91) + ventryGap);')
+    source = once(source, 'int height = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault);',
+                'int height = dp((useForceThreeLines || SharedConfig.useThreeLinesLayout ? heightThreeLines : heightDefault) + ventryGap);')
     source = repeated(source, STYLE + '.radius(currentAccount, 17)', STYLE + '.portraitRadius(currentAccount, 17)', 2)
     source = once(source, f'{COMPACT}.heightDp(useForceThreeLines || SharedConfig.useThreeLinesLayout)',
-                  f'{COMPACT}.heightDp(useForceThreeLines || SharedConfig.useThreeLinesLayout, {STYLE}.tight(currentAccount))')
+                  f'{COMPACT}.heightDp(useForceThreeLines || SharedConfig.useThreeLinesLayout, {STYLE}.tight(currentAccount)) + ventryGap')
     old = f'{COMPACT}.avatarDp(useForceThreeLines || SharedConfig.useThreeLinesLayout)'
     source = once(source, old, f'{STYLE}.compactAvatar(currentAccount, {old})')
     # A density-only change also invalidates cached text positions in a recycled row.
@@ -104,8 +143,13 @@ def cell(source):
 
 
 def adapter(source):
+    # Keep scroll estimates, the archive, and the final spacer in sync. Addition
+    # must happen before dp() to avoid accumulating rounding errors at 442 dpi.
+    for base, count in [('SharedConfig.useThreeLinesLayout ? 76 : 70', 4),
+                        ('SharedConfig.useThreeLinesLayout ? 86 : 91', 2)]:
+        source = repeated(source, base, f'({base}) + {STYLE}.rowGap(currentAccount)', count)
     old = f'{COMPACT}.heightDp(SharedConfig.useThreeLinesLayout)'
-    return repeated(source, old, f'{COMPACT}.heightDp(SharedConfig.useThreeLinesLayout, {STYLE}.tight(currentAccount))', 4)
+    return repeated(source, old, f'{COMPACT}.heightDp(SharedConfig.useThreeLinesLayout, {STYLE}.tight(currentAccount)) + {STYLE}.rowGap(currentAccount)', 4)
 
 
 def tabs(source):

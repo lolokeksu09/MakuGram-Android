@@ -75,6 +75,9 @@ final class VentrySupport {
                 "Review the text before posting. People with repository access can read your report."), false);
         page.action(R.drawable.msg_openin, page.tr("Открыть GitHub Issues", "Open GitHub Issues"), page::openIssues);
         page.label(page.tr("История версий", "Version history"), true).setTag("support-history");
+        page.label(page.tr("3.1 · Свои цвета и быстрые действия", "3.1 · Colors and shortcuts"), true);
+        page.label(page.tr("В Studio выбирайте цвета сообщений и вкладок, размер превью и расстояние между чатами. В инструментах чатов появились фильтры по дате и типу, управление каналами и выбор команды при удержании. В загрузках можно ограничить скорость.",
+                "Choose bubble and tab colors, preview size and row spacing in Studio. Chat tools now include date and type filters, channel management and a long-press action. Downloads support a speed limit."), false);
         page.label(page.tr("3.0.4 · Читаемость", "3.0.4 · Readability"), true);
         page.label(page.tr("В компактном списке снова видны последние сообщения. В ночном режиме AMOLED исправлены цвета постов и панелей. Обновлены конвертер валют и списки исключений.",
                 "Restored message previews in compact lists. Fixed post and panel colors in AMOLED night mode. Updated currency conversion and privacy exceptions."), false);

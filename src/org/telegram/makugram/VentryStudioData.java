@@ -21,7 +21,10 @@ final class VentryStudioData {
     private static final Pattern EXTRA = Pattern.compile("hex=(-|[0-9A-Fa-f]{6})\\r?\\nshape=([0-2])\\r?\\ntabs=([0-2])\\r?\\n"
             + "density=([0-2])\\r?\\nin=([0-9]|1[0-7])\\r?\\nout=([0-9]|1[0-7])\\r?\\n"
             + "spacing=([0-6])\\r?\\nmini=([01])\\r?\\nclock=([0-2])\\r?\\n?");
+    private static final Pattern TINTS = Pattern.compile("inTint=(-|[0-9A-Fa-f]{6})\\r?\\noutTint=(-|[0-9A-Fa-f]{6})\\r?\\n"
+            + "navTint=(-|[0-9A-Fa-f]{6})\\r?\\npreviewSize=([0-3])\\r?\\nrowGap=([0-4])\\r?\\n?");
     final int preset, accent;
+    int inTint = -1, outTint = -1, navTint = -1, previewSize, rowGap;
     int hex = -1, shape, navigation, density, inBubble = 12, outBubble = 12, spacing, clock;
     boolean mini;
     boolean legacy; // v1 documents never owned the global compact-list preference.
@@ -56,6 +59,11 @@ final class VentryStudioData {
         next.spacing = spacing;
         next.mini = mini;
         next.clock = clock;
+        next.inTint = inTint;
+        next.outTint = outTint;
+        next.navTint = navTint;
+        next.previewSize = previewSize;
+        next.rowGap = rowGap;
         return next;
     }
 
@@ -66,6 +74,10 @@ final class VentryStudioData {
     }
 
     String hexLabel() {
+        return hexLabel(hex);
+    }
+
+    static String hexLabel(int hex) {
         return hex < 0 ? "-" : String.format(java.util.Locale.ROOT, "%06X", hex);
     }
 
@@ -73,7 +85,9 @@ final class VentryStudioData {
         return preset == other.preset && accent == other.accent && java.util.Arrays.equals(values, other.values)
                 && hex == other.hex && shape == other.shape && navigation == other.navigation
                 && density == other.density && inBubble == other.inBubble && outBubble == other.outBubble
-                && spacing == other.spacing && mini == other.mini && clock == other.clock;
+                && spacing == other.spacing && mini == other.mini && clock == other.clock
+                && inTint == other.inTint && outTint == other.outTint && navTint == other.navTint
+                && previewSize == other.previewSize && rowGap == other.rowGap;
     }
 
     // Same sRGB interpolation as the native chat_outBubble in design20.py.
@@ -89,19 +103,22 @@ final class VentryStudioData {
 
     byte[] encode() {
         // Original documents remain byte-for-byte compatible with Studio 1.
-        boolean v2 = hex >= 0 || shape != 0 || navigation != 0 || density != 0
+        boolean v3 = inTint >= 0 || outTint >= 0 || navTint >= 0 || previewSize != 0 || rowGap != 0;
+        boolean v2 = v3 || hex >= 0 || shape != 0 || navigation != 0 || density != 0
                 || inBubble != 12 || outBubble != 12 || spacing != 0 || mini || clock != 0;
         String extra = v2 ? "hex=" + hexLabel() + "\nshape=" + shape + "\ntabs=" + navigation
                 + "\ndensity=" + density + "\nin=" + inBubble + "\nout=" + outBubble
                 + "\nspacing=" + spacing + "\nmini=" + (mini ? "1" : "0") + "\nclock=" + clock + "\n" : "";
-        return ("VentryGram Theme " + (v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
+        if (v3) extra += "inTint=" + hexLabel(inTint) + "\noutTint=" + hexLabel(outTint) + "\nnavTint=" + hexLabel(navTint)
+                + "\npreviewSize=" + previewSize + "\nrowGap=" + rowGap + "\n";
+        return ("VentryGram Theme " + (v3 ? "3" : v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
                 + "\nradius=" + values[0] + "\nopacity=" + values[1] + "\navatar=" + values[2]
                 + "\nmotion=" + values[3] + "\n" + extra).getBytes(StandardCharsets.US_ASCII);
     }
 
     static VentryStudioData decode(InputStream input) throws IOException {
         if (input == null) throw new IOException();
-        byte[] buffer = new byte[256];
+        byte[] buffer = new byte[384];
         int size = 0;
         while (size < buffer.length) {
             int read = input.read(buffer, size, buffer.length - size);
@@ -111,7 +128,14 @@ final class VentryStudioData {
         }
         if (size == buffer.length) throw new IOException();
         String source = new String(buffer, 0, size, StandardCharsets.US_ASCII);
-        Matcher extra = null;
+        Matcher tints = null, extra = null;
+        if (source.startsWith("VentryGram Theme 3")) {
+            int split = source.indexOf("\ninTint=");
+            if (split < 0) throw new IOException();
+            tints = TINTS.matcher(source.substring(split + 1));
+            if (!tints.matches()) throw new IOException();
+            source = source.substring(0, split + 1).replace("Theme 3", "Theme 2");
+        }
         if (source.startsWith("VentryGram Theme 2")) {
             int split = source.indexOf("\nhex=");
             if (split < 0) throw new IOException();
@@ -136,6 +160,13 @@ final class VentryStudioData {
                 result.spacing = Integer.parseInt(extra.group(7));
                 result.mini = extra.group(8).equals("1");
                 result.clock = Integer.parseInt(extra.group(9));
+            }
+            if (tints != null) {
+                result.inTint = parseHex(tints.group(1));
+                result.outTint = parseHex(tints.group(2));
+                result.navTint = parseHex(tints.group(3));
+                result.previewSize = Integer.parseInt(tints.group(4));
+                result.rowGap = Integer.parseInt(tints.group(5));
             }
             return result;
         } catch (IllegalArgumentException invalid) {

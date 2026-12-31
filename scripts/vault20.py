@@ -46,16 +46,41 @@ def settings(text):
         raise ValueError('Vault lifecycle already applied')
     anchor = '        if (org.telegram.makugram.VentryBackup.result(this,requestCode,resultCode,data)) return;'
     text = once(text, anchor, '        if (VentryVault.result(this, requestCode, resultCode)) return;\n' + anchor)
-    anchor = '    @Override public void onResume() {\n        super.onResume();'
-    text = once(text, anchor, anchor + '\n        VentryVault.resume(this);')
+    text = once(text, '|| page == Page.VAULT) refreshV3();',
+                '|| (page == Page.VAULT && !VentryVault.awaiting(this))) refreshV3();\n        VentryVault.resume(this);')
     for method, callback in [('onPause', 'pause'), ('clearViews', 'destroy'), ('onFragmentDestroy', 'destroy')]:
         anchor = '    @Override public void ' + method + '() {'
         text = once(text, anchor, anchor + '\n        VentryVault.' + callback + '(this);')
     return text
 
 
+def launch(text):
+    if 'ventryPauseGuard' in text:
+        raise ValueError('Vault recents already applied')
+    field = '    private FlagSecureReason flagSecureReason;'
+    text = once(text, field, field + '\n    private boolean ventryPauseGuard;')
+    reason = 'flagSecureReason = new FlagSecureReason(getWindow(), () -> '
+    text = once(text, reason, reason + 'ventryPauseGuard || ')
+    for event, pausing in [('Pause', 'true'), ('Resume', 'false')]:
+        anchor = '    protected void on' + event + '() {\n        super.on' + event + '();'
+        text = once(text, anchor, anchor + '''
+        ventryPauseGuard = org.telegram.makugram.VentryVault.recents(this, UserConfig.selectedAccount, ''' + pausing + ''');
+        if (flagSecureReason != null) flagSecureReason.invalidate();''')
+    account = '        UserConfig.selectedAccount = account;\n        UserConfig.getInstance(0).saveConfig(false);'
+    return once(text, account, account + '''
+        org.telegram.makugram.VentryVault.recents(this, account, false);''')
+
+
+def chat(text):
+    anchor = '    public void onFragmentDestroy() {'
+    return once(text, anchor, anchor + '\n        org.telegram.makugram.VentryVault.release(this);')
+
+
 def apply(root):
     paths = [(root / PACKAGE / 'MakuDialogs.java', dialogs), (root / PACKAGE / 'MakuSettingsActivity.java', settings)]
+    ui = root / PACKAGE.parent / 'ui'
+    if ui.is_dir():
+        paths.extend([(ui / 'LaunchActivity.java', launch), (ui / 'ChatActivity.java', chat)])
     changes = {path: patch(path.read_text(encoding='utf-8')) for path, patch in paths}
     for path, text in changes.items():
         path.write_text(text, encoding='utf-8')

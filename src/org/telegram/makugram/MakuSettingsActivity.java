@@ -872,7 +872,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case FOCUS: VentryFocus.render(this); break;
             case VAULT: VentryVault.render(this); break;
             case INSIGHTS: VentryInsights.render(this); break;
-            case WORKSPACE: VentryChatActions.render(this); break;
+            case WORKSPACE: VentryDiscovery.render(this); VentryChatActions.render(this); break;
             case SUPPORT: VentrySupport.render(this); break;
             case DESIGN: design(prefs); break;
             case BACKUP: VentryBackup.render(this); break;

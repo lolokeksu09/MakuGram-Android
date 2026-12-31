@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.Toast;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -48,13 +49,13 @@ import org.telegram.ui.ChatActivity;
 
 /**
  * Local tools attached to an existing Telegram chat. Only the text explicitly
- * entered as a template is stored. Bookmarks contain references, never messages.
+ * entered as a template is stored on disk. Optional revisions live only in the open chat.
  */
 public final class VentryChatActions {
     private static final String PREFIX = "v30Work.";
     private static final String REPLIES = PREFIX + "templates", BOOKS = PREFIX + "bookmarks",
             FOLDERS = PREFIX + "filters", COLOR = PREFIX + "color.", PROVIDER = PREFIX + "translator",
-            LANGUAGE = PREFIX + "target", TAP = "v30Tap", SWIPE = "v30Swipe";
+            LANGUAGE = PREFIX + "target", TAP = "v30Tap", SWIPE = "v30Swipe", HOLD = PREFIX + "hold";
     private static final String[] LANGUAGES = {"ru", "en", "ar", "de", "es", "fr", "it", "pt", "tr", "uk",
             "uz", "kk", "ka", "az", "zh", "ja", "ko", "hi", "fa", "id"};
     private static final String[] NAMES = {"Русский", "English", "العربية", "Deutsch", "Español",
@@ -68,6 +69,7 @@ public final class VentryChatActions {
         void insert(String text);
         void translate(String language, String text);
         void recolor();
+        VentryEdits edits();
     }
 
     private final BaseFragment host;
@@ -351,6 +353,19 @@ public final class VentryChatActions {
                 : new String[]{"Telegram default", "Add bookmark", "Reply templates", "Chat tools"};
     }
 
+    private static String[] shortcuts(boolean ru) {
+        return ru ? new String[]{"Только обычное меню", "Добавить закладку", "Перевести", "Напомнить", "История правок", "Шаблоны ответов"}
+                : new String[]{"Default menu only", "Add bookmark", "Translate", "Remind me", "Edit history", "Reply templates"};
+    }
+
+    public static int shortcut(int account) {
+        return number(VentryControl.prefs(account), HOLD, 5, 0);
+    }
+
+    public static String shortcutLabel(int choice) {
+        return shortcuts(tr("ru", "en").equals("ru"))[Rules.index(choice, 5, 0)];
+    }
+
     private static String[] providers(boolean ru) {
         return new String[]{"Telegram", ru ? "Выбрать приложение" : "Choose another app"};
     }
@@ -390,6 +405,13 @@ public final class VentryChatActions {
             page.action(R.drawable.msg_list, page.tr("Умные папки", "Smart folders"), () -> launch(page, VentryChatActions::folders)).setTag(FOLDERS);
             page.action(R.drawable.msg_discussion, page.tr("Шаблоны ответов", "Reply templates"), () -> launch(page, VentryChatActions::templates)).setTag(REPLIES);
             page.action(R.drawable.msg_saved, page.tr("Закладки сообщений", "Message bookmarks"), () -> launch(page, VentryChatActions::bookmarks)).setTag(BOOKS);
+            boolean edits = VentryEdits.enabled(MakuSettings.prefs(page.content.getContext(), page.userId));
+            page.action(R.drawable.msg_list, page.tr("История правок", "Edit history"), () ->
+                    launch(page, tools -> tools.changeHistory(page))).setTag(VentryEdits.KEY);
+            page.label(edits ? page.tr("Включена до закрытия каждого чата. Хранятся до пяти предыдущих версий текста.",
+                    "Up to five earlier versions of each text are kept while its chat is open.")
+                    : page.tr("Выключена. Предыдущие версии сообщений не записываются.",
+                    "Off. Earlier versions are not recorded."), false);
             page.action(R.drawable.msg_colors, page.tr("Темы отдельных чатов", "Individual chat themes"), () -> launch(page, VentryChatActions::themes)).setTag(COLOR);
             page.label(page.tr("Меню чата → Инструменты чата. Удерживайте сообщение, чтобы добавить закладку или перевести текст.",
                     "Chat menu → Chat tools. Hold a message to bookmark or translate it."), false);
@@ -399,6 +421,8 @@ public final class VentryChatActions {
         page.label(page.tr("Жесты для сообщений", "Message gestures"), true);
         option(page, R.drawable.msg_discussion, page.tr("Свайп для ответа", "Reply swipe"), SWIPE, gestures(ru), 0);
         option(page, R.drawable.msg_fave, page.tr("Двойное касание", "Double tap"), TAP, gestures(ru), 0);
+        option(page, R.drawable.msg_list, page.tr("Команда при удержании", "Long-press shortcut"), HOLD, shortcuts(ru), 0);
+        page.label(page.tr("Добавляет выбранную команду в меню сообщения.", "Adds your chosen action to the message menu."), false);
         page.label(page.tr("Перевод по запросу", "Translate on demand"), true);
         option(page, R.drawable.msg_translate, page.tr("Переводчик", "Translator"), PROVIDER, providers(ru), 0);
         option(page, R.drawable.msg_list, page.tr("Язык перевода", "Translation language"), LANGUAGE, NAMES, ru ? 0 : 1);
@@ -410,9 +434,121 @@ public final class VentryChatActions {
         if (chat.getParentActivity() == null || !bridge.ready()) return;
         VentryChatActions tools = new VentryChatActions(chat, message, bridge);
         if (!tools.valid()) return;
+        if (action >= 11 && action <= 15 && message != null) {
+            if (shortcut(tools.account) == action - 10) tools.direct(action - 10);
+            return;
+        }
         if (action == 1 && message != null) tools.mark();
         else if (action == 2 && bridge.writable()) tools.templates();
         else tools.menu();
+    }
+
+    private void direct(int command) {
+        switch (command) {
+            case 1: mark(); return;
+            case 2:
+                if (!translatable()) {
+                    toast(tr("Перевод недоступен для этого сообщения", "Translation unavailable for this message"));
+                    return;
+                }
+                translate(message.messageOwner, message.messageOwner.edit_date, message.messageOwner.message,
+                        number(prefs, PROVIDER, 1, 0));
+                return;
+            case 3: reminder(); return;
+            case 4: history(); return;
+            case 5: templates(); return;
+            default: menu();
+        }
+    }
+
+    private void changeHistory(MakuSettingsActivity page) {
+        boolean next = !VentryEdits.enabled(prefs);
+        Runnable change = () -> {
+            if (!valid() || !page.accountValid() || next == VentryEdits.enabled(prefs)) return;
+            prefs.edit().putBoolean(VentryEdits.KEY, next).apply();
+            page.refreshV3();
+        };
+        if (!next) change.run();
+        else confirm(tr("Запоминать правки?", "Remember edits?"),
+                tr("Только пока открыт чат. До пяти редакций последних 40 изменённых сообщений в памяти. При уходе из чата или удалении сообщения его история стирается. Секретные, защищённые и временные сообщения исключены.",
+                   "Only while a chat is open. Up to five revisions of the last 40 edited messages stay in memory. Leaving the chat or deleting a message clears its history. Secret, protected and temporary messages are excluded."),
+                tr("Включить", "Enable"), change);
+    }
+
+    private void history() {
+        if (!valid() || message == null) return;
+        if (!VentryEdits.enabled(prefs)) {
+            toast(tr("Включите историю правок в инструментах чатов", "Enable edit history in Chat tools"));
+            return;
+        }
+        List<VentryRevisions.Entry> versions = bridge.edits().versions(owner, message);
+        if (versions.isEmpty()) {
+            toast(tr("С момента открытия чата доступных правок нет", "No available edits since opening this chat"));
+            return;
+        }
+        java.text.DateFormat time = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.MEDIUM);
+        LinearLayout form = form();
+        for (VentryRevisions.Entry entry : versions) {
+            paragraph(form, time.format(new java.util.Date(entry.time * 1000L)), true);
+            paragraph(form, entry.text, false);
+        }
+        int id = message.getId();
+        AlertDialog d = box(tr("Предыдущие версии", "Previous versions")).setView((View) form.getParent())
+                .setNeutralButton(tr("Очистить", "Clear"), (ignored, which) -> bridge.edits().removed(Arrays.asList(id)))
+                .create();
+        bridge.edits().track(d, id);
+        showPrivate(d);
+    }
+
+    private void reminder() {
+        if (!valid() || message == null) return;
+        String[] times = {tr("Через час", "In one hour"), tr("Завтра в 09:00", "Tomorrow at 09:00"),
+                tr("Через неделю в 09:00", "In a week at 09:00")};
+        choose(tr("Напомнить о сообщении", "Message reminder"), Arrays.asList(times), choice ->
+                confirm(tr("Добавить в календарь?", "Add to calendar?"),
+                        tr("Календарь получит ссылку с номерами чата и сообщения. Текст и имя не передаются. Проверьте время, включите уведомление и сохраните событие в календаре.",
+                           "Calendar receives a link with the chat and message IDs. No name or message text. Check the time, add an alert and save in Calendar."),
+                        tr("Открыть календарь", "Open Calendar"),
+                        () -> { if (valid()) VentryMessagePanel.calendar(activity, peer, message.getId(), choice); }));
+    }
+
+    private TextView paragraph(LinearLayout form, String text, boolean heading) {
+        TextView view = new TextView(activity);
+        view.setText(text);
+        view.setTextSize(heading ? 13 : 16);
+        view.setTypeface(heading ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
+        view.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        view.setPaddingRelative(0, AndroidUtilities.dp(heading ? 12 : 4), 0, AndroidUtilities.dp(4));
+        form.addView(view, new LinearLayout.LayoutParams(-1, -2));
+        return view;
+    }
+
+    private void parallelText(Object source, int edited, String text, int provider, int target, Runnable nativeSheet) {
+        LinearLayout form = form();
+        paragraph(form, text, false);
+        paragraph(form, NAMES[target], true);
+        TextView translated = paragraph(form, tr("Перевод…", "Translating…"), false);
+        translated.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        AlertDialog d = box(tr("Перевод", "Translation")).setView((View) form.getParent())
+                .setNeutralButton(tr("Открыть переводчик", "Open translator"), (ignored, which) -> later(() -> {
+                    if (sameTranslation(source, edited, text, provider)) nativeSheet.run();
+                })).create();
+        bridge.edits().track(d, message.getId());
+        d.setOnShowListener(ignored -> VentryMessagePanel.translate(account, peer, message.getId(),
+                LANGUAGES[target], translated, () -> d.isShowing() && sameTranslation(source, edited, text, provider),
+                () -> translated.setText(tr("Не удалось перевести. Попробуйте открыть переводчик.",
+                        "Translation unavailable. Try opening the translator."))));
+        showPrivate(d);
+    }
+
+    private void additionalActions(List<String> rows, List<Runnable> actions) {
+        if (message == null) return;
+        rows.add(tr("Напомнить о сообщении", "Message reminder"));
+        actions.add(this::reminder);
+        if (VentryEdits.enabled(prefs) && VentryEdits.plain(message)) {
+            rows.add(tr("История правок", "Edit history"));
+            actions.add(this::history);
+        }
     }
 
     private void menu() {
@@ -431,6 +567,7 @@ public final class VentryChatActions {
                 actions.add(() -> translate(source, edited, text, provider));
             }
         }
+        additionalActions(rows, actions);
         if (bridge.writable()) {
             rows.add(tr("Вставить шаблон", "Insert a template"));
             actions.add(this::templates);
@@ -465,7 +602,7 @@ public final class VentryChatActions {
         if (!sameTranslation(source, edited, text, provider)) return;
         if (provider == 0) {
             int target = number(prefs, LANGUAGE, LANGUAGES.length - 1, tr("ru", "en").equals("ru") ? 0 : 1);
-            bridge.translate(LANGUAGES[target], text);
+            parallelText(source, edited, text, provider, target, () -> bridge.translate(LANGUAGES[target], text));
             return;
         }
         confirm(tr("Передать текст?", "Share this text?"),
@@ -828,42 +965,62 @@ public final class VentryChatActions {
                             "No available bookmarks yet. Hold a message and select Chat tools.")));
             return;
         }
-        if (folders.isEmpty() && tags.isEmpty()) {
-            browseBookmarks(data, shown, null, null);
-            return;
-        }
+
         List<String> names = new ArrayList<>();
         names.add(tr("Все закладки", "All bookmarks") + "  ·  " + shown.size());
+        names.add(tr("Поиск по закладкам", "Search bookmarks"));
         for (String f : folders) names.add(tr("Папка · ", "Folder · ") + f);
         for (String t : tags) names.add("#" + t);
         choose(tr("Закладки сообщений", "Message bookmarks"), names, choice -> {
-            String folder = choice > 0 && choice <= folders.size() ? new ArrayList<>(folders).get(choice - 1) : null;
-            String tag = choice > folders.size() ? new ArrayList<>(tags).get(choice - folders.size() - 1) : null;
-            browseBookmarks(data, shown, folder, tag);
+            if (choice == 1) {
+                filterBookmarks(data, shown);
+                return;
+            }
+            int position = choice - 2;
+            String folder = position >= 0 && position < folders.size() ? new ArrayList<>(folders).get(position) : null;
+            String tag = position >= folders.size() ? new ArrayList<>(tags).get(position - folders.size()) : null;
+            browseBookmarks(data, shown, folder, tag, "");
         });
     }
 
-    private void browseBookmarks(Store data, List<Integer> keys, String folder, String tag) {
+    private void filterBookmarks(Store data, List<Integer> shown) {
+        if (!fresh(data)) return;
+        LinearLayout form = form();
+        EditText query = input(form, tr("Чат, папка, тег или дата", "Chat, folder, tag or date"), "", 128);
+        dialog(box(tr("Поиск по закладкам", "Search bookmarks")).setView((View) form.getParent())
+                .setPositiveButton(tr("Найти", "Search"), (d, i) -> later(() ->
+                        browseBookmarks(data, shown, null, null, value(query)))));
+    }
+
+    private void browseBookmarks(Store data, List<Integer> keys, String folder, String tag, String query) {
         if (!fresh(data)) return;
         List<Integer> positions = new ArrayList<>();
         List<String> names = new ArrayList<>();
         Visibility visibility = new Visibility(activity, account, owner);
         java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+        String[] tokens = Rules.words(query);
         for (int i : keys) {
             JSONArray row = data.get(i);
             if (folder != null && !folder.equals(row.optString(2)) || tag != null && !Rules.tags(row.optString(3)).contains(tag)) continue;
             if (!accessible(row, visibility)) continue;
+            String display = title(row.optLong(0), visibility) + "  ·  " + when.format(new java.util.Date(row.optLong(6)));
+            String meta = (row.optString(2) + "  " + row.optString(3)).trim();
+            if (!Rules.matches(display + " " + meta + " #" + TextUtils.join(" #", Rules.tags(row.optString(3))),
+                    tokens, 0, 0, false, false, false, false)) continue;
             positions.add(i);
-            names.add(title(row.optLong(0), visibility) + "  ·  " + when.format(new java.util.Date(row.optLong(6))));
+            names.add(meta.isEmpty() ? display : display + "\n" + meta);
         }
-        if (names.isEmpty()) return;
+        if (names.isEmpty()) {
+            toast(tr("Закладок не найдено", "No matching bookmarks"));
+            return;
+        }
         String heading = folder != null ? folder : tag != null ? "#" + tag : tr("Закладки", "Bookmarks");
         choose(heading, names, selection -> {
             if (!fresh(data)) return;
             int index = positions.get(selection);
             JSONArray row = data.get(index);
             if (!accessible(row)) return;
-            dialog(box(title(row.optLong(0))).setMessage(names.get(selection) + "\n" + row.optString(2) + "  " + row.optString(3))
+            dialog(box(title(row.optLong(0))).setMessage(names.get(selection))
                     .setPositiveButton(tr("К сообщению", "Go to message"), (d, i) -> later(() -> {
                         if (fresh(data) && accessible(row)) go(row.optLong(0), row.optInt(1));
                     }))

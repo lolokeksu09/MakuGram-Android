@@ -58,6 +58,34 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         return host.accountValid() && account == UserConfig.selectedAccount && getParent() != null
                 && getParent() == host.content;
     }
+    private static long firstDrawMs = -1;
+    private static int sampledAccount = -1;
+    private static long nextSample;
+    private static boolean spare;
+
+    // UI thread only. Avoid preferences and power-service calls for each thumbnail.
+    public static boolean spareMedia(int account) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (sampledAccount != account || now >= nextSample) {
+            sampledAccount = account;
+            nextSample = now + 1500;
+            spare = lite(account);
+        }
+        return spare;
+    }
+
+    /** Time to first pre-draw of LaunchActivity in this process, without retaining its view. */
+    public static void observeStart(View root, long started) {
+        if (root == null || firstDrawMs >= 0) return;
+        root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (firstDrawMs < 0) firstDrawMs = Math.max(0, android.os.SystemClock.uptimeMillis() - started);
+                return true;
+            }
+        });
+    }
+
     private static PowerManager power(Context context) {
         return (PowerManager) context.getSystemService(Context.POWER_SERVICE);
     }
@@ -91,7 +119,8 @@ public final class VentryTools extends View implements Runnable, NotificationCen
                 && !lite(account);
         if (fast) {
             if (!originalRates.containsKey(view)) originalRates.put(view, view.getRequestedFrameRate());
-            view.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
+            if (view.getRequestedFrameRate() != View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
+                view.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
         } else {
             Float original = originalRates.remove(view);
             if (original != null && view.getRequestedFrameRate() == View.REQUESTED_FRAME_RATE_CATEGORY_HIGH)
@@ -195,6 +224,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         option.setOnCheckedChangeListener((box, on) -> {
             if (!current()) return;
             prefs.edit().putBoolean(key, on).apply();
+            nextSample = 0;
             refresh();
         });
     }
@@ -202,8 +232,8 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     private void performance() {
         host.label(tr("Нагрузка", "Resource use"), true);
         option(MANUAL, "Облегчённый режим", "Lite mode");
-        host.label(tr("Приостанавливает живые обои и отключает анимацию реакций. Ваши настройки сохранятся.",
-                "Pauses live wallpapers and disables reaction animations. Your preferences are preserved."), false);
+        host.label(tr("Приостанавливает живые обои и анимации реакций. В списке чатов загружает небольшие превью и статичные аватары.",
+                "Pauses live wallpapers and reaction animations. Uses smaller previews and static avatars in the chat list."), false);
         option(AUTO, "Автоматическое энергосбережение", "Automatic power saving");
         host.label(tr("Включает облегчённый режим при нагреве устройства или экономии заряда в Android.",
                 "Uses lite mode when the device heats up or Android Battery Saver is active."), false);
@@ -257,13 +287,18 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             am.getMemoryInfo(info);
             used += tr("\nСвободно в системе  ·  ", "\nAvailable RAM  ·  ") + bytes(info.availMem);
         }
+        if (firstDrawMs >= 0) used += tr("\nДо первой отрисовки  ·  ", "\nTime to first pre-draw  ·  ") + firstDrawMs + tr(" мс", " ms");
         set(memory, used);
         String display = getDisplay() == null ? "" : Math.round(getDisplay().getRefreshRate()) + tr(" Гц\n", " Hz\n");
         if (probe != null && probe.samples.count() > 0) {
             VentryMetrics m = probe.samples;
             display += tr("Среднее время кадра  ·  ", "Mean frame time  ·  ")
                     + String.format(Locale.ROOT, "%.1f", m.meanMs()) + tr(" мс\nЗадержаны  ·  ", " ms\nLate frames  ·  ")
-                    + m.slow() + " / " + m.count();
+                    + m.slow() + " / " + m.count()
+                    + tr("\n95% кадров до  ·  ", "\n95% of frames within  ·  ")
+                    + String.format(Locale.ROOT, "%.1f", m.p95Ms()) + tr(" мс", " ms")
+                    + tr("\nДольше 250 мс  ·  ", "\nOver 250 ms  ·  ") + m.stalls()
+                    + tr("\nПотеряно замеров  ·  ", "\nDropped samples  ·  ") + probe.droppedSamples;
         } else display += Build.VERSION.SDK_INT < 24 ? tr("Нет данных о плавности", "Frame metrics unavailable")
                 : tr("Прокрутите экран, чтобы оценить плавность", "Scroll to sample frames");
         set(frames, display);
@@ -325,12 +360,14 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     /** Isolated so that API 23 never loads Window.OnFrameMetricsAvailableListener. */
     private static final class FrameProbe implements Window.OnFrameMetricsAvailableListener {
         final Window window;
+        long droppedSamples;
         final VentryMetrics samples = new VentryMetrics();
         FrameProbe(Window window, Handler ui) {
             this.window = window;
             window.addOnFrameMetricsAvailableListener(this, ui);
         }
         @Override public void onFrameMetricsAvailable(Window window, FrameMetrics metrics, int dropped) {
+            droppedSamples += Math.max(0, dropped);
             long deadline = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.DEADLINE) : -1;
             if (deadline <= 0) {
                 View decor = window.getDecorView();

@@ -129,6 +129,17 @@ final class VentryMetrics {
         index = (index + 1) % WINDOW;
         count = Math.min(count + 1, WINDOW);
     }
+    double p95Ms() {
+        if (count == 0) return 0;
+        long[] view = java.util.Arrays.copyOf(nanos, count);
+        java.util.Arrays.sort(view);
+        return view[(95 * count - 1) / 100] / 1e6;
+    }
+    int stalls() {
+        int result = 0;
+        for (int i = 0; i < count; i++) if (nanos[i] > 250_000_000L) result++;
+        return result;
+    }
     int count() { return count; }
     int slow() { return slow; }
     double meanMs() { return count == 0 ? 0 : total / 1e6 / count; }

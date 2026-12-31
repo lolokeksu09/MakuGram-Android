@@ -11,21 +11,24 @@ def theme(source):
     # Telegram key constants are assigned from a counter, not Java switch constants.
     # Preserve animated/special colors and the alpha of any existing translucent paint.
     rules = [
-        ('glass_tabSelected glass_tabSelectedText chats_tabUnreadActiveBackground chats_unreadCounter',
+        ('glass_tabSelected glass_tabSelectedText', STYLE + '.navigationColor(studioAccount, dark)', False),
+        ('chats_tabUnreadActiveBackground chats_unreadCounter',
          'accent', False),
         ('chats_unreadCounterMuted chats_tabUnreadUnactiveBackground',
          'androidx.core.graphics.ColorUtils.blendARGB(accent, dark ? 0xff8796ac : 0xff39435f, 0.72f)', False),
         ('chats_unreadCounterText', 'dark ? 0xff09101e : 0xffffffff', False),
-        ('actionBarDefaultSubmenuBackground chat_inBubble chat_messagePanelBackground', 'paper', True),
+        ('actionBarDefaultSubmenuBackground chat_messagePanelBackground', 'paper', True),
+        ('chat_inBubble', STYLE + '.bubbleColor(studioAccount, false, dark, paper)', True),
         ('actionBarDefaultSubmenuItem chat_messagePanelText chat_messageTextIn chat_messageTextOut chat_inReplyMessageText chat_outReplyMessageText',
          'ink', True),
-        ('chat_outBubble', 'androidx.core.graphics.ColorUtils.blendARGB(paper, accent, dark ? 0.14f : 0.09f)', True),
+        ('chat_outBubble', STYLE + '.bubbleColor(studioAccount, true, dark, androidx.core.graphics.ColorUtils.blendARGB(paper, accent, dark ? 0.14f : 0.09f))', True),
         ('chat_outBubbleSelected chat_inBubbleSelected',
          'androidx.core.graphics.ColorUtils.blendARGB(paper, accent, dark ? 0.25f : 0.18f)', True),
         ('chat_messagePanelCursor chat_messagePanelSend chat_messageLinkIn chat_messageLinkOut '
          'chat_inAudioProgress chat_outAudioProgress chat_messagePanelVoicePressed '
          'actionBarDefaultSubmenuItemIcon chat_inReplyNameText chat_outReplyNameText chat_inReplyLine chat_outReplyLine '
          'chat_inVoiceSeekbarFill chat_outVoiceSeekbarFill chat_inAudioSeekbarFill chat_outAudioSeekbarFill '
+         'chat_inPreviewInstantText chat_outPreviewInstantText chat_inInstant chat_outInstant '
          'chat_inReactionButtonText chat_outReactionButtonText chat_inReactionButtonBackground chat_outReactionButtonBackground',
          'accent', True),
         ('chat_inReactionButtonTextSelected chat_outReactionButtonTextSelected',

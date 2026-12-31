@@ -22,8 +22,9 @@ public final class VentryBackupData {
     private static final String[] STUDIO = {"studioPreset", "studioRadius", "studioOpacity", "studioAvatar", "studioMotion"};
     private static final int[] LOW = {1, 4, 55, 40, 0}, HIGH = {5, 28, 100, 56, 150};
     private static final String[] EXTRAS = {"studioHex", "studioShape", "studioTabs", "studioTight",
-            "studioInBubble", "studioOutBubble", "studioSpacing", "studioProfileMini", "studioClock"};
-    private static final int[] MAX_EXTRA = {0xffffff, 2, 2, 1, 17, 17, 6, 1, 2};
+            "studioInBubble", "studioOutBubble", "studioSpacing", "studioProfileMini", "studioClock",
+            "studioInTint", "studioOutTint", "studioNavTint", "studioPreviewSize", "studioRowGap"};
+    private static final int[] MAX_EXTRA = {0xffffff, 2, 2, 1, 17, 17, 6, 1, 2, 0xffffff, 0xffffff, 0xffffff, 3, 4};
     private static final int LIMIT = 16384;
     private static final Set<String> FLAGS = new TreeSet<>(Arrays.asList(
             "v3Amoled", "v3Glass", "v3Motion", "v3Haptics", "v3ChatStyle", "v3ProfileStyle", "v21UnreadMark",
@@ -75,7 +76,7 @@ public final class VentryBackupData {
         for (int i = 0; i < EXTRAS.length; i++) {
             if (!data.containsKey(EXTRAS[i])) continue;
             if (count == 0 || !(data.get(EXTRAS[i]) instanceof Integer value)
-                    || value < (i == 0 ? -1 : 0) || value > MAX_EXTRA[i]) return false;
+                    || value < (MAX_EXTRA[i] == 0xffffff ? -1 : 0) || value > MAX_EXTRA[i]) return false;
         }
         return count == 0 || count == STUDIO.length && data.containsKey(ACCENT);
     }
@@ -88,6 +89,11 @@ public final class VentryBackupData {
             Object value = source.get(key);
             if (!(value instanceof Boolean)) throw new IllegalArgumentException("Invalid flag");
             result.put(key, value);
+        }
+        if (source.containsKey("v30Work.hold")) {
+            if (!(source.get("v30Work.hold") instanceof Integer command) || command < 0 || command > 5)
+                throw new IllegalArgumentException("Invalid hold action");
+            result.put("v30Work.hold", command);
         }
         if (source.containsKey(ACCENT)) {
             Object value = source.get(ACCENT);
@@ -209,7 +215,7 @@ public final class VentryBackupData {
         if (!text.startsWith(MAGIC) || end <= MAGIC.length() || text.charAt(end - 1) != '\n'
                 || !text.substring(end).equals(footer(text.substring(0,end)))) throw new IOException("Bad settings file");
         String[] lines = text.substring(MAGIC.length(),end - 1).split("\n",-1);
-        if (lines.length > FLAGS.size() + 3 + STUDIO.length + EXTRAS.length) throw new IOException("Too many entries");
+        if (lines.length > FLAGS.size() + 4 + STUDIO.length + EXTRAS.length) throw new IOException("Too many entries");
         Map<String,Object> result = new LinkedHashMap<>();
         for (String line : lines) {
             int split = line.indexOf('=');
@@ -218,6 +224,8 @@ public final class VentryBackupData {
             if (result.containsKey(key)) throw new IOException("Duplicate entry");
             if (FLAGS.contains(key) && ("true".equals(value) || "false".equals(value))) {
                 result.put(key, Boolean.valueOf(value));
+            } else if (key.equals("v30Work.hold") && value.matches("[0-5]")) {
+                result.put(key, Integer.parseInt(value));
             } else if (ACCENT.equals(key) && value.length() == 1 && value.charAt(0) >= '0' && value.charAt(0) <= '4') {
                 result.put(key, value.charAt(0) - '0');
             } else if (Arrays.asList(STUDIO).contains(key) && value.matches("0|[1-9][0-9]{0,2}")) {

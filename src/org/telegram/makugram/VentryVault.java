@@ -39,6 +39,7 @@ import org.telegram.ui.ChatActivity;
 /** Device-local UI gate. Never copy messages, credentials, or biometric data. */
 public final class VentryVault {
     private static final String IDS = "ventryVaultPeers20";
+    private static final String RECENTS = "v31PrivateRecents";
     private static final int CREDENTIAL = 21941;
     // Main-thread only. Background projections read only the owner's SharedPreferences.
     private static VentryVault current;
@@ -49,11 +50,13 @@ public final class VentryVault {
     private final int account;
     private final SharedPreferences prefs;
     private final View content;
+    private final boolean choose;
     private AlertDialog dialog;
     private CancellationSignal prompt;
 
-    private VentryVault(MakuSettingsActivity page) {
+    private VentryVault(MakuSettingsActivity page, boolean choose) {
         this.page = page;
+        this.choose = choose;
         host = page.getParentActivity();
         account = page.getCurrentAccount();
         prefs = MakuSettings.prefs(host, page.userId);
@@ -95,6 +98,19 @@ public final class VentryVault {
 
     static void cancelChallenge() { pending = null; }
 
+    // A credential result may arrive on either side of onResume. Do not rebuild its
+    // original view while Android is returning to it. Never rebind to another view.
+    static boolean awaiting(MakuSettingsActivity page) {
+        return pending != null && pending.matches(page);
+    }
+
+    public static void release(BaseFragment target) {
+        if (grant != null && grant.target.get() == target) {
+            grant.revoke();
+            grant = null;
+        }
+    }
+
     static void pause(MakuSettingsActivity page) {
         if (current != null && current.page == page) current.close();
         if (pending != null && pending.page.get() == page && pending.confirmed) pending = null;
@@ -132,7 +148,44 @@ public final class VentryVault {
                 && page.getCurrentAccount() == account && available(page) && secure(host);
     }
 
+    private static boolean hideRecents(SharedPreferences prefs) {
+        try { return prefs == null || prefs.getBoolean(RECENTS, true); }
+        catch (ClassCastException damaged) { return true; }
+    }
+
+    // On older systems use Telegram's composite secure-window reason during pause.
+    // Never clear a passcode, secret chat, protected media or other secure-window flag.
+    public static boolean recents(Activity activity, int account, boolean pausing) {
+        boolean hide = hideRecents(VentryControl.prefs(account));
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                activity.setRecentsScreenshotEnabled(!hide);
+                return false;
+            } catch (RuntimeException unavailable) {
+                // Some system builds do not implement per-task screenshot preferences.
+            }
+        }
+        return pausing && hide;
+    }
+
+    private static void recentsControl(MakuSettingsActivity page) {
+        int account = page.getCurrentAccount();
+        SharedPreferences p = VentryControl.prefs(account);
+        if (p == null || !page.accountValid()) return;
+        android.widget.CheckBox hide = page.toggle(page.tr("Скрывать в недавних приложениях",
+                "Hide in recent apps"), hideRecents(p));
+        hide.setTag(RECENTS);
+        hide.setOnCheckedChangeListener((box, on) -> {
+            if (!page.accountValid() || p != VentryControl.prefs(account)) return;
+            p.edit().putBoolean(RECENTS, on).apply();
+            if (page.getParentActivity() != null) recents(page.getParentActivity(), account, false);
+        });
+        page.label(page.tr("При сворачивании содержимое окна скрыто. Настройка действует для этого аккаунта.",
+                "Hide window contents when switching apps. This setting applies to this account."), false);
+    }
+
     static void render(MakuSettingsActivity page) {
+        recentsControl(page);
         page.label(page.tr("Доступ к чатам", "Chat access"), true);
         page.label(page.tr("Выбранные чаты скрыты из списка, поиска и уведомлений. При выходе из приложения доступ закрывается.",
                 "Selected chats are hidden from the chat list, search and notifications. Leaving the app locks them."), false);
@@ -146,18 +199,27 @@ public final class VentryVault {
             page.button(page.tr("Настройки стримера", "Streamer settings"), () -> page.openV3("STREAMER"));
             return;
         }
-        if (Biometrics.supported(page.getParentActivity())) {
+        int account = page.getCurrentAccount();
+        boolean biometric = Biometrics.supported(page.getParentActivity());
+        if (biometric) {
             page.action(R.drawable.outline_header_lock_24, page.tr("Открыть по биометрии", "Unlock with biometrics"),
-                    () -> start(page, true));
+                    () -> start(page, true, false));
         }
         page.action(R.drawable.outline_header_lock_24, page.tr("Открыть кодом устройства", "Use device screen lock"),
-                () -> start(page, false));
+                () -> start(page, false, false));
+        page.action(R.drawable.msg_secret, page.tr("Выбрать защищённые чаты", "Choose protected chats"),
+                () -> start(page, biometric, true));
+        page.label(page.tr("Другие способы скрытия", "Other privacy options"), true);
+        page.action(R.drawable.msg_mask, page.tr("Скрытые пользователи и диалоги", "Hidden users and chats"),
+                () -> { if (available(page)) page.openV3("HIDDEN_DIALOGS"); });
+        page.action(R.drawable.msg_secret, page.tr("Локальные папки с PIN", "Local folders with PIN"),
+                () -> { if (available(page)) MakuDialogs.folders(page, account); });
         page.label(page.tr("На этом устройстве", "On this device"), true);
         page.label(page.tr("Для доступа нужен PIN, пароль или графический ключ Android. Блокировка действует только в этом приложении. Шифрование Telegram не меняется.",
                 "Set a PIN, password or pattern in Android. The lock applies only in this app and does not change Telegram encryption."), false);
     }
 
-    private static void start(MakuSettingsActivity page, boolean biometric) {
+    private static void start(MakuSettingsActivity page, boolean biometric, boolean choose) {
         if (!available(page)) {
             if (page.getParentActivity() != null) Toast.makeText(page.getParentActivity(),
                     page.tr("Проверьте аккаунт и отключите режим стримера", "Check your account and disable streamer mode"),
@@ -166,7 +228,7 @@ public final class VentryVault {
         }
         lock();
         pending = null;
-        VentryVault session = current = new VentryVault(page);
+        VentryVault session = current = new VentryVault(page, choose);
         if (!secure(session.host)) {
             session.failure(page.tr("Настройте блокировку экрана в Android", "Set up your Android screen lock"));
             return;
@@ -210,7 +272,7 @@ public final class VentryVault {
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                     if (session.prompt == null || !session.valid()) return;
                     session.prompt = null;
-                    session.browse();
+                    session.granted();
                 }
                 @Override public void onAuthenticationError(int code, CharSequence error) {
                     if (session.prompt != null) {
@@ -226,6 +288,7 @@ public final class VentryVault {
         final WeakReference<MakuSettingsActivity> page;
         final WeakReference<View> content;
         final int account;
+        final boolean choose;
         final long started = SystemClock.elapsedRealtime();
         boolean confirmed;
 
@@ -233,6 +296,7 @@ public final class VentryVault {
             page = new WeakReference<>(session.page);
             content = new WeakReference<>(session.content);
             account = session.account;
+            choose = session.choose;
         }
 
         boolean matches(MakuSettingsActivity host) {
@@ -278,9 +342,14 @@ public final class VentryVault {
             if (challenge != pending || page.isPaused()) return;
             pending = null;
             if (!challenge.matches(page) || !available(page) || !secure(page.getParentActivity())) return;
-            VentryVault session = current = new VentryVault(page);
-            session.browse();
+            VentryVault session = current = new VentryVault(page, challenge.choose);
+            session.granted();
         });
+    }
+
+    private void granted() {
+        if (choose) manage();
+        else browse();
     }
 
     private void show(AlertDialog.Builder builder) {

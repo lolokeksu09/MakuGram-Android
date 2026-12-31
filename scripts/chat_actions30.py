@@ -3,7 +3,9 @@
 from features120 import JAVA, once
 
 TOOLS = 'org.telegram.makugram.VentryChatActions'
-METHODS = '''    private boolean ventryToolsAvailable(MessageObject message) {
+METHODS = '''    private final org.telegram.makugram.VentryEdits ventryEdits = new org.telegram.makugram.VentryEdits();
+
+    private boolean ventryToolsAvailable(MessageObject message) {
         return chatMode == MODE_DEFAULT && !isInScheduleMode() && !isSecretChat()
                 && !isInPreviewMode() && !isReport() && !isFiltered() && !isThreadChat()
                 && !searching && actionBar != null && !actionBar.isActionModeShowed()
@@ -28,6 +30,7 @@ METHODS = '''    private boolean ventryToolsAvailable(MessageObject message) {
         final long dialog = dialog_id, owner = getUserConfig().getClientUserId();
         final int originalId = message == null ? 0 : message.getId();
         WORK.open(this, message, action, new WORK.Bridge() {
+            @Override public org.telegram.makugram.VentryEdits edits() { return ventryEdits; }
             @Override public boolean ready() {
                 return dialog_id == dialog && getUserConfig().getClientUserId() == owner
                         && (message == null || message.getId() == originalId)
@@ -61,10 +64,23 @@ METHODS = '''    private boolean ventryToolsAvailable(MessageObject message) {
 
 
 def chat(source):
-    if '21831' in source or '21832' in source or 'ventryOpenTools' in source:
+    if any(str(i) in source for i in range(21831, 21838)) or 'ventryOpenTools' in source:
         raise ValueError('Chat action ID already in use')
     anchor = '    private void processSelectedOption(int option) {'
     source = once(source, anchor, METHODS + anchor)
+    # Capture previous text before Telegram replaces the object in messagesDict.
+    mark = '            addToPolls(messageObject, old);'
+    source = once(source, mark, """            if (loadIndex == 0) ventryEdits.replace(this, old, messageObject,
+                    chatMode == MODE_DEFAULT && !isInScheduleMode() && !isSecretChat() && !isInPreviewMode()
+                            && !isReport() && !isFiltered() && !isThreadChat());
+""" + mark)
+    mark = '            ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];\n            long channelId = (Long) args[1];'
+    source = once(source, mark, mark + '\n            if (channelId == 0 || channelId == -dialog_id) ventryEdits.removed(markAsDeletedMessages);')
+    mark = '        } else if (id == NotificationCenter.removeAllMessagesFromDialog) {'
+    source = once(source, mark, mark + '\n            if ((Long) args[0] == dialog_id) ventryEdits.clear();')
+    for name in ('onPause()', 'onFragmentDestroy()'):
+        mark = '    public void ' + name + ' {'
+        source = once(source, mark, mark + '\n        ventryEdits.clear();')
     header = '                } else if (id == 21812 || id == 21813) {'
     source = once(source, header, '''                } else if (id == 21831) {
                     ventryOpenTools(null, 0);
@@ -78,14 +94,24 @@ def chat(source):
     context = '        if (showWelcomeMessageRevertOption(primaryMessage)) {'
     source = once(source, context, '''        if (!options.isEmpty() && options.size() == icons.size() && options.size() == items.size()
                 && !noforwardsOrPaidMedia && message != null && message == selectedObject && ventryToolsAvailable(message)) {
+            int command = WORK.shortcut(currentAccount);
+            if (command > 0) {
+                items.add(WORK.shortcutLabel(command));
+                icons.add(R.drawable.ventry_glyph);
+                options.add(21832 + command);
+            }
             items.add("ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage())
                     ? "Инструменты чата" : "Chat tools");
             icons.add(R.drawable.ventry_glyph);
             options.add(21832);
         }
-''' + context)
+'''.replace('WORK', TOOLS) + context)
     anchor = '            case 19122: {'
-    source = once(source, anchor, '''            case 21832: {
+    source = once(source, anchor, '''            case 21833: case 21834: case 21835: case 21836: case 21837: {
+                ventryOpenTools(selectedObject, 10 + option - 21832);
+                break;
+            }
+            case 21832: {
                 ventryOpenTools(selectedObject, 0);
                 break;
             }

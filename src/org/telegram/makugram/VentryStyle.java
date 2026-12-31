@@ -29,6 +29,8 @@ public final class VentryStyle {
     private static volatile VentryStyle current = new VentryStyle(-1, null);
     final int account, index, studio, radiusDp, opacityPercent, avatarDp, motionPercent;
     final int hex, shape, navigation, density, inBubble, outBubble, spacing, clock;
+    final int inTint, outTint, navTint, previewSize, rowGap;
+    private final int dayIn, dayOut, nightIn, nightOut, dayNav, nightNav;
     final boolean mini;
     private final int dayAccent, nightAccent;
     final boolean black, glass, motion, haptics, chats, profile, unreadMark;
@@ -60,6 +62,17 @@ public final class VentryStyle {
         mini = bounded(prefs, "studioProfileMini", 0, 1, 0) == 1;
         dayAccent = readableAccent(hex, false, index);
         nightAccent = readableAccent(hex, true, index);
+        inTint = bounded(prefs, "studioInTint", -1, 0xffffff, -1);
+        outTint = bounded(prefs, "studioOutTint", -1, 0xffffff, -1);
+        navTint = bounded(prefs, "studioNavTint", -1, 0xffffff, -1);
+        previewSize = bounded(prefs, "studioPreviewSize", 0, 3, 0);
+        rowGap = bounded(prefs, "studioRowGap", 0, 4, 0);
+        dayIn = readableTint(inTint, false, 0);
+        dayOut = readableTint(outTint, false, 0);
+        nightIn = readableTint(inTint, true, 0);
+        nightOut = readableTint(outTint, true, 0);
+        dayNav = navTint == -1 ? dayAccent : readableAccent(navTint, false, index);
+        nightNav = navTint == -1 ? nightAccent : readableAccent(navTint, true, index);
         profile = prefs != null && prefs.getBoolean("v3ProfileStyle", true);
     }
 
@@ -141,7 +154,10 @@ public final class VentryStyle {
                 | ((long) s.opacityPercent << 8) | flags;
         long extras = (((((s.hex + 1L) * 3 + s.shape) * 3 + s.navigation) * 3 + s.density) * 18
                 + s.inBubble) * 18 + s.outBubble;
-        return base ^ (((extras * 7 + s.spacing) * 2 + (s.mini ? 1 : 0)) * 3 + s.clock) * 0x9E3779B97F4A7C15L;
+        extras = (((extras * 7 + s.spacing) * 2 + (s.mini ? 1 : 0)) * 3 + s.clock);
+        extras = ((extras * 5 + s.rowGap) * 4 + s.previewSize) * 31 + s.inTint;
+        extras = (extras * 100000007L + s.outTint) * 100000007L + s.navTint;
+        return base ^ extras * 0x9E3779B97F4A7C15L;
     }
 
     public static boolean custom(int account) { return current.applies(account); }
@@ -174,6 +190,28 @@ public final class VentryStyle {
     public static int navigation(int account) {
         VentryStyle s = current;
         return s.applies(account) ? s.navigation : 0;
+    }
+
+    public static int navigationColor(int account, boolean dark) {
+        VentryStyle s = current;
+        return s.applies(account) ? (dark ? s.nightNav : s.dayNav) : accent(account, dark);
+    }
+
+    public static int previewSize(int account) {
+        VentryStyle s = current;
+        return s.applies(account) && s.chats && s.previewSize != 0 ? 13 + s.previewSize : 0;
+    }
+
+    public static int rowGap(int account) {
+        VentryStyle s = current;
+        return s.applies(account) && s.chats ? s.rowGap : 0;
+    }
+
+    public static int bubbleColor(int account, boolean out, boolean dark, int fallback) {
+        VentryStyle s = current;
+        if (!s.applies(account)) return fallback;
+        int tint = out ? (dark ? s.nightOut : s.dayOut) : (dark ? s.nightIn : s.dayIn);
+        return tint == 0 ? fallback : tint;
     }
 
     public static boolean miniProfile(int account) {
@@ -231,15 +269,26 @@ public final class VentryStyle {
     // with the active surface, otherwise move towards the legible endpoint.
     static int readableAccent(int rgb, boolean dark, int index) {
         if (rgb < 0) return (dark ? NIGHT : DAY)[index];
+        return adjustTone(rgb, dark, dark ? .50 : .09);
+    }
+
+    // Keep links, message text, and the weakest timestamp readable on the same surface.
+    // Native rows use the cached results. Studio only performs the calculation on draft changes.
+    static int readableTint(int rgb, boolean dark, int fallback) {
+        if (rgb < 0) return fallback;
+        return adjustTone(rgb, !dark, dark ? .055 : .78);
+    }
+
+    private static int adjustTone(int rgb, boolean lighter, double threshold) {
         for (int step = 0; step <= 32; step++) {
-            int end = dark ? 255 * step : 0;
+            int end = lighter ? 255 * step : 0;
             int r = ((rgb >> 16 & 255) * (32 - step) + end) / 32;
             int g = ((rgb >> 8 & 255) * (32 - step) + end) / 32;
             int b = ((rgb & 255) * (32 - step) + end) / 32;
             double y = .2126 * channel(r) + .7152 * channel(g) + .0722 * channel(b);
-            if (dark ? y >= .50 : y <= .09) return 0xff000000 | r << 16 | g << 8 | b;
+            if (lighter ? y >= threshold : y <= threshold) return 0xff000000 | r << 16 | g << 8 | b;
         }
-        return dark ? 0xffffffff : 0xff000000;
+        return lighter ? 0xffffffff : 0xff000000;
     }
 
     static int palette(int preset, boolean dark, int role, int opacity, int accent) {

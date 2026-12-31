@@ -438,15 +438,37 @@ public final class PrivacyCheck extends Instrumentation {
     private ScrollView compactStudio(boolean tight) throws Exception {
         SharedPreferences p = settings();
         check(!p.contains("compactChatList") && !p.contains("studioTight") && !p.contains("studioShape")
-                && !p.contains("v3Amoled"), "clean Studio fixture");
+                && !p.contains("v3Amoled") && !p.contains("studioNavTint") && !p.contains("studioPreviewSize")
+                && !p.contains("studioRowGap"), "clean Studio fixture");
         try {
             p.edit().putBoolean("compactChatList", true).putInt("studioTight", tight ? 1 : 0)
+                    .putInt("studioPreviewSize", tight ? 1 : 3).putInt("studioRowGap", tight ? 0 : 4)
+                    .putInt("studioNavTint", tight ? 0x7de2df : 0xfcc485)
                     .putInt("studioShape", 2).putBoolean("v3Amoled", true).apply();
             return settingsView(0, OWNER, "STUDIO", true, true);
         } finally {
-            p.edit().remove("compactChatList").remove("studioTight").remove("studioShape").remove("v3Amoled").apply();
+            p.edit().remove("compactChatList").remove("studioTight").remove("studioShape").remove("v3Amoled")
+                    .remove("studioPreviewSize").remove("studioNavTint").remove("studioRowGap").apply();
             org.telegram.makugram.VentryStyle.activate(0);
         }
+    }
+
+    private ScrollView tintedStudio() throws Exception {
+        SharedPreferences p = settings();
+        check(!p.contains("studioInTint") && !p.contains("studioOutTint"), "clean bubble colors");
+        try {
+            p.edit().putInt("studioInTint", 0x211c35).putInt("studioOutTint", 0x123947).apply();
+            return settingsView(0, OWNER, "STUDIO", true, true);
+        } finally {
+            p.edit().remove("studioInTint").remove("studioOutTint").apply();
+            org.telegram.makugram.VentryStyle.activate(0);
+        }
+    }
+
+    private int previewColor(ScrollView scroll, String tag) {
+        android.graphics.drawable.GradientDrawable surface =
+                (android.graphics.drawable.GradientDrawable) scroll.findViewWithTag(tag).getBackground();
+        return surface.getColor().getDefaultColor();
     }
 
     private void capturePage(File directory, String name, String suffix) throws Exception {
@@ -470,8 +492,16 @@ public final class PrivacyCheck extends Instrumentation {
             check(versions != null && !versions.isChecked() && runtime != null && !runtime.isChecked(), "opt-in diagnostics");
             check(scroll.findViewWithTag("support-preview").isClickable(), "report review");
         }
+        if ("DOWNLOADS".equals(name)) {
+            View rate = scroll.findViewWithTag("downloads-bandwidth");
+            check(rate != null && rate.isClickable(), "document rate control");
+        }
+        if ("VAULT".equals(name)) {
+            CheckBox privacy = scroll.findViewWithTag("v31PrivateRecents");
+            check(privacy != null && privacy.isChecked(), "recents private by default");
+        }
         if ("WORKSPACE".equals(name)) {
-            for (String tag : new String[]{"v30Swipe", "v30Tap", "v30Work.translator", "v30Work.target"}) {
+            for (String tag : new String[]{"v30Swipe", "v30Tap", "v30Work.translator", "v30Work.target", "v30Work.hold", "v31-search", "v31-subscriptions"}) {
                 View option = scroll.findViewWithTag(tag);
                 check(option != null && option.isClickable(), "chat control " + tag);
             }
@@ -479,6 +509,7 @@ public final class PrivacyCheck extends Instrumentation {
         if ("STUDIO".equals(name)) {
             boolean denseList = "-obsidian".equals(suffix), compactList = "-graphite".equals(suffix);
             if (denseList || compactList) scroll = compactStudio(denseList);
+            if ("-midnight".equals(suffix)) scroll = tintedStudio();
             String[] variants = {"-graphite", "-midnight", "-obsidian", "-glacier", "-glass"};
             for (int i = 0; i < variants.length; i++) {
                 View preset = scroll.findViewWithTag("studio-preset-" + (i + 1));
@@ -488,7 +519,14 @@ public final class PrivacyCheck extends Instrumentation {
             check(scroll.findViewWithTag("studio-preview") != null && scroll.findViewWithTag("studio-apply") != null,
                     "Studio must have a preview and an explicit apply action");
             if (denseList || compactList) {
-                if (!Theme.isCurrentThemeDark()) check(scroll.findViewWithTag("studio-night").performClick(), "dark list");
+                android.widget.Button lighting = scroll.findViewWithTag("studio-night");
+                check(lighting != null && "День".contentEquals(lighting.getText())
+                        && android.graphics.Color.green(lighting.getCurrentTextColor()) > 128,
+                        "Studio follows the local dark provider, including the night button");
+                check(scroll.findViewWithTag("studio-preview-size").getVisibility() == View.VISIBLE
+                        && scroll.findViewWithTag("studio-row-gap").getVisibility() == View.VISIBLE
+                        && scroll.findViewWithTag("studio-nav-tint").getVisibility() == View.VISIBLE,
+                        "Studio list options");
                 layoutSettings(scroll, true);
                 check(scroll.findViewWithTag("studio-list").getVisibility() == View.VISIBLE, "list preview");
                 String[] expected = {"В семь у метро?", "Альбом из 6 фото"};
@@ -505,7 +543,15 @@ public final class PrivacyCheck extends Instrumentation {
                 check(scroll.findViewWithTag("studio-show-chat").performClick()
                         && scroll.findViewWithTag("studio-chat").getVisibility() == View.VISIBLE
                         && scroll.findViewWithTag("studio-list").getVisibility() == View.INVISIBLE, "chat preview");
-                if ("-midnight".equals(suffix)) check(scroll.findViewWithTag("studio-night").performClick(), "preview lighting");
+                if ("-midnight".equals(suffix)) {
+                    check(previewColor(scroll, "studio-incoming") == 0xff211c35
+                            && previewColor(scroll, "studio-outgoing") == 0xff123947, "independent chat tints");
+                    View light = scroll.findViewWithTag("studio-night");
+                    check(light.performClick() && previewColor(scroll, "studio-incoming") != 0xff211c35
+                            && light.performClick() && previewColor(scroll, "studio-incoming") == 0xff211c35,
+                            "preview lighting round trip");
+                    report.putString("studioColors", "independent bubbles, day and night preview, no preference changes");
+                }
             } else if (suffix.isEmpty()) {
                 View reset = scroll.findViewWithTag("studio-reset");
                 check(scroll.findViewWithTag("studio-preset-1").performClick() && reset.isEnabled()

@@ -13,6 +13,11 @@ import chat_actions30 as actions
 SRC = (ROOT / 'src/org/telegram/makugram/VentryChatActions.java').read_text(encoding='utf-8')
 
 CHAT_ANCHORS = (
+    '            addToPolls(messageObject, old);',
+    '            ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];\n            long channelId = (Long) args[1];',
+    '        } else if (id == NotificationCenter.removeAllMessagesFromDialog) {',
+    '    public void onPause() {',
+    '    public void onFragmentDestroy() {',
     '    private void processSelectedOption(int option) {',
     '                } else if (id == 21812 || id == 21813) {',
     '                boolean makuRuMedia = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());',
@@ -325,6 +330,8 @@ class Probe {
     Probe bridge=this, activity=this;
     Runnable chooseTranslation, approve;
     int number(int p,int key,int max,int fallback){return key==PROVIDER?provider:0;}
+    void additionalActions(List<String> labels,List<Runnable> items) {}
+    void parallelText(Object source,int edited,String text,int provider,int target,Runnable nativeSheet){nativeSheet.run();}
     void mark(){} void templates(){} void bookmarks(){} void folders(){} void chooseTheme(long peer){}
     boolean writable(){return false;} boolean valid(){return live;}
     String tr(String a,String b){return a;} void toast(String text){}

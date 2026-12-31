@@ -130,7 +130,8 @@ STUBS = {
                 msg_camera, msg_edit;
         } }''',
     'Theme.java': '''package org.telegram.ui.ActionBar;
-        public class Theme { public static boolean isCurrentThemeDark(){return true;}
+        public class Theme { public static int key_windowBackgroundWhite;
+        public static boolean isCurrentThemeDark(){return true;}
         public static void refreshThemeColors(boolean bg, boolean messages){} }''',
     'UserConfig.java': 'package org.telegram.messenger; public class UserConfig {public static int selectedAccount;}',
     'ApplicationLoader.java': '''package org.telegram.messenger;
@@ -143,6 +144,7 @@ STUBS = {
         import android.content.*; import android.widget.*;
         abstract class MakuSettingsActivity {
             long userId; LinearLayout content;
+            abstract int getThemedColor(int key);
             abstract int getCurrentAccount(); abstract boolean accountValid(); abstract boolean isPaused();
             abstract android.app.Activity getParentActivity(); abstract void startActivityForResult(Intent i, int n);
             abstract String tr(String ru,String en); abstract TextView label(String t,boolean h);

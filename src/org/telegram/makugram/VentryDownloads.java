@@ -73,6 +73,10 @@ final class VentryDownloads {
         host.label(tr("Управление загрузками", "Manage downloads"), true).setTag("downloads-actions");
         filters = host.action(R.drawable.msg_list, filterNames()[0], this::chooseFilter);
         host.button(tr("Действия с очередью", "Queue actions"), this::bulk);
+        Button limit = host.action(R.drawable.msg_speed, limitTitle(), this::chooseLimit);
+        limit.setTag("downloads-bandwidth");
+        host.label(tr("Общий лимит для файлов из сообщений этого аккаунта. Просмотр видео онлайн, голосовые и миниатюры не ограничиваются.",
+                "Shared limit for files from messages on this account. Streaming, voice notes and thumbnails are excluded."), false);
         host.label(tr("Очередь и недавние файлы", "Queue and recent files"), true);
         empty = host.label("", false);
         host.content.addView(files, new LinearLayout.LayoutParams(-1, -2));
@@ -96,6 +100,27 @@ final class VentryDownloads {
                     .setItems(new String[]{tr("Мобильная сеть", "Mobile data"), "Wi-Fi", tr("Роуминг", "Roaming")},
                             (dialog, index) -> open(new DataAutoDownloadActivity(index))).create());
         });
+    }
+    private String speedLabel(int kb) {
+        if (kb == 0) return tr("Без лимита", "Unlimited");
+        return kb < 1024 ? kb + tr(" КиБ/с", " KiB/s") : (kb / 1024) + tr(" МиБ/с", " MiB/s");
+    }
+    private String limitTitle() {
+        int value = VentryBandwidth.limit(MakuSettings.prefs(context, host.userId));
+        return tr("Скорость файлов  ·  ", "File rate  ·  ") + speedLabel(value);
+    }
+    private void chooseLimit() {
+        if (!ready()) return;
+        String[] names = new String[TransferPace.LIMITS.length];
+        for (int i = 0; i < names.length; i++) names[i] = speedLabel(TransferPace.LIMITS[i]);
+        host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                .setTitle(tr("Ограничение скорости", "Speed limit"))
+                .setItems(names, (dialog, index) -> {
+                    if (!ready() || index < 0 || index >= names.length) return;
+                    MakuSettings.prefs(context, host.userId).edit().putInt(VentryBandwidth.KEY, TransferPace.LIMITS[index]).apply();
+                    Button limit = host.content.findViewWithTag("downloads-bandwidth");
+                    if (limit != null) limit.setText(limitTitle());
+                }).create());
     }
     void clear() {
         cancelScan();

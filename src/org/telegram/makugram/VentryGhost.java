@@ -62,6 +62,7 @@ public final class VentryGhost {
     static void status(MakuSettingsActivity page) {
         page.label("", true).setTag(STATUS);
         refresh(page);
+        VentryProfiles.quick(page);
     }
 
     static void refresh(MakuSettingsActivity page) {

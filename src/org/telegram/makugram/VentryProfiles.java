@@ -248,6 +248,74 @@ public final class VentryProfiles {
                 Toast.LENGTH_SHORT).show();
     }
 
+    /** The panel can outlive a slot swap or a timer. Never apply a stale choice. */
+    static void quick(MakuSettingsActivity host) {
+        int account = host.getCurrentAccount();
+        long owner = host.userId;
+        android.view.View source = host.content;
+        host.button(host.tr("Сменить режим приватности", "Switch privacy mode"), () -> {
+            SharedPreferences p = current(account, owner);
+            if (!canSwitch(host, source, p)) return;
+            if (!timerValid(p)) {
+                host.openV3("PROFILES");
+                return;
+            }
+            int before = snapshot(p, DesktopOptions.mask(p));
+            long until = end(p);
+            boolean saved = p.contains(BASE);
+            String[] labels = {
+                    host.tr("Приватный · все опции Ghost", "Private · all Ghost options"),
+                    host.tr("Стример · Ghost и маскировка", "Streamer · Ghost and masking"),
+                    saved || until > 0 ? host.tr("Вернуть мои настройки", "Restore my settings")
+                            : host.tr("Настроить таймер", "Set timer")
+            };
+            android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(host.getParentActivity())
+                    .setTitle(host.tr("Приватность этого аккаунта", "This account’s privacy"))
+                    .setItems(labels, (ignored, index) -> {
+                        if (!canSwitch(host, source, p)) return;
+                        if (index == 2 && !saved && until == 0) {
+                            host.openV3("PROFILES");
+                            return;
+                        }
+                        String mode = index == 0 ? "private" : index == 1 ? "streamer" : "normal";
+                        Runnable change = () -> {
+                            if (!canSwitch(host, source, p)) return;
+                            if (!timerValid(p) || until != end(p) || saved != p.contains(BASE)
+                                    || before != snapshot(p, DesktopOptions.mask(p))) {
+                                report(host, false);
+                                return;
+                            }
+                            boolean applied = apply(account, owner, mode);
+                            report(host, applied);
+                            if (applied && index == 1 && host.content != null) {
+                                Toast.makeText(host.content.getContext(),
+                                        host.tr("Перед трансляцией перезапустите приложение и проверьте экран.",
+                                                "Restart the app and check the screen before sharing."),
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        };
+                        boolean leaveStream = (before & STREAM_BIT) != 0 && index != 1;
+                        if (leaveStream || until > 0) {
+                            String detail = leaveStream ? host.tr("Маскировка может отключиться. Сначала остановите трансляцию.",
+                                    "Masking may turn off. Stop screen sharing first.") : "";
+                            if (until > 0) detail += host.tr(" Таймер будет отменён.", " The timer will be canceled.");
+                            host.showDialog(new android.app.AlertDialog.Builder(host.getParentActivity())
+                                    .setTitle(labels[index]).setMessage(detail.trim())
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .setPositiveButton(host.tr("Применить", "Apply"), (d, w) -> change.run()).create());
+                        } else change.run();
+                    }).setNegativeButton(android.R.string.cancel, null).create();
+            host.showDialog(dialog);
+        });
+    }
+
+    private static boolean canSwitch(MakuSettingsActivity host, android.view.View source, SharedPreferences prefs) {
+        return prefs != null && host.content == source && host.accountValid() && !host.isPaused()
+                && host.getParentActivity() != null && !org.telegram.messenger.SharedConfig.appLocked
+                && !org.telegram.messenger.SharedConfig.isWaitingForPasscodeEnter
+                && prefs == current(host.getCurrentAccount(), host.userId);
+    }
+
     static void render(MakuSettingsActivity host) {
         int account = host.getCurrentAccount();
         long owner = host.userId;

@@ -93,3 +93,7 @@ python3 tests/test_release30.py
 python3 tests/test_amoled.py
 python3 tests/test_compact_preview.py
 python3 tests/test_currency_source.py
+python3 tests/test_studio31.py
+python3 tests/test_chat31.py
+python3 tests/test_privacy31.py
+python3 tests/test_delivery31.py

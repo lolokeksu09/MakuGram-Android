@@ -50,9 +50,11 @@ class Chat {
 STUBS = """
 class SharedPreferences {
     boolean amoled;
-    int studio, clock;
+    int studio, clock, inTint=-1, outTint=-1;
     boolean getBoolean(String name,boolean fallback){return name.equals("v3Amoled") ? amoled : fallback;}
     int getInt(String name,int fallback){
+        if (name.equals("studioInTint")) return inTint;
+        if (name.equals("studioOutTint")) return outTint;
         return name.equals("studioPreset") ? studio : name.equals("studioClock") ? clock : fallback;
     }
 }
@@ -121,6 +123,22 @@ class Test extends Theme {
                     key_chat_compact_inTimeText}) assert p.getColor(k)==time && getCurrentColor(k)==time;
             for(int k:new int[]{key_chat_outSentCheck,key_chat_outSentCheckRead,key_chat_compact_outCheck})
                 assert p.getColor(k)==check && getCurrentColor(k)==check;
+        }
+        int menu=p.getColor(key_actionBarDefaultSubmenuBackground);
+        assert luma(p.getColor(key_actionBarDefaultSubmenuItem))/luma(menu)>=4.5;
+        assert luma(p.getColor(key_dialogTextBlack))/luma(p.getColor(key_dialogBackground))>=4.5;
+        for(int rgb:new int[]{0,0x3377ff,0xffff44,0xffffff}){
+            MakuSettings.p.inTint=rgb;
+            MakuSettings.p.outTint=rgb^0xffffff;
+            chat.onFragmentCreate();
+            int incoming=p.getColor(key_chat_inBubble),outgoing=p.getColor(key_chat_outBubble);
+            assert incoming==VentryStyle.readableTint(rgb,true,0);
+            assert outgoing==VentryStyle.readableTint(rgb^0xffffff,true,0);
+            assert outgoing==p.getCurrentColor(key_chat_compact_outBackground,true);
+            assert luma(p.getColor(key_chat_inPreviewInstantText))/luma(incoming)>=4.5;
+            assert luma(p.getColor(key_chat_outPreviewInstantText))/luma(outgoing)>=4.5;
+            assert luma(p.getColor(key_chat_inReactionButtonText))/luma(incoming)>=4.5;
+            assert luma(p.getColor(key_chat_outReactionButtonText))/luma(outgoing)>=4.5;
         }
         dark=false;
         assert p.getColor(plain)==0xffffffff;

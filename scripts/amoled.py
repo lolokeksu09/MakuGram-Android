@@ -8,20 +8,26 @@ ROLES = {
     f'{STYLE}.AMOLED_IN': 'chat_inBubble',
     # Plain mode draws incoming messages straight on this surface, with no bubble.
     '0xff000000': 'chat_compact_background',
-    '0xff101116': 'chat_messagePanelBackground chat_topPanelBackground chat_compact_actionBackground',
+    '0xff101116': '''chat_messagePanelBackground chat_topPanelBackground chat_compact_actionBackground
+        dialogBackground actionBarDefaultSubmenuBackground glass_targetMainTabs''',
+    '0xff090a0d': 'dialogBackgroundGray actionBarDefaultSubmenuSeparator',
     f'{STYLE}.AMOLED_OUT': 'chat_outBubble chat_compact_outBackground chat_compact_reactionBackground',
     '0xff304366': 'chat_inBubbleSelected chat_outBubbleSelected',
     '0xfff6f7fa': '''chat_messageTextIn chat_messageTextOut chat_messagePanelText chat_inReplyMessageText
         chat_outReplyMessageText chat_compact_outReplyText chat_compact_replyText chat_searchPanelText
         chat_inAudioTitleText chat_outAudioTitleText chat_inFileNameText chat_outFileNameText
-        chat_compact_actionText chat_compact_actionIcon chat_compact_sideButtonIcon chat_compact_botButtonText''',
+        chat_compact_actionText chat_compact_actionIcon chat_compact_sideButtonIcon chat_compact_botButtonText
+        dialogTextBlack actionBarDefaultSubmenuItem''',
     'time': 'chat_inTimeText chat_outTimeText chat_compact_inTimeText chat_compact_outTimeText',
     'checks': 'chat_outSentCheck chat_outSentCheckRead chat_compact_outCheck',
     f'{STYLE}.AMOLED_MUTED': '''chat_messagePanelHint chat_messagePanelIcons chat_topPanelClose chat_topPanelMessage
         chat_inTimeSelectedText chat_outTimeSelectedText chat_compact_inAudioDuration
         chat_outViews chat_outViewsSelected chat_inViews chat_inViewsSelected
         chat_compact_outSecondaryText chat_compact_topicSeparatorText chat_outMenu chat_inMenu chat_replyPanelClose
-        chat_inAudioDurationText chat_outAudioDurationText chat_messagePanelVoiceDuration''',
+        chat_inAudioDurationText chat_outAudioDurationText chat_messagePanelVoiceDuration
+        chat_inReplyMediaMessageText chat_outReplyMediaMessageText chat_inReplyMediaMessageSelectedText
+        chat_outReplyMediaMessageSelectedText dialogTextGray dialogTextGray2 dialogTextGray3 dialogTextGray4
+        dialogTextHint dialogIcon glass_tabUnselected''',
     'accent': '''chat_messageLinkIn chat_messageLinkOut chat_inReplyNameText chat_outReplyNameText
         chat_topPanelLine chat_topPanelTitle chat_replyPanelLine chat_replyPanelName
         chat_inReplyLine chat_outReplyLine chat_inSiteNameText chat_outSiteNameText
@@ -30,7 +36,12 @@ ROLES = {
         chat_outReactionButtonBackground chat_compact_outReplyLine chat_compact_outAccent
         chat_compact_outAccentFill chat_compact_inWaveform chat_compact_reactionText chat_compact_reactionBackgroundSelected
         chat_outSentCheckSelected chat_outSentCheckReadSelected chat_inInstant chat_outInstant
+        chat_inPreviewInstantText chat_outPreviewInstantText chat_inInstantSelected chat_outInstantSelected
+        chat_inPreviewLine chat_outPreviewLine dialogButton dialogTextLink dialogTextBlue dialogTextBlue2 dialogTextBlue4
+        dialogInputFieldActivated actionBarDefaultSubmenuItemIcon
         chat_inVoiceSeekbarFill chat_outVoiceSeekbarFill chat_inAudioSeekbarFill chat_outAudioSeekbarFill''',
+    '0xff53637e': '''chat_inVoiceSeekbar chat_outVoiceSeekbar chat_inAudioSeekbar chat_outAudioSeekbar
+        chat_inVoiceSeekbarSelected chat_outVoiceSeekbarSelected dialogInputField''',
     '0xff0a1020': '''chat_inReactionButtonTextSelected chat_outReactionButtonTextSelected
         chat_compact_reactionTextSelected chat_compact_outAccentIcon''',
     '0x00000000': '''chat_outBubbleGradient1 chat_outBubbleGradient2 chat_outBubbleGradient3
@@ -79,6 +90,9 @@ def colors(source):
         int value = VentryChatPalette.messages[key];
         if (value == UNCHANGED_CHAT_COLOR && chatPanel) value = VentryChatPalette.panels[key];
         final int account = org.telegram.messenger.UserConfig.selectedAccount;
+        if (key == key_chat_inBubble) return STYLE.bubbleColor(account, false, true, value);
+        if (key == key_chat_outBubble || key == key_chat_compact_outBackground)
+            return STYLE.bubbleColor(account, true, true, value);
         if (value == VentryChatPalette.accent) return STYLE.accent(account, true);
         if (value == VentryChatPalette.time) return STYLE.clock(account, STYLE.AMOLED_MUTED, true);
         if (value == VentryChatPalette.checks) return STYLE.clock(account, STYLE.accent(account, true), true);
