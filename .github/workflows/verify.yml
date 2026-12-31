@@ -90,3 +90,31 @@ jobs:
           pid=$!
           trap 'adb -s emulator-5554 emu kill || true; kill "$pid" || true' EXIT
           python3 scripts/installed_preview.py test || { tail -n 40 "$RUNNER_TEMP/preview.log"; exit 1; }
+
+  boot-android-17:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[ventry-boot-37]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Validate the stable Google APIs image before installing any app
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sdkmanager 'emulator'
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          bash scripts/api37_image.sh --boot-only
