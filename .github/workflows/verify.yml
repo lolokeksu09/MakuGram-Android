@@ -38,3 +38,48 @@ jobs:
           git -C "$RUNNER_TEMP/telegram" checkout --detach FETCH_HEAD
           python3 scripts/apply_overlay.py "$RUNNER_TEMP/telegram"
           git -C "$RUNNER_TEMP/telegram" diff --check
+
+  installed-preview:
+    # Explicit, read-only replay of already built artifacts. No keys, account or rebuild.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-verify-arm64]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Fetch digest-pinned ARM64 Previews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/installed_preview.py fetch
+      - name: Verify install, launch and coexistence on an isolated Android 11 emulator
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          sdkmanager 'build-tools;36.0.0' 'emulator' 'system-images;android-30;google_apis;x86_64'
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/preview-avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME" ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n preview-check -k 'system-images;android-30;google_apis;x86_64' -d pixel_2 </dev/null
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" @preview-check -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu software -accel on -memory 3072 -cores 2 > "$RUNNER_TEMP/preview.log" 2>&1 &
+          pid=$!
+          trap 'adb -s emulator-5554 emu kill || true; kill "$pid" || true' EXIT
+          python3 scripts/installed_preview.py test || { tail -n 40 "$RUNNER_TEMP/preview.log"; exit 1; }

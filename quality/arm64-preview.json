@@ -1,0 +1,16 @@
+[
+  {
+    "artifact": 18225600736,
+    "revision": "3c9dbe6bb659ba3554851310ba144c1a5710704a",
+    "sha256": "d6d1643accf453728ff4b65f1c7bbf1478697ac20a53e483d825c547cac08354",
+    "package": "dev.ventry.makugram.preview.web",
+    "version": "13.4.4"
+  },
+  {
+    "artifact": 18322095767,
+    "revision": "5b71c9903e4bc72413f2458a062c2e67d469186d",
+    "sha256": "b7b5612a6bb9736ebb039cb41c000a96a39f27219d4d62d0d0ed2593ffe05fb3",
+    "package": "dev.ventry.makugram.preview135.web",
+    "version": "13.5.0"
+  }
+]
