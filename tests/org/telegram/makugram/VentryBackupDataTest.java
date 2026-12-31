@@ -50,6 +50,49 @@ public class VentryBackupDataTest {
                 "v3Motion=true\u0000","v3Accent= 2","v3Accent=3=1","", "v3Glass=false\r"}) {
             invalid(example(entry + "\n"));
         }
+        for (String section : new String[]{"STUDIO","CONTROL","FOCUS","VAULT","INSIGHTS"}) {
+            HashMap<String,Object> themed = new HashMap<>(expected);
+            themed.put("pinnedSettingsSections", "MESSAGES," + section);
+            themed.put("studioPreset",5);
+            themed.put("studioRadius",4);
+            themed.put("studioOpacity",55);
+            themed.put("studioAvatar",56);
+            themed.put("studioMotion",0);
+            themed.put("v21UnreadMark",false);
+            Map<String,Object> all = new HashMap<>(themed);
+            all.put("v20Insights",true);
+            all.put("v20Time4",10L);
+            all.put("v20FocusUntil",1234L);
+            all.put("ventryVaultPeers20","private");
+            require(decode(VentryBackupData.encode(all)).equals(themed));
+            for (String key : new String[]{"studioPreset","studioRadius","studioOpacity","studioAvatar","studioMotion","v3Accent"}) {
+                Map<String,Object> incomplete = new HashMap<>(themed);
+                incomplete.remove(key);
+                try {
+                    VentryBackupData.encode(incomplete);
+                    throw new AssertionError("Incomplete Studio bundle exported");
+                } catch (IllegalArgumentException correct) {}
+            }
+        }
+        String bundle = "studioPreset=1\nstudioRadius=28\nstudioOpacity=100\nstudioAvatar=40\nstudioMotion=150\nv3Accent=2\n";
+        require(decode(example(bundle)).size()==6);
+        for (String bad : new String[]{"studioPreset=0","studioRadius=29","studioOpacity=54","studioAvatar=041",
+                "studioMotion=151","studioMotion=-1","studioMotion=+1","studioMotion=99999999999999"}) {
+            invalid(example(bundle.replaceAll(bad.split("=")[0]+"=[0-9]+",bad)));
+        }
+        invalid(example("studioAvatar=52\nv3Accent=2\n"));
+        for (int slot = 0; slot < 4; slot++) {
+            for (VentryShortcuts.Target target : VentryShortcuts.Target.values()) {
+                String output = VentryShortcuts.assign(VentryShortcuts.DEFAULT, slot, target);
+                require(VentryShortcuts.valid(output) && output.split(",")[slot].equals(target.name()));
+                Map<String,Object> buttons = Map.of(VentryShortcuts.KEY, output);
+                require(decode(VentryBackupData.encode(buttons)).equals(buttons));
+            }
+        }
+        require(VentryShortcuts.assign(VentryShortcuts.DEFAULT,0,VentryShortcuts.Target.STUDIO).equals("STUDIO,GHOST,CONTROL,ACTIONS"));
+        for (String invalid : new String[]{"", "STUDIO,VAULT,STUDIO,ACTIONS", "GHOST,HOME,VAULT,DESIGN", "ACTIONS,CONTROL,STUDIO"}) {
+            invalid(example(VentryShortcuts.KEY + "=" + invalid + "\n"));
+        }
         invalid(new byte[0]);
         invalid(new byte[33000]);
         invalid(Arrays.copyOf(encoded, encoded.length - 1));

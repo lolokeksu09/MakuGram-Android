@@ -26,7 +26,7 @@ public final class VentryStyle {
     };
     private static volatile VentryStyle current = new VentryStyle(-1, null);
     final int account, index, studio, radiusDp, opacityPercent, avatarDp, motionPercent;
-    final boolean black, glass, motion, haptics, chats, profile;
+    final boolean black, glass, motion, haptics, chats, profile, unreadMark;
 
     private VentryStyle(int id, SharedPreferences prefs) {
         account = id;
@@ -42,6 +42,7 @@ public final class VentryStyle {
         motion = prefs != null && prefs.getBoolean("v3Motion", true);
         haptics = prefs != null && prefs.getBoolean("v3Haptics", true);
         chats = prefs != null && prefs.getBoolean("v3ChatStyle", true);
+        unreadMark = chats && prefs.getBoolean("v21UnreadMark", true);
         profile = prefs != null && prefs.getBoolean("v3ProfileStyle", true);
     }
 
@@ -75,6 +76,11 @@ public final class VentryStyle {
         VentryStyle selected = current;
         return selected.account == account && selected.chats;
     }
+    public static boolean unreadMark(int account) {
+        VentryStyle s = current;
+        return s.unreadMark && s.account == account && account == UserConfig.selectedAccount;
+    }
+
     public static boolean profile(int account) {
         VentryStyle selected = current;
         return selected.account == account && selected.profile;
@@ -99,10 +105,14 @@ public final class VentryStyle {
 
     public static long themeStamp() {
         VentryStyle s = current;
-        if (!s.applies(UserConfig.selectedAccount)) return 0L;
+        // Even without a Studio theme a changed chat accent, AMOLED or account
+        // invalidates Telegram's cached paints. Keep zero for an untouched account 0.
+        if (s.account != UserConfig.selectedAccount) return 0L;
+        long flags = (s.black ? 1 : 0) | (s.chats ? 0 : 2) | (s.unreadMark ? 0 : 4);
+        if (s.studio == 0) return ((long) s.account << 40) | ((long) s.index << 28) | flags;
         return ((long) (s.account + 1) << 40) | ((long) s.studio << 32) | ((long) s.index << 28)
                 | ((long) s.radiusDp << 22) | ((long) s.avatarDp << 15)
-                | ((long) s.opacityPercent << 8) | (s.black ? 1 : 0);
+                | ((long) s.opacityPercent << 8) | flags;
     }
 
     public static boolean custom(int account) { return current.applies(account); }

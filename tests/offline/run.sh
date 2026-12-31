@@ -72,6 +72,7 @@ pages=(
   messages notices media recent appearance context profile moderation about credits
   profiles design clean backup downloads diagnostics performance updates
   control studio focus vault insights
+  focus-week insights-week insights-views
   studio-graphite studio-midnight studio-obsidian studio-glacier studio-glass
   home-dark ghost-dark design-dark updates-dark home-compact home-amoled home-search profiles-timed
 )

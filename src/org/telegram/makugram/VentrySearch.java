@@ -33,6 +33,7 @@ final class VentrySearch {
         new Entry("DESIGN", "Анимация значков", "Animate icons"),
         new Entry("DESIGN", "Тактильный отклик", "Haptic feedback"),
         new Entry("DESIGN", "Стиль списка чатов", "Chat list style"),
+        new Entry("DESIGN", "Полоска у непрочитанных чатов", "Mark unread chats at the edge"),
         new Entry("DESIGN", "Стиль профиля", "Profile style"),
         new Entry("CLEAN", "Скрыть истории", "Hide stories"),
         new Entry("CLEAN", "Скрыть кнопку нового чата", "Hide new chat button"),

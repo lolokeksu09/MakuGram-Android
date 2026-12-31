@@ -13,15 +13,17 @@ def theme(source):
         ('glass_tabSelected glass_tabSelectedText chats_tabUnreadActiveBackground chats_unreadCounter',
          'accent', False),
         ('chats_unreadCounterMuted chats_tabUnreadUnactiveBackground',
-         'androidx.core.graphics.ColorUtils.blendARGB(accent, dark ? 0xff293448 : 0xff39435f, 0.53f)', False),
+         'androidx.core.graphics.ColorUtils.blendARGB(accent, dark ? 0xff8796ac : 0xff39435f, 0.72f)', False),
         ('chats_unreadCounterText', 'dark ? 0xff09101e : 0xffffffff', False),
-        ('actionBarDefaultSubmenuBackground chat_inBubble', 'paper', True),
-        ('actionBarDefaultSubmenuItem chat_messageTextIn chat_messageTextOut chat_inReplyMessageText chat_outReplyMessageText',
+        ('actionBarDefaultSubmenuBackground chat_inBubble chat_messagePanelBackground', 'paper', True),
+        ('actionBarDefaultSubmenuItem chat_messagePanelText chat_messageTextIn chat_messageTextOut chat_inReplyMessageText chat_outReplyMessageText',
          'ink', True),
         ('chat_outBubble', 'androidx.core.graphics.ColorUtils.blendARGB(paper, accent, dark ? 0.14f : 0.09f)', True),
         ('chat_outBubbleSelected chat_inBubbleSelected',
          'androidx.core.graphics.ColorUtils.blendARGB(paper, accent, dark ? 0.25f : 0.18f)', True),
-        ('actionBarDefaultSubmenuItemIcon chat_inReplyNameText chat_outReplyNameText chat_inReplyLine chat_outReplyLine '
+        ('chat_messagePanelCursor chat_messagePanelSend chat_messageLinkIn chat_messageLinkOut '
+         'chat_outSentCheck chat_outSentCheckRead '
+         'actionBarDefaultSubmenuItemIcon chat_inReplyNameText chat_outReplyNameText chat_inReplyLine chat_outReplyLine '
          'chat_inVoiceSeekbarFill chat_outVoiceSeekbarFill chat_inAudioSeekbarFill chat_outAudioSeekbarFill '
          'chat_inReactionButtonText chat_outReactionButtonText chat_inReactionButtonBackground chat_outReactionButtonBackground',
          'accent', True),
@@ -29,7 +31,7 @@ def theme(source):
          'dark ? 0xff09101e : 0xffffffff', True),
         ('chat_inVoiceSeekbar chat_outVoiceSeekbar chat_inAudioSeekbar chat_outAudioSeekbar',
          'androidx.core.graphics.ColorUtils.blendARGB(paper, accent, 0.33f)', True),
-        ('chat_inTimeText chat_outTimeText glass_tabUnselected', 'muted', True),
+        ('chat_messagePanelHint chat_messagePanelIcons chat_inTimeText chat_outTimeText glass_tabUnselected', 'muted', True),
     ]
     blocks = []
     for names, expression, custom in rules:
@@ -60,6 +62,21 @@ def theme(source):
 
 
 def cell(source):
+    # Draw inside the unused leading margin. No view, preference read, or layout pass per frame.
+    source = once(source, '    private int ventryPinTint;', """    private int ventryPinTint;
+    private final android.graphics.Paint ventryUnreadPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);""")
+    mark = '        updateHelper.updateAnimationValues();'
+    source = once(source, mark, mark + """
+        if (isDialogCell && currentDialogFolderId == 0 && !isTopic && customDialog == null
+                && drawCount && drawCount2 && !isCounterMuted() && !isHiddenInCommunity
+                && !isSelected && translationX == 0 && rightFragmentOpenedProgress == 0 && collapseOffset == 0
+                && org.telegram.makugram.VentryStyle.unreadMark(currentAccount)) {
+            final float edge = LocaleController.isRTL ? getMeasuredWidth() - dp(4) : dp(1);
+            final float center = getMeasuredHeight() * .5f;
+            ventryUnreadPaint.setColor(Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider));
+            canvas.drawRoundRect(edge, center - dp(11), edge + dp(3), center + dp(11),
+                    dp(2), dp(2), ventryUnreadPaint);
+        }""")
     # Inset ordinary row separators only. Keep full separators for the archive.
     mark = '                float y = getMeasuredHeight() - 1 - rightFragmentOffset * rightFragmentOpenedProgress;'
     source = once(source, mark, mark + '''

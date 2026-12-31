@@ -11,6 +11,7 @@ class VentryBackupTests(unittest.TestCase):
     def test_strict_codec(self):
         with tempfile.TemporaryDirectory() as work:
             subprocess.run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', work,
+                            ROOT / 'src' / PACKAGE / 'VentryShortcuts.java',
                             ROOT / 'src' / PACKAGE / 'VentryBackupData.java',
                             ROOT / 'tests' / PACKAGE / 'VentryBackupDataTest.java'], check=True)
             subprocess.run(['java', '-cp', work, 'org.telegram.makugram.VentryBackupDataTest'], check=True)

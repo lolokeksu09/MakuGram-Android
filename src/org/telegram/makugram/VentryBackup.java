@@ -44,8 +44,8 @@ public final class VentryBackup {
 
     public static void render(MakuSettingsActivity host) {
         host.label(host.tr("Что сохраняется", "What gets saved"), true);
-        host.label(host.tr("Оформление, закреплённые разделы, настройки меню, медиа и производительности.",
-                "Appearance, pinned sections, menus, media and performance settings."), false);
+        host.label(host.tr("Тема Studio, быстрые кнопки, закреплённые разделы, настройки меню, медиа и производительности.",
+                "Studio theme, shortcuts, pinned sections, menus, media and performance settings."), false);
         host.button(host.tr("Сохранить в файл", "Save to file"), () -> pick(host, EXPORT));
         host.button(host.tr("Восстановить из файла", "Restore from file"), () -> pick(host, IMPORT));
         host.label(host.tr("Приватность", "Privacy"), true);
@@ -185,9 +185,13 @@ public final class VentryBackup {
             toast(host, host.tr("Настройки уже совпадают", "Settings already match"));
             return;
         }
+        String theme = "";
+        if (values.get("studioPreset") instanceof Integer preset) {
+            theme = host.tr("Тема Studio · ", "Studio theme · ") + VentryStudioData.NAMES[preset - 1] + "\n\n";
+        }
         host.showDialog(new AlertDialog.Builder(host.getParentActivity())
                 .setTitle(host.tr("Восстановить настройки?", "Restore settings?"))
-                .setMessage(host.tr("Изменится параметров: ", "Settings to change: ") + changes.size()
+                .setMessage(theme + host.tr("Количество изменений · ", "Changes · ") + changes.size()
                         + host.tr(". Остальные настройки останутся прежними. Некоторые изменения применятся после перезапуска.",
                         ". All other settings will stay the same. Some changes take effect after restart."))
                 .setNegativeButton(android.R.string.cancel, null)
@@ -212,6 +216,8 @@ public final class VentryBackup {
                         return;
                     }
                     toast(host, host.tr("Настройки восстановлены", "Settings restored"));
+                    VentryStyle.activate(host.getCurrentAccount());
+                    org.telegram.ui.ActionBar.Theme.refreshVentryStyleIfChanged();
                     host.refreshV3();
                 }).create());
     }

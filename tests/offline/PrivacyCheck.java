@@ -281,6 +281,7 @@ public final class PrivacyCheck extends Instrumentation {
                 capturePage(directory, "STUDIO", "-glacier");
                 capturePage(directory, "STUDIO", "-glass");
                 check(!settings().contains("studioPreset"), "preview changed saved theme");
+                capturePersonalization(directory);
                 capturePage(directory, "HOME", "-compact");
                 capturePage(directory, "HOME", "-search");
                 SharedPreferences p = settings();
@@ -302,6 +303,44 @@ public final class PrivacyCheck extends Instrumentation {
                 failure = error;
             }
         });
+    }
+
+    // These samples belong to the isolated, offline instrumentation APK only.
+    private void capturePersonalization(File directory) throws Exception {
+        SharedPreferences p = settings();
+        requireOffline();
+        String buttons = "STUDIO,VAULT,INSIGHTS,UPDATES";
+        SharedPreferences.Editor seed = p.edit().putString("v21Shortcuts", buttons)
+                .putInt("v21FocusDays0", 31).putInt("v21FocusDays1", 96)
+                .putBoolean("v20FocusEnabled0", true).putBoolean("v20FocusEnabled1", true)
+                .putBoolean("v20Insights", true);
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        int[] minutes = {58, 47, 83, 27, 51, 32, 14}, opens = {19, 26, 10, 5, 21, 9, 13};
+        for (int i = 0; i < 7; i++) {
+            int j = day.get(java.util.Calendar.DAY_OF_WEEK) - 1;
+            seed.putInt("v20Day" + j, day.get(java.util.Calendar.YEAR) * 1000 + day.get(java.util.Calendar.DAY_OF_YEAR))
+                    .putLong("v20Time" + j, minutes[i] * 60_000L).putInt("v20ChatViews" + j, opens[i]);
+            day.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        }
+        seed.apply();
+        try {
+            for (String id : buttons.split(",")) {
+                View item = page(0, OWNER, "HOME").findViewWithTag("shortcut-" + id);
+                check(item != null && item.isClickable() && item.isLongClickable(), "custom button " + id);
+            }
+            check(page(1, OTHER, "HOME").findViewWithTag("shortcut-GHOST") != null, "button owner isolation");
+            capturePage(directory, "FOCUS", "-week");
+            capturePage(directory, "INSIGHTS", "-week");
+            capturePage(directory, "INSIGHTS", "-views");
+            check(!context.getSharedPreferences("makugram_user_" + OTHER, Context.MODE_PRIVATE)
+                    .contains("v20Insights"), "stats isolated");
+            report.putString("personalization", "custom shortcuts, Studio list and chat, weekdays, time and views");
+        } finally {
+            SharedPreferences.Editor reset = p.edit().remove("v21Shortcuts").remove("v21FocusDays0").remove("v21FocusDays1")
+                    .remove("v20FocusEnabled0").remove("v20FocusEnabled1").remove("v20Insights");
+            for (int i = 0; i < 7; i++) reset.remove("v20Day"+i).remove("v20Time"+i).remove("v20ChatViews"+i);
+            reset.apply();
+        }
     }
 
     // A tall viewport can expand a decorative MATCH_PARENT layer even when measuring
@@ -334,7 +373,7 @@ public final class PrivacyCheck extends Instrumentation {
 
     private void capturePage(File directory, String name, String suffix) throws Exception {
         boolean compact = "-compact".equals(suffix);
-        ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix));
+        ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix) || "-views".equals(suffix));
         if ("STUDIO".equals(name)) {
             String[] variants = {"-graphite", "-midnight", "-obsidian", "-glacier", "-glass"};
             for (int i = 0; i < variants.length; i++) {
@@ -344,6 +383,21 @@ public final class PrivacyCheck extends Instrumentation {
             }
             check(scroll.findViewWithTag("studio-preview") != null && scroll.findViewWithTag("studio-apply") != null,
                     "Studio must have a preview and an explicit apply action");
+            if ("-midnight".equals(suffix) || "-glacier".equals(suffix)) {
+                check(scroll.findViewWithTag("studio-show-chat").performClick()
+                        && scroll.findViewWithTag("studio-chat").getVisibility() == View.VISIBLE
+                        && scroll.findViewWithTag("studio-list").getVisibility() == View.INVISIBLE, "chat preview");
+                if ("-midnight".equals(suffix)) check(scroll.findViewWithTag("studio-night").performClick(), "preview lighting");
+            } else if (suffix.isEmpty()) {
+                View reset = scroll.findViewWithTag("studio-reset");
+                check(scroll.findViewWithTag("studio-preset-1").performClick() && reset.isEnabled()
+                        && reset.performClick() && !reset.isEnabled(), "revert Studio draft");
+            }
+        }
+        if ("-views".equals(suffix)) {
+            View views = scroll.findViewWithTag("insights-views"), day = scroll.findViewWithTag("insights-day-2");
+            check(views != null && views.performClick() && views.isSelected()
+                    && day != null && day.performClick() && day.isSelected(), "weekly graph selection");
         }
         if (compact) {
             View density = scroll.findViewWithTag("section-density");
@@ -494,6 +548,13 @@ public final class PrivacyCheck extends Instrumentation {
         Map<String, ?> before = prefs.getAll();
         java.util.HashMap<String,Object> fixture = new java.util.HashMap<>(before);
         fixture.put("v3Accent", 3);
+        fixture.put("v21Shortcuts", "VAULT,ACTIONS,STUDIO,GHOST");
+        fixture.put("pinnedSettingsSections", "STUDIO,VAULT,INSIGHTS,FOCUS");
+        fixture.put("studioPreset", 2);
+        fixture.put("studioRadius", 18);
+        fixture.put("studioOpacity", 88);
+        fixture.put("studioAvatar", 52);
+        fixture.put("studioMotion", 100);
         fixture.put("hiddenUsersEntriesV1", "fixture");
         fixture.put("streamerMode", true);
         fixture.put("ghostMode", true);
@@ -506,6 +567,9 @@ public final class PrivacyCheck extends Instrumentation {
                 Map<String,Object> copy = VentryBackupData.decode(stream);
                 check(Boolean.TRUE.equals(copy.get("v3Amoled")) && Integer.valueOf(3).equals(copy.get("v3Accent")),
                         "export round trip");
+                check(fixture.get("v21Shortcuts").equals(copy.get("v21Shortcuts"))
+                        && fixture.get("pinnedSettingsSections").equals(copy.get("pinnedSettingsSections"))
+                        && fixture.get("studioPreset").equals(copy.get("studioPreset")), "themed backup");
                 for (String key : new String[]{"hiddenUsersEntriesV1", "streamerMode", "ghostMode", "v3GhostUntil"})
                     check(!copy.containsKey(key), "private key in export");
                 check(Arrays.equals(bytes, VentryBackupData.encode(copy)), "stable settings export");

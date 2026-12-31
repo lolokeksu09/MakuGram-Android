@@ -143,19 +143,20 @@ public final class MakuSettingsActivity extends BaseFragment {
         super.onResume();
         resumed = true;
         VentryProfiles.watch(this);
-        if (page == Page.CONTROL || page == Page.FOCUS) refreshV3();
+        if (page == Page.CONTROL || page == Page.FOCUS || page == Page.INSIGHTS) refreshV3();
         if ((page == Page.HOME || page == Page.DESIGN) && content != null && accountValid()) {
             SharedPreferences config = MakuSettings.prefs(content.getContext(), userId);
             try {
                 VentryStyle now = VentryStyle.read(getCurrentAccount(), config);
                 if (style == null || now.black != style.black || now.index != style.index || now.glass != style.glass ||
                         now.motion != style.motion || now.haptics != style.haptics ||
+                        now.unreadMark != style.unreadMark || now.chats != style.chats || now.profile != style.profile ||
                         now.studio != style.studio || now.radiusDp != style.radiusDp ||
                         now.opacityPercent != style.opacityPercent || now.avatarDp != style.avatarDp ||
                         now.motionPercent != style.motionPercent ||
                         liteAtOpen != VentryTools.lite(content.getContext(), userId) ||
                         (page == Page.HOME && (config.getBoolean(COMPACT, false) != compactAtOpen ||
-                        !pinsAtOpen.equals(config.getString(PINS, ""))))) refreshV3();
+                        !quickAtOpen.equals(shortcutOrder(config)) || !pinsAtOpen.equals(config.getString(PINS, ""))))) refreshV3();
             } catch (ClassCastException invalid) { refreshV3(); }
         }
         VentryTools.resume(this);
@@ -230,7 +231,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
 
     private boolean compactAtOpen, liteAtOpen;
-    private String pinsAtOpen = "";
+    private String pinsAtOpen = "", quickAtOpen = "";
 
     private View populate(Context context, ScrollView scroll) {
         style = null;
@@ -882,18 +883,74 @@ public final class MakuSettingsActivity extends BaseFragment {
             .setInterpolator(new android.view.animation.OvershootInterpolator(1.25f)).start();
     }
 
+    private String shortcutOrder(SharedPreferences prefs) {
+        try {
+            String value = prefs.getString(VentryShortcuts.KEY, VentryShortcuts.DEFAULT);
+            return VentryShortcuts.valid(value) ? value : VentryShortcuts.DEFAULT;
+        } catch (ClassCastException invalid) {
+            return VentryShortcuts.DEFAULT;
+        }
+    }
+
+    private void chooseShortcut(FrameLayout container, int index, String[] titles) {
+        if (container.getParent() != content || !accountValid() || isPaused() || getParentActivity() == null ||
+                getCurrentAccount() != UserConfig.selectedAccount) return;
+        SharedPreferences prefs = MakuSettings.prefs(content.getContext(), userId);
+        String before = quickAtOpen;
+        String[] menu = java.util.Arrays.copyOf(titles, titles.length + 1);
+        menu[titles.length] = tr("Вернуть исходные кнопки", "Restore default buttons");
+        int selected = VentryShortcuts.Target.valueOf(before.split(",")[index]).ordinal();
+        showDialog(new android.app.AlertDialog.Builder(getParentActivity())
+                .setTitle(tr("Выберите действие", "Choose a shortcut"))
+                .setSingleChoiceItems(menu, selected, (dialog, choice) -> {
+                    dialog.dismiss();
+                    if (choice < 0 || choice > titles.length || container.getParent() != content || !accountValid()
+                            || isPaused() || getCurrentAccount() != UserConfig.selectedAccount
+                            || !before.equals(shortcutOrder(prefs))) return;
+                    String next = choice == titles.length ? VentryShortcuts.DEFAULT :
+                            VentryShortcuts.assign(before, index, VentryShortcuts.Target.values()[choice]);
+                    if (!next.equals(before)) {
+                        prefs.edit().putString(VentryShortcuts.KEY, next).apply();
+                        refreshV3();
+                    }
+                }).setNegativeButton(android.R.string.cancel, null).create());
+    }
+
     private FrameLayout shortcuts() {
         Context c = content.getContext();
         FrameLayout container = new FrameLayout(c);
         container.setTag("v3-quick");
         LinearLayout row = new LinearLayout(c);
         row.setBackground(round(surface(), 19, 19));
-        int[] icons = {R.drawable.msg_speed, R.drawable.msg_contact, R.drawable.msg_colors, R.drawable.msg_download};
-        String[] titles = {tr("Панель", "Actions"), tr("Режимы", "Modes"), tr("Стиль", "Style"), tr("Загрузки", "Files")};
-        Page[] pages = {null, Page.PROFILES, Page.DESIGN, Page.DOWNLOADS};
-        for (int i = 0; i < icons.length; i++) {
-            Page target = pages[i];
+        quickAtOpen = shortcutOrder(MakuSettings.prefs(c, userId));
+        String[] order = quickAtOpen.split(",");
+        VentryShortcuts.Target[] targets = VentryShortcuts.Target.values();
+        int[] icons = new int[targets.length];
+        String[] titles = new String[targets.length];
+        for (VentryShortcuts.Target target : targets) {
+            int id = target.ordinal();
+            switch (target) {
+                case CONTROL: icons[id] = R.drawable.msg_speed; titles[id] = tr("Панель", "Control"); break;
+                case GHOST: icons[id] = R.drawable.msg_stories_myhide; titles[id] = tr("Невидимка", "Ghost"); break;
+                case STUDIO: icons[id] = R.drawable.msg_colors; titles[id] = tr("Студия", "Studio"); break;
+                case ACTIONS: icons[id] = R.drawable.msg_list; titles[id] = tr("Действия", "Actions"); break;
+                case FOCUS: icons[id] = R.drawable.msg_notifications; titles[id] = tr("Фокус", "Focus"); break;
+                case VAULT: icons[id] = R.drawable.msg_secret; titles[id] = tr("Сейф", "Vault"); break;
+                case INSIGHTS: icons[id] = R.drawable.msg_stats; titles[id] = tr("За неделю", "Insights"); break;
+                case PROFILES: icons[id] = R.drawable.msg_recent; titles[id] = tr("Режимы", "Modes"); break;
+                case DESIGN: icons[id] = R.drawable.msg_customize; titles[id] = tr("Стиль", "Style"); break;
+                case DOWNLOADS: icons[id] = R.drawable.msg_download; titles[id] = tr("Загрузки", "Files"); break;
+                case UPDATES: icons[id] = R.drawable.msg_retry; titles[id] = tr("Обновления", "Updates"); break;
+                case BACKUP: icons[id] = R.drawable.msg_saved; titles[id] = tr("Копия", "Backup"); break;
+            }
+        }
+        for (int slot = 0; slot < order.length; slot++) {
+            final int index = slot;
+            VentryShortcuts.Target destination = VentryShortcuts.Target.valueOf(order[slot]);
+            int i = destination.ordinal();
+            Page target = destination == VentryShortcuts.Target.ACTIONS ? null : Page.valueOf(destination.name());
             LinearLayout tile = new LinearLayout(c);
+            tile.setTag("shortcut-" + destination.name());
             tile.setGravity(Gravity.CENTER);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setPadding(dp(1), dp(10), dp(1), dp(10));
@@ -903,10 +960,24 @@ public final class MakuSettingsActivity extends BaseFragment {
             tile.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
             TextView title = type(titles[i], 12, ink(), true);
             title.setGravity(Gravity.CENTER);
+            title.setMaxLines(2);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (android.os.Build.VERSION.SDK_INT >= 26)
+                title.setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
             title.setPadding(0, dp(4), 0, 0);
             tile.addView(title);
+            tile.setContentDescription(titles[i]);
+            tile.setOnLongClickListener(v -> { chooseShortcut(container, index, titles); return true; });
+            tile.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View v, android.view.accessibility.AccessibilityNodeInfo node) {
+                    super.onInitializeAccessibilityNodeInfo(v, node);
+                    node.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,
+                            tr("Заменить кнопку", "Change shortcut")));
+                }
+            });
             tile.setOnClickListener(v -> {
-                if (!accountValid()) return;
+                if (container.getParent() != content || !accountValid() || getCurrentAccount() != UserConfig.selectedAccount) return;
                 feedback(v);
                 animateIcon(icon);
                 if (target == null) MakuDialogs.actions(this, getCurrentAccount());
@@ -1017,6 +1088,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         styleOption(prefs, "v3Haptics", "Тактильный отклик", "Haptic feedback", true);
         label(tr("Чаты и профиль", "Chats and profile"), true);
         styleOption(prefs, "v3ChatStyle", "Стиль списка чатов", "Chat list style", true);
+        styleOption(prefs, "v21UnreadMark", "Полоска у непрочитанных чатов", "Mark unread chats at the edge", true);
         styleOption(prefs, "v3ProfileStyle", "Стиль профиля", "Profile style", true);
         label(tr("В тёмной теме чёрный фон появится при следующем открытии экрана.",
                 "In dark mode, reopen the screen to see the black background."), false);
@@ -1026,10 +1098,14 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void updates() {
         updateControls();
         label(tr("Что нового", "What's new"), true);
-        action(R.drawable.msg_colors, tr("Пять тем и предпросмотр", "Five themes and live preview"), () -> open(Page.STUDIO));
+        action(R.drawable.msg_colors, tr("Пример переписки в Studio", "Conversation preview in Studio"), () -> open(Page.STUDIO));
+        action(R.drawable.msg_recent, tr("Фокус по дням недели", "Focus by weekday"), () -> open(Page.FOCUS));
+        action(R.drawable.msg_stats, tr("Активность за неделю", "Weekly activity"), () -> open(Page.INSIGHTS));
+        action(R.drawable.msg_saved, tr("Перенос темы и кнопок", "Transfer themes and shortcuts"), () -> open(Page.BACKUP));
         action(R.drawable.msg_list, tr("Панель быстрых действий", "Quick controls"), () -> open(Page.CONTROL));
         action(R.drawable.msg_secret, tr("Блокировка чатов", "Lock chats"), () -> open(Page.VAULT));
-        action(R.drawable.msg_stats, tr("Статистика на устройстве", "On-device statistics"), () -> open(Page.INSIGHTS));
+        label(tr("Удержите любую из четырёх кнопок под логотипом VentryGram, чтобы заменить её или поменять кнопки местами.",
+                "Hold any of the four buttons under the VentryGram logo to replace or swap shortcuts."), false);
         label(tr("Удерживайте VentryGram в настройках, чтобы сразу открыть оформление или обновления.",
                  "Hold VentryGram in Settings to open Appearance or Updates."), false);
     }
@@ -1867,7 +1943,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 android.widget.Toast.LENGTH_SHORT).show();
     }
 
-    // Reuse the same 17 views. Moving one never duplicates a search result or changes a feature flag.
+    // Reuse existing views. Moving one never duplicates a search result or changes a feature flag.
     private void arrange(SharedPreferences prefs, TextView status, EditText search) {
         for (CategoryRow row : categoryRows) content.removeView(row);
         for (TextView header : groups) content.removeView(header);
@@ -1897,7 +1973,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         TextView hint = content.findViewWithTag("pin-hint");
         if (hint == null) {
-            hint = label(tr("Удерживайте раздел, чтобы закрепить или открепить его.", "Hold a section to pin or unpin it."), false);
+            hint = label(tr("Удерживайте раздел, чтобы закрепить его, или кнопку под логотипом, чтобы заменить её.", "Hold a section to pin it or a shortcut under the logo to change it."), false);
             hint.setTag("pin-hint");
             hint.setTextSize(13);
         }

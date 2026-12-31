@@ -19,9 +19,11 @@ public final class VentryBackupData {
     private static final String MAGIC = "VentryGram-settings/1\n";
     private static final String PINS = "pinnedSettingsSections";
     private static final String ACCENT = "v3Accent";
+    private static final String[] STUDIO = {"studioPreset", "studioRadius", "studioOpacity", "studioAvatar", "studioMotion"};
+    private static final int[] LOW = {1, 4, 55, 40, 0}, HIGH = {5, 28, 100, 56, 150};
     private static final int LIMIT = 16384;
     private static final Set<String> FLAGS = new TreeSet<>(Arrays.asList(
-            "v3Amoled", "v3Glass", "v3Motion", "v3Haptics", "v3ChatStyle", "v3ProfileStyle",
+            "v3Amoled", "v3Glass", "v3Motion", "v3Haptics", "v3ChatStyle", "v3ProfileStyle", "v21UnreadMark",
             "v3CleanStories", "v3CleanCompose", "v3CleanArchive", "v3CleanSearch",
             "v3Lite", "v3AutoPower", "v3HighRefresh",
             "compactSettingsSections", "compactChatList", "disableNewsFeed", "disableReactionNotifications",
@@ -45,7 +47,8 @@ public final class VentryBackupData {
     private static final Set<String> SECTIONS = new HashSet<>(Arrays.asList(
             "MESSAGES", "PRIVACY", "MODERATION", "PROFILE", "HIDDEN_DIALOGS", "APPEARANCE", "MEDIA",
             "GHOST", "STREAMER", "ABOUT", "LIVE", "FAVORITES", "SIDE", "CONTEXT", "RECENT", "NOTICES",
-            "TOOLS", "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES"));
+            "TOOLS", "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES",
+            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS"));
 
     private VentryBackupData() {}
 
@@ -56,6 +59,17 @@ public final class VentryBackupData {
         if (parts.length > 4) return false;
         for (String part : parts) if (!SECTIONS.contains(part) || !distinct.add(part)) return false;
         return true;
+    }
+
+    // Import the entire theme or none of it. V1 documents may contain the accent alone.
+    private static boolean validTheme(Map<String,?> data) {
+        int count = 0;
+        for (int i = 0; i < STUDIO.length; i++) {
+            if (!data.containsKey(STUDIO[i])) continue;
+            if (!(data.get(STUDIO[i]) instanceof Integer value) || value < LOW[i] || value > HIGH[i]) return false;
+            count++;
+        }
+        return count == 0 || count == STUDIO.length && data.containsKey(ACCENT);
     }
 
     /** Absent keys remain absent. Import must never reset other settings on the target. */
@@ -71,6 +85,13 @@ public final class VentryBackupData {
             Object value = source.get(ACCENT);
             if (!(value instanceof Integer i) || i < 0 || i > 4) throw new IllegalArgumentException("Invalid accent");
             result.put(ACCENT, value);
+        }
+        if (!validTheme(source)) throw new IllegalArgumentException("Invalid Studio theme");
+        for (String key : STUDIO) if (source.containsKey(key)) result.put(key, source.get(key));
+        if (source.containsKey(VentryShortcuts.KEY)) {
+            Object value = source.get(VentryShortcuts.KEY);
+            if (!(value instanceof String text) || !VentryShortcuts.valid(text)) throw new IllegalArgumentException("Invalid shortcuts");
+            result.put(VentryShortcuts.KEY, value);
         }
         if (source.containsKey(PINS)) {
             Object value = source.get(PINS);
@@ -110,7 +131,7 @@ public final class VentryBackupData {
         if (!text.startsWith(MAGIC) || end <= MAGIC.length() || text.charAt(end - 1) != '\n'
                 || !text.substring(end).equals(footer(text.substring(0,end)))) throw new IOException("Bad settings file");
         String[] lines = text.substring(MAGIC.length(),end - 1).split("\n",-1);
-        if (lines.length > FLAGS.size() + 2) throw new IOException("Too many entries");
+        if (lines.length > FLAGS.size() + 3 + STUDIO.length) throw new IOException("Too many entries");
         Map<String,Object> result = new LinkedHashMap<>();
         for (String line : lines) {
             int split = line.indexOf('=');
@@ -121,12 +142,17 @@ public final class VentryBackupData {
                 result.put(key, Boolean.valueOf(value));
             } else if (ACCENT.equals(key) && value.length() == 1 && value.charAt(0) >= '0' && value.charAt(0) <= '4') {
                 result.put(key, value.charAt(0) - '0');
+            } else if (Arrays.asList(STUDIO).contains(key) && value.matches("0|[1-9][0-9]{0,2}")) {
+                result.put(key, Integer.parseInt(value));
+            } else if (VentryShortcuts.KEY.equals(key) && VentryShortcuts.valid(value)) {
+                result.put(key, value);
             } else if (PINS.equals(key) && validPins(value)) {
                 result.put(key, value);
             } else {
                 throw new IOException("Unknown key or invalid type");
             }
         }
+        if (!validTheme(result)) throw new IOException("Invalid Studio theme");
         return Collections.unmodifiableMap(result);
     }
 }

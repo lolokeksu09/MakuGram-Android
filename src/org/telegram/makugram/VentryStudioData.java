@@ -36,6 +36,25 @@ final class VentryStudioData {
         return new VentryStudioData(preset, accent, DEFAULTS[preset - 1]);
     }
 
+    VentryStudioData copy() {
+        return new VentryStudioData(preset, accent, values);
+    }
+
+    boolean matches(VentryStudioData other) {
+        return preset == other.preset && accent == other.accent && java.util.Arrays.equals(values, other.values);
+    }
+
+    // Same sRGB interpolation as the native chat_outBubble in design20.py.
+    static int outgoing(int surface, int accent, boolean dark) {
+        float amount = dark ? 0.14f : 0.09f;
+        int result = 0xff000000;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int from = surface >>> shift & 255, to = accent >>> shift & 255;
+            result |= (int) (from * (1f - amount) + to * amount) << shift;
+        }
+        return result;
+    }
+
     byte[] encode() {
         return ("VentryGram Theme 1\npreset=" + preset + "\naccent=" + accent
                 + "\nradius=" + values[0] + "\nopacity=" + values[1] + "\navatar=" + values[2]
