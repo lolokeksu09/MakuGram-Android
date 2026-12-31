@@ -1,0 +1,73 @@
+"""Regression cases for short settings pages and style selection before first draw."""
+from pathlib import Path
+import tempfile
+import subprocess
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / 'src/org/telegram/makugram'
+
+class DisplayTest(unittest.TestCase):
+    def test_short_pages_start_with_controls(self):
+        source = (SRC / 'MakuSettingsActivity.java').read_text()
+        design = source.split('private void design(SharedPreferences prefs)', 1)[1].split('private void updates()', 1)[0]
+        updates = source.split('private void updates()', 1)[1].split('private TextView ghostHint', 1)[0]
+        self.assertNotIn('brand(', design + updates)
+        self.assertIn('v3-accent-', design)
+        self.assertLess(updates.index('updateControls();'), updates.index('open(Page.DESIGN)'))
+        self.assertIn('setTag("ventry-check-updates")', source)
+        self.assertIn('setTag("ventry-brand")', source)
+        self.assertNotIn('scroll.setFillViewport(true)', source)
+        for key in ['v3ProfileStyle','v3ChatStyle']:
+            self.assertRegex(design, r'styleOption\(prefs, "'+key+r'", .+, true\);')
+
+    def test_style_defaults_and_overrides(self):
+        # Compile and exercise the real snapshot reader. No Android context or Telegram account required.
+        style = (SRC / 'VentryStyle.java').read_text()
+        style = '\n'.join(line for line in style.splitlines() if not line.startswith(('import ', 'package ')))
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            (folder/'VentryStyle.java').write_text(style)
+            (folder/'Probe.java').write_text(PROBE)
+            subprocess.run(['javac', '--release', '17', 'VentryStyle.java', 'Probe.java'], cwd=work, check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'Probe'], cwd=work, check=True)
+
+PROBE = """
+class UserConfig { static int selectedAccount=0; }
+class Port120 { static long owner(int id) { return id==0?1:0; } }
+class ApplicationLoader { static Object applicationContext=new Object(); }
+class MakuSettings {
+    static SharedPreferences settings = new SharedPreferences();
+    static SharedPreferences prefs(Object c,long id){return settings;}
+}
+class SharedPreferences {
+    java.util.Map<String,Boolean> map=new java.util.HashMap<>();
+    int index=0;
+    boolean getBoolean(String key,boolean fallback){return map.getOrDefault(key,fallback);}
+    int getInt(String key,int fallback){return index;}
+}
+class Probe {
+    public static void main(String[] args) {
+        SharedPreferences p=MakuSettings.settings;
+        VentryStyle.activate(0);
+        assert VentryStyle.chats(0) && VentryStyle.profile(0) && VentryStyle.pinTint(0)!=0;
+        assert !VentryStyle.chats(1) && !VentryStyle.profile(1) && VentryStyle.pinTint(1)==0;
+        assert !VentryStyle.activeBlack() && p.map.isEmpty();
+        p.index=2;
+        p.map.put("v3ChatStyle", false);
+        VentryStyle.read(0,p);
+        assert !VentryStyle.chats(0) && VentryStyle.profile(0) && VentryStyle.pinTint(0)==0;
+        assert VentryStyle.accent(0,true)==VentryStyle.NIGHT[2];
+        assert VentryStyle.accent(0,false)==VentryStyle.DAY[2];
+        p.map.put("v3ProfileStyle", false);
+        VentryStyle.activate(0);
+        assert !VentryStyle.chats(0) && !VentryStyle.profile(0);
+        UserConfig.selectedAccount=1;
+        VentryStyle.activate(1);
+        assert !VentryStyle.chats(1) && !VentryStyle.profile(1);
+    }
+}
+"""
+
+if __name__ == '__main__':
+    unittest.main()

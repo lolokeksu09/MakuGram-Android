@@ -21,8 +21,8 @@ public final class VentryStyle {
         glass = prefs != null && prefs.getBoolean("v3Glass", true);
         motion = prefs != null && prefs.getBoolean("v3Motion", true);
         haptics = prefs != null && prefs.getBoolean("v3Haptics", true);
-        chats = prefs != null && prefs.getBoolean("v3ChatStyle", false);
-        profile = prefs != null && prefs.getBoolean("v3ProfileStyle", false);
+        chats = prefs != null && prefs.getBoolean("v3ChatStyle", true);
+        profile = prefs != null && prefs.getBoolean("v3ProfileStyle", true);
     }
 
     static VentryStyle read(int account, SharedPreferences prefs) {
@@ -46,13 +46,20 @@ public final class VentryStyle {
         VentryStyle selected = current;
         return selected != null && selected.black && selected.account == UserConfig.selectedAccount;
     }
+    public static boolean chats(int account) {
+        VentryStyle selected = current;
+        return selected.account == account && selected.chats;
+    }
     public static boolean profile(int account) {
         VentryStyle selected = current;
         return selected.account == account && selected.profile;
     }
     public static int accent(int account) {
+        return accent(account, false);
+    }
+    public static int accent(int account, boolean dark) {
         VentryStyle selected = current;
-        return DAY[selected.account == account ? selected.index : 0];
+        return (dark ? NIGHT : DAY)[selected.account == account ? selected.index : 0];
     }
     public static int pinTint(int account) {
         VentryStyle selected = current;

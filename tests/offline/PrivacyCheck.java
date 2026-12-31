@@ -258,6 +258,7 @@ public final class PrivacyCheck extends Instrumentation {
                 try {
                     requireOffline();
                     ScrollView english = settingsView(0, OWNER, name, false, false);
+                    checkFirstScreen(english, name);
                     layoutSettings(english, true);
                     checkSettingsCopy(english, name);
                     capturePage(directory, name, "");
@@ -271,6 +272,8 @@ public final class PrivacyCheck extends Instrumentation {
             try {
                 capturePage(directory, "HOME", "-dark");
                 capturePage(directory, "GHOST", "-dark");
+                capturePage(directory, "DESIGN", "-dark");
+                capturePage(directory, "UPDATES", "-dark");
                 capturePage(directory, "HOME", "-compact");
                 capturePage(directory, "HOME", "-search");
                 SharedPreferences p = settings();
@@ -294,6 +297,34 @@ public final class PrivacyCheck extends Instrumentation {
         });
     }
 
+    // A tall viewport can expand a decorative MATCH_PARENT layer even when measuring
+    // the same ScrollView as a full-page screenshot looks correct.
+    private void checkFirstScreen(ScrollView scroll, String name) {
+        if (!"UPDATES".equals(name) && !"DESIGN".equals(name) &&
+                !"ABOUT".equals(name) && !"HOME".equals(name)) return;
+        for (int height : new int[]{1920, 2860, 3168}) {
+            int width = height == 1920 ? 1080 : 1440;
+            scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            scroll.layout(0, 0, width, height);
+            View banner = scroll.findViewWithTag("ventry-brand");
+            if ("HOME".equals(name) || "ABOUT".equals(name)) {
+                check(banner != null && banner.getHeight() > 0 && banner.getHeight() < height / 3,
+                        "oversize brand on " + name);
+            } else {
+                check(banner == null, "decorative header on " + name);
+                String tag = "DESIGN".equals(name) ? "v3-accent-0" : "ventry-check-updates";
+                View control = scroll.findViewWithTag(tag);
+                check(control != null && control.isClickable() && control.getHeight() > 0,
+                        "missing first action on " + name);
+                android.graphics.Rect bounds = new android.graphics.Rect();
+                control.getDrawingRect(bounds);
+                scroll.offsetDescendantRectToMyCoords(control, bounds);
+                check(bounds.top >= 0 && bounds.bottom < height / 2, "first action off screen on " + name);
+            }
+        }
+    }
+
     private void capturePage(File directory, String name, String suffix) throws Exception {
         boolean compact = "-compact".equals(suffix);
         ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix));
@@ -314,6 +345,7 @@ public final class PrivacyCheck extends Instrumentation {
             check(found, "AMOLED category hit");
         }
         try {
+            if (!"-search".equals(suffix)) checkFirstScreen(scroll, name);
             layoutSettings(scroll, true);
             checkSettingsCopy(scroll, name);
             check(((ViewGroup) scroll.getChildAt(0)).getChildCount() != 0, "empty settings page " + name);

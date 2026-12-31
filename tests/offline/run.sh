@@ -71,7 +71,7 @@ pages=(
   home ghost streamer hidden_dialogs mask_users full_users legacy_hidden_dialogs privacy
   messages notices media recent appearance context profile moderation about credits
   profiles design clean backup downloads diagnostics performance updates
-  home-dark ghost-dark home-compact home-amoled home-search profiles-timed
+  home-dark ghost-dark design-dark updates-dark home-compact home-amoled home-search profiles-timed
 )
 for page in "${pages[@]}"; do
   "${device[@]}" exec-out run-as dev.ventry.makugram.web cat "files/ventry-ui/$page.png" > "$work/ventry-ui/$page.png"
@@ -90,7 +90,7 @@ for image in directory.glob('*.png'):
         raise SystemExit('Unexpected screenshot size: ' + image.name)
     print(image.name, width, height)
     sizes[image.stem] = height
-for page in ('home','ghost'):
+for page in ('home','ghost','design','updates'):
     if (directory/(page+'-dark.png')).read_bytes() == (directory/(page+'.png')).read_bytes():
         raise SystemExit('Dark palette did not change ' + page)
 for page, baseline in [('home-amoled', 'home-dark'), ('profiles-timed', 'profiles'), ('home-search', 'home')]:

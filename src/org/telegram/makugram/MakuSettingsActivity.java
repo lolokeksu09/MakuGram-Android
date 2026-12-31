@@ -221,7 +221,6 @@ public final class MakuSettingsActivity extends BaseFragment {
             @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
         ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
         return populate(context, scroll);
     }
 
@@ -965,7 +964,6 @@ public final class MakuSettingsActivity extends BaseFragment {
         });
     }
     private void design(SharedPreferences prefs) {
-        brand(tr("Оформление", "Appearance"));
         label(tr("Цвет акцента", "Accent color"), true);
         String[] names = {tr("Индиго", "Indigo"), tr("Ирис", "Iris"), tr("Ягода", "Berry"),
                 tr("Янтарь", "Amber"), tr("Бирюза", "Teal")};
@@ -999,19 +997,19 @@ public final class MakuSettingsActivity extends BaseFragment {
         styleOption(prefs, "v3Motion", "Анимация значков", "Animate icons", true);
         styleOption(prefs, "v3Haptics", "Тактильный отклик", "Haptic feedback", true);
         label(tr("Чаты и профиль", "Chats and profile"), true);
-        styleOption(prefs, "v3ChatStyle", "Стиль списка чатов", "Chat list style", false);
-        styleOption(prefs, "v3ProfileStyle", "Стиль профиля", "Profile style", false);
+        styleOption(prefs, "v3ChatStyle", "Стиль списка чатов", "Chat list style", true);
+        styleOption(prefs, "v3ProfileStyle", "Стиль профиля", "Profile style", true);
         label(tr("В тёмной теме чёрный фон появится при следующем открытии экрана.",
                 "In dark mode, reopen the screen to see the black background."), false);
         button(tr("Скрыть элементы интерфейса", "Hide interface elements"), () -> open(Page.CLEAN));
     }
 
     private void updates() {
-        brand(null);
-        label(tr("Что нового", "What's new"), true);
-        action(R.drawable.msg_recent, tr("Таймер невидимки", "Ghost mode timer"), () -> open(Page.PROFILES));
-        action(R.drawable.msg_customize, tr("Цвет акцента и чёрный фон", "Accent color and black background"), () -> open(Page.DESIGN));
         updateControls();
+        label(tr("Что нового", "What's new"), true);
+        action(R.drawable.msg_customize, tr("Новый вид чатов и профиля", "New chat list and profile style"), () -> open(Page.DESIGN));
+        label(tr("Удерживайте VentryGram в настройках, чтобы сразу открыть оформление или обновления.",
+                 "Hold VentryGram in Settings to open Appearance or Updates."), false);
     }
 
     private TextView ghostHint(String text) {
@@ -1118,14 +1116,14 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void updateControls() {
         label(tr("Обновления", "Updates"), true);
         instant("autoUpdate", false, "Проверять раз в сутки", "Check daily");
-        action(R.drawable.msg_retry, tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this,true));
+        action(R.drawable.msg_retry, tr("Проверить обновления", "Check for updates"), () -> PortUpdater.check(this,true))
+                .setTag("ventry-check-updates");
         action(R.drawable.msg_download, tr("Обновить из файла", "Update from file"), () -> PortUpdater.pick(this));
         label(tr("Загрузка и установка требуют подтверждения.",
                  "Downloads and installation require your confirmation."), false);
     }
 
     private void showCredits() {
-        brand(tr("Открытый код", "Open source"));
         label(tr("Лицензия", "License"), true);
         action(R.drawable.msg_openin, "GNU GPL v3", () -> openAboutLink("https://www.gnu.org/licenses/gpl-3.0.html"));
         label(tr("Исходный код", "Source code"), true);
@@ -1628,7 +1626,11 @@ public final class MakuSettingsActivity extends BaseFragment {
         if (style != null && style.index != 0)
             banner.setColorFilter(new android.graphics.PorterDuffColorFilter(
                     (VentryStyle.DAY[style.index] & 0x00ffffff) | 0x9a000000, android.graphics.PorterDuff.Mode.SRC_ATOP));
-        identity.setMinimumHeight(dp(subtitle == null ? 90 : 108));
+        identity.setTag("ventry-brand");
+        // Decorative MATCH_PARENT layers must not determine a ScrollView child's height.
+        float scale = content.getResources().getConfiguration().fontScale;
+        int bannerHeight = dp((subtitle == null ? 88 : 108)
+                + Math.round(Math.max(0f, Math.min(1f, scale - 1f)) * (subtitle == null ? 38 : 56)));
         if (page == Page.HOME) {
             identity.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),
                     banner, round(Color.WHITE, 22, 22)));
@@ -1644,6 +1646,10 @@ public final class MakuSettingsActivity extends BaseFragment {
         words.setPaddingRelative(dp(21), dp(18), dp(12), dp(18));
         TextView name = type("VentryGram", 28, Color.WHITE, true);
         name.setLetterSpacing(-0.035f);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (android.os.Build.VERSION.SDK_INT >= 26)
+            name.setAutoSizeTextTypeUniformWithConfiguration(16, 28, 1, android.util.TypedValue.COMPLEX_UNIT_DIP);
         words.addView(name);
         if (page == Page.HOME) {
             android.graphics.drawable.Drawable arrow = content.getContext().getDrawable(R.drawable.settings_arrow).mutate();
@@ -1684,7 +1690,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         column.addView(words, new LinearLayout.LayoutParams(0, -2, 0.72f));
         column.setWeightSum(1f);
         identity.addView(column, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, bannerHeight);
         layout.bottomMargin = dp(12);
         content.addView(identity, layout);
         return identity;
@@ -1998,7 +2004,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         b.setOnClickListener(v -> { feedback(v); callback.run(); });
         content.addView(b, controlLayout());
     }
-    private void action(int icon, String text, Runnable callback) {
+    private Button action(int icon, String text, Runnable callback) {
         Button b = new Button(content.getContext());
         b.setAllCaps(false);
         b.setText(text);
@@ -2019,6 +2025,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         b.setCompoundDrawablesRelative(glyph, null, null, null);
         b.setOnClickListener(v -> { feedback(v); callback.run(); });
         content.addView(b, controlLayout());
+        return b;
     }
 
     CheckBox toggle(String text, boolean checked) {

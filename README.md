@@ -1,4 +1,4 @@
-# VentryGram 1.0 для Android
+# VentryGram 1.0.1 для Android
 
 Неофициальный клиент Ventry Lab на основе Telegram Android 13.5.0. [Базовая версия и видеоредактор](PORT_099.md).
 
@@ -6,9 +6,13 @@
 
 В настройках VentryGram можно искать функции на русском и английском языках. Удерживайте строку для закрепления или открепления раздела. До четырёх закреплений хранятся локально для каждого аккаунта.
 
+## Оформление
+
+Удерживайте карточку VentryGram в настройках Telegram, чтобы перейти сразу к оформлению или обновлениям. На обеих страницах кнопки доступны сверху. Цвет акцента применяется к созданию чата и собственному профилю. Стиль чатов и профиля можно отключить по отдельности. Ранее выбранные переключатели сохраняются.
+
 ## Установка и обновление
 
-Откройте подписанный файл `VentryGram-1.0-arm64.apk` через установщик Android. Если у вас VentryGram 3.0.0–3.0.3 с тем же сертификатом, выберите «Обновить». Удалять приложение и очищать данные не нужно. Старый встроенный установщик распознаёт только версии из трёх чисел.
+Откройте подписанный файл `VentryGram-1.0.1-arm64.apk` через установщик Android. Если у вас VentryGram 1.0 или 3.0.0–3.0.3 с тем же сертификатом, выберите «Обновить». Удалять приложение и очищать данные не нужно. Старый встроенный установщик распознаёт только версии из трёх чисел.
 
 В версии 1.0 сохранились пакет `dev.ventry.gram.web`, подпись владельца и настройки. Номер сборки Android продолжает расти. Встроенный обновлятор понимает номера вида `1.1` и `1.0.1` и учитывает, что четыре сборки 3.0.0–3.0.3 вышли до 1.0.
 
@@ -417,7 +421,7 @@ Port 078 replaces account-key discovery with the single dedicated public Ed25519
 
 The CI preview contains no owner's Telegram app data. For an isolated ARM64 build
 without running emulators, use the tags `[ventry-arm64] [maku-preview]` on a push
-to the port branch. The existing emulator and acceptance modes remain separate.
+to the port branch. Add `[ventry-ui17]` to check the settings on a single disconnected Android 17 emulator in parallel. This uses synthetic local accounts. The existing emulator and acceptance modes remain separate.
 Check the artifact digest against the expected source revision. Use the preview matching the VentryGram package name and verify its version code exceeds the installed one. Use Python 3.11+
 with `cryptography`, JDK 17, and Android build-tools 36.0.0 on PATH outside CI.
 Keep all private files and output outside Git.

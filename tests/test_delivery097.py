@@ -12,7 +12,7 @@ import login097
 
 
 class Delivery(unittest.TestCase):
-    def config(self, apk=False, sealed=False, acceptance=False, emulator=False, preview=False, leg="normal"):
+    def config(self, apk=False, sealed=False, acceptance=False, emulator=False, preview=False, leg="normal", android17=False):
         workflow=(ROOT/'.github/workflows/android-debug.yml').read_text()
         block=workflow.split('      - name: Check configuration availability',1)[1]
         script=textwrap.dedent(block.split('        run: |\n',1)[1].split('      - name:',1)[0])
@@ -22,8 +22,15 @@ class Delivery(unittest.TestCase):
                 'GITHUB_EVENT_NAME':'push','GITHUB_REF':'refs/heads/port/026-forward-without-author',
                 'GITHUB_OUTPUT':str(output),'PORT_APK':str(apk).lower(),'PORT_HANDOFF':str(sealed).lower(),
                 'PORT_EMULATOR':str(emulator).lower(),'PORT_ACCEPTANCE':str(acceptance).lower(),
-                'PORT_PREVIEW':str(preview).lower(),'PORT_LEG':leg})
+                'PORT_PREVIEW':str(preview).lower(),'PORT_LEG':leg,'PORT_ANDROID17_ONLY':str(android17).lower()})
             return result.returncode,dict(l.split('=',1) for l in output.read_text().splitlines())
+
+    def test_android17_only_isolated_from_owner_build(self):
+        rc, lab = self.config(apk=True, preview=True, android17=True, leg='emulator')
+        self.assertEqual((rc,lab), (0,dict(upload='false',mode='emulator-test',abi='x86_64',
+                          compile_only='false',preview='true',android17_only='true')))
+        self.assertNotEqual(self.config(android17=True,leg='emulator')[0],0)
+        self.assertNotIn('android17_only', self.config(apk=True, preview=True)[1])
 
     def test_isolated_download(self):
         rc,out=self.config(apk=True)
