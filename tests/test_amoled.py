@@ -50,9 +50,11 @@ class Chat {
 STUBS = """
 class SharedPreferences {
     boolean amoled;
-    int studio;
+    int studio, clock;
     boolean getBoolean(String name,boolean fallback){return name.equals("v3Amoled") ? amoled : fallback;}
-    int getInt(String name,int fallback){return name.equals("studioPreset") ? studio : fallback;}
+    int getInt(String name,int fallback){
+        return name.equals("studioPreset") ? studio : name.equals("studioClock") ? clock : fallback;
+    }
 }
 class ApplicationLoader {static Object applicationContext=new Object();}
 class Port120 {static long owner(int account){return account+1;}}
@@ -102,11 +104,33 @@ class Test extends Theme {
             assert p.getColor(key_chat_inBubble)==0xffffffff;
             UserConfig.selectedAccount=0;
         }
+        // Plain mode draws incoming text directly over the chat background.
+        int plain=key_chat_compact_background;
+        assert p.getColor(plain)==0xff000000 : "Plain background is not black";
+        assert p.getColor(key_chat_compact_backgroundGradient)==0;
+        for (int role : new int[]{key_chat_compact_outSecondaryText,key_chat_compact_inAudioDuration,
+                key_chat_compact_outCheck,key_chat_compact_outAccent,key_chat_compact_topicSeparatorText}) {
+            assert luma(p.getColor(role))/luma(p.getColor(key_chat_compact_outBackground))>=4.5 : role;
+        }
+        for (int i=0;i<3;i++) {
+            MakuSettings.p.clock=i;
+            chat.onFragmentCreate();
+            int time=VentryStyle.clock(0,0xffbdc4d2,true);
+            int check=VentryStyle.clock(0,VentryStyle.accent(0,true),true);
+            for(int k:new int[]{key_chat_inTimeText,key_chat_outTimeText,key_chat_compact_outTimeText,
+                    key_chat_compact_inTimeText}) assert p.getColor(k)==time && getCurrentColor(k)==time;
+            for(int k:new int[]{key_chat_outSentCheck,key_chat_outSentCheckRead,key_chat_compact_outCheck})
+                assert p.getColor(k)==check && getCurrentColor(k)==check;
+        }
+        dark=false;
+        assert p.getColor(plain)==0xffffffff;
+        dark=true;
         MakuSettings.p.amoled=false;
         for(int studio=0;studio<=5;studio++){
             MakuSettings.p.studio=studio;
             chat.onFragmentCreate();
             assert ventryAmoledChat()==(studio==3);
+            assert p.getColor(plain)==(studio==3?0xff000000:0xffffffff);
         }
     }
 }
@@ -116,6 +140,10 @@ class Test extends Theme {
 class AmoledTest(unittest.TestCase):
     def test_light_channel_over_dark_app(self):
         names = [name for group in (amoled.ROLES, amoled.PANELS) for role in group.values() for name in role.split()]
+        # These keys exist in Telegram even if the override is accidentally removed.
+        names.extend(k for k in ("chat_compact_background", "chat_compact_backgroundGradient",
+                "chat_compact_outSecondaryText","chat_compact_inAudioDuration","chat_compact_outCheck",
+                "chat_compact_outAccent","chat_compact_topicSeparatorText") if k not in names)
         keys = '\n'.join('static final int key_' + name + ' = colorsCount++;' for name in names)
         generated = amoled.theme(THEME.replace('KEYS', keys)) + amoled.chat(CHAT)
         generated = generated.replace(amoled.STYLE, 'VentryStyle').replace('org.telegram.messenger.UserConfig', 'UserConfig')

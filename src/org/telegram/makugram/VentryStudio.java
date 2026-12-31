@@ -828,16 +828,19 @@ final class VentryStudio {
             divider.setBackgroundColor((ink & 0x00ffffff) | 0x20000000);
             paint(badge, accent, 24);
             badge.setTextColor(previewDark ? 0xff09101e : Color.WHITE);
-            paint(incoming, surface, draft.inBubble);
+            boolean amoled = previewDark && active.usesBlack(draft.preset);
+            paint(incoming, amoled ? VentryStyle.AMOLED_IN : surface, draft.inBubble);
             paint(line, accent, 2);
-            paint(outgoing, VentryStudioData.outgoing(surface, accent, previewDark), draft.outBubble);
+            paint(outgoing, amoled ? VentryStyle.AMOLED_OUT :
+                    VentryStudioData.outgoing(surface, accent, previewDark), draft.outBubble);
             LayoutParams gap = (LayoutParams) outgoing.getLayoutParams();
             int margin = dp(6 + draft.spacing);
             if (gap.topMargin != margin) {
                 gap.topMargin = margin;
                 outgoing.setLayoutParams(gap);
             }
-            int clock = draft.clock == 2 ? ink : draft.clock == 1 ? accent : tone(VentryStyle.MUTED);
+            int clock = draft.clock == 2 ? ink : draft.clock == 1 ? accent :
+                    amoled ? VentryStyle.AMOLED_MUTED : tone(VentryStyle.MUTED);
             received.setTextColor(clock);
             if (delivery.getCurrentTextColor() != clock || !Integer.valueOf(accent).equals(delivery.getTag())) {
                 delivery.setTextColor(clock);

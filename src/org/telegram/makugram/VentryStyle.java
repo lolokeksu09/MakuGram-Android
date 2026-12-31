@@ -7,6 +7,8 @@ import org.telegram.messenger.UserConfig;
 
 /** The draw path uses an immutable snapshot, updated when the account resumes or its settings change. */
 public final class VentryStyle {
+    // Shared by Telegram's native chat palette and the Studio preview.
+    public static final int AMOLED_IN = 0xff14161c, AMOLED_OUT = 0xff253454, AMOLED_MUTED = 0xffbdc4d2;
     static final int[] DAY = {0xff294fca, 0xff7840bb, 0xffa02e5b, 0xff924219, 0xff006272};
     static final int[] NIGHT = {0xffa4baff, 0xffceafff, 0xffffa7cd, 0xffffbc89, 0xff79dde9};
     // A matched pair per finish. Preserve Telegram's day/night schedule and contrast of
@@ -90,8 +92,10 @@ public final class VentryStyle {
     /** AMOLED is also the dark finish of the Obsidian preset. No I/O while drawing. */
     public static boolean darkChatRequested() {
         VentryStyle s = current;
-        return s != null && (s.black || s.studio == 3) && s.account == UserConfig.selectedAccount;
+        return s != null && s.account == UserConfig.selectedAccount && s.usesBlack(s.studio);
     }
+
+    boolean usesBlack(int preset) { return black || preset == 3; }
 
     public static boolean chats(int account) {
         VentryStyle selected = current;
