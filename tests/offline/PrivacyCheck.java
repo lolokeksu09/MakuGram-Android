@@ -480,11 +480,31 @@ public final class PrivacyCheck extends Instrumentation {
             check(scroll.findViewWithTag("section-expand").performClick(), "expand all settings");
         }
         if ("CONTEXT".equals(name)) {
+            check(scroll.findViewWithTag("v33-menu-first").isClickable(), "priority action");
             View row = scroll.findViewWithTag("menuHide3");
             View heading = scroll.findViewWithTag("menu-heading");
             check(row.getVisibility() == View.VISIBLE && heading.performClick()
                     && row.getVisibility() == View.GONE && heading.performClick()
                     && row.getVisibility() == View.VISIBLE, "context menu group");
+            EditText menuSearch = scroll.findViewWithTag("menu-filter");
+            View reply = scroll.findViewWithTag("menuHide8");
+            View batch = scroll.findViewWithTag("menu-batch-0");
+            CheckBox hidden = scroll.findViewWithTag("menu-only-hidden");
+            check(!menuSearch.isSaveEnabled() && !hidden.isChecked() && batch.isClickable(), "menu filter defaults");
+            menuSearch.setText("Копировать");
+            check(row.getVisibility() == View.VISIBLE && reply.getVisibility() == View.GONE
+                    && batch.getVisibility() == View.GONE, "filter visible actions and suspend bulk editing");
+            menuSearch.setText("");
+            check(hidden.performClick() && row.getVisibility() == View.GONE && hidden.performClick()
+                    && row.getVisibility() == View.VISIBLE && batch.getVisibility() == View.VISIBLE,
+                    "hidden actions filter and group restore");
+            report.putString("menu33", "filter, hidden actions, visible group controls");
+        }
+        if ("DIAGNOSTICS".equals(name) && android.os.Build.VERSION.SDK_INT >= 24) {
+            check(scroll.findViewWithTag("diagnostics-measure").isClickable(), "window frame probe");
+        }
+        if ("BACKUP".equals(name)) {
+            check(scroll.findViewWithTag("back-recovery") != null, "restore point");
         }
         if ("SUPPORT".equals(name)) {
             EditText input = scroll.findViewWithTag("support-text");
@@ -495,6 +515,7 @@ public final class PrivacyCheck extends Instrumentation {
             check(scroll.findViewWithTag("support-preview").isClickable(), "report review");
         }
         if ("DOWNLOADS".equals(name)) {
+            check(scroll.findViewWithTag("downloads-budget").isClickable(), "smart cache budget");
             check(scroll.findViewWithTag("downloads-gallery") != null, "media discovery control");
             View rate = scroll.findViewWithTag("downloads-bandwidth");
             check(rate != null && rate.isClickable(), "document rate control");
@@ -505,6 +526,7 @@ public final class PrivacyCheck extends Instrumentation {
             check(privacy != null && privacy.isChecked(), "recents private by default");
         }
         if ("UPDATES".equals(name)) {
+            check(scroll.findViewWithTag("v33-version") != null, "current release notes");
             check(scroll.findViewWithTag("v32-history") != null && scroll.findViewWithTag("v32-version") != null, "version notes");
         }
         if ("GHOST".equals(name)) {
@@ -512,6 +534,8 @@ public final class PrivacyCheck extends Instrumentation {
         }
         if ("WORKSPACE".equals(name)) {
             check(scroll.findViewWithTag("v32-feed") != null && scroll.findViewWithTag("v32-media") != null, "feed and gallery");
+            check(scroll.findViewWithTag("v33AutoTranslate").isClickable(), "chat translation preferences");
+            report.putString("tools33", "auto-translate, cache budget, recovery, priority and 3.3 controls");
             report.putString("tools32", "feed, media and account controls");
             for (String tag : new String[]{"v30Swipe", "v30Tap", "v30Work.translator", "v30Work.target", "v30Work.hold", "v31-search", "v31-subscriptions"}) {
                 View option = scroll.findViewWithTag(tag);
@@ -530,6 +554,7 @@ public final class PrivacyCheck extends Instrumentation {
             }
             check(scroll.findViewWithTag("studio-preview") != null && scroll.findViewWithTag("studio-apply") != null,
                     "Studio must have a preview and an explicit apply action");
+            check(scroll.findViewWithTag("studio-glass-mode").isClickable(), "glass selector");
             if (denseList || compactList) {
                 android.widget.Button lighting = scroll.findViewWithTag("studio-night");
                 check(lighting != null && "День".contentEquals(lighting.getText())
@@ -557,6 +582,19 @@ public final class PrivacyCheck extends Instrumentation {
                 check(scroll.findViewWithTag("studio-show-chat").performClick()
                         && scroll.findViewWithTag("studio-chat").getVisibility() == View.VISIBLE
                         && scroll.findViewWithTag("studio-list").getVisibility() == View.INVISIBLE, "chat preview");
+                check(scroll.findViewWithTag("studio-message-editor").getVisibility() == View.VISIBLE,
+                        "message editor visible");
+                android.widget.SeekBar radius = scroll.findViewWithTag("studio-geometry-0");
+                android.graphics.drawable.GradientDrawable bubble = (android.graphics.drawable.GradientDrawable)
+                        scroll.findViewWithTag("studio-incoming").getBackground();
+                int before = radius.getProgress();
+                float oldRadius = bubble.getCornerRadius();
+                radius.setProgress(before == 3 ? 8 : 3);
+                check(bubble.getCornerRadius() != oldRadius && !settings().contains("studioInBubble"),
+                        "live geometry without saving");
+                radius.setProgress(before);
+                check(bubble.getCornerRadius() == oldRadius, "restore message geometry");
+                report.putString("studio33", "live message radius, revert, glass selector");
                 if ("-midnight".equals(suffix)) {
                     check(previewColor(scroll, "studio-incoming") == 0xff211c35
                             && previewColor(scroll, "studio-outgoing") == 0xff123947, "independent chat tints");
@@ -643,6 +681,7 @@ public final class PrivacyCheck extends Instrumentation {
         LinearLayout home = page(0, OWNER, "HOME");
         ArrayList<LinearLayout> categories = categories(home);
         check(categories.size() == 32, "category count");
+        check(home.findViewWithTag("section-jump").isClickable(), "section index");
         for (int i = 0; i < categories.size(); i++)
             check((categories.get(i).getVisibility() == View.VISIBLE) == (i < 6), "initial group " + i);
         for (int i = 1; i <= 7; i++) {
@@ -757,6 +796,10 @@ public final class PrivacyCheck extends Instrumentation {
         fixture.put("studioOpacity", 88);
         fixture.put("studioAvatar", 52);
         fixture.put("studioMotion", 100);
+        fixture.put("studioGlassMode", 1);
+        fixture.put("v33MenuPriority", 5);
+        fixture.put("v30DownloadWifi", true);
+        fixture.put("v30Snapshot5", "private");
         fixture.put("hiddenUsersEntriesV1", "fixture");
         fixture.put("streamerMode", true);
         fixture.put("ghostMode", true);
@@ -774,6 +817,10 @@ public final class PrivacyCheck extends Instrumentation {
                         && fixture.get("studioPreset").equals(copy.get("studioPreset")), "themed backup");
                 for (String key : new String[]{"hiddenUsersEntriesV1", "streamerMode", "ghostMode", "v3GhostUntil"})
                     check(!copy.containsKey(key), "private key in export");
+                check(Integer.valueOf(1).equals(copy.get("studioGlassMode"))
+                        && Integer.valueOf(5).equals(copy.get("v33MenuPriority"))
+                        && Boolean.TRUE.equals(copy.get("v30DownloadWifi")) && !copy.containsKey("v30Snapshot5"),
+                        "3.3 portable settings");
                 check(Arrays.equals(bytes, VentryBackupData.encode(copy)), "stable settings export");
             }
         } finally {

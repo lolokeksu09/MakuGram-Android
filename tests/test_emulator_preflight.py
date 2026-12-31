@@ -103,14 +103,17 @@ class StartupContractTest(unittest.TestCase):
         if args == ("pidof", smoke.PACKAGE):
             self.pid_reads += 1
             return "4321" if self.restart and self.pid_reads > 1 else self.pid
-        if args == ("uiautomator", "dump", "/sdcard/maku-smoke.xml"):
+        if args[:2] == ("uiautomator", "dump"):
+            self.assertRegex(args[2],r"^/sdcard/maku-dev[.]ventry[.](?:maku)?gram[.]web-[012][.]xml$")
+            self.last_dump = args[2]
             return "UI hierchary dumped"
         raise AssertionError("Unexpected shell command: " + repr(args))
 
     def adb(self, *args, timeout=30):
         if args == ("install", "--no-incremental", str(self.apk)):
             return self.install
-        if args == ("exec-out", "cat", "/sdcard/maku-smoke.xml"):
+        if args[:2] == ("exec-out", "cat"):
+            self.assertEqual(args[2],self.last_dump)
             return self.ui
         if args == ("exec-out", "screencap", "-p"):
             return self.screenshot
@@ -133,6 +136,20 @@ class StartupContractTest(unittest.TestCase):
     def test_successful_fixture_path(self):
         self.run_smoke()
         self.assertEqual(self.pid_reads, 2)
+
+    def test_retry_stale_ui_not_process(self):
+        real = self.adb
+        captures = []
+        def read(*args, **kwargs):
+            if args[:2] == ("exec-out", "cat"):
+                captures.append(args[2])
+                if len(captures)==1:
+                    return b'<hierarchy><node package="other"/></hierarchy>'
+            return real(*args, **kwargs)
+        self.adb=read
+        self.run_smoke()
+        self.assertEqual(len(set(captures)),2)
+        self.assertEqual(self.pid_reads,3)
 
     def test_preview_requires_both_packages_to_coexist(self):
         alt = smoke.PREVIEW_PACKAGE

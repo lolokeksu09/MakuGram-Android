@@ -126,7 +126,10 @@ public final class SettingsCategorySearch {
     }
 
     public static boolean matches(String label, CharSequence query) {
-        Query parsed = new Query(query);
+        return matchesQuery(label, new Query(query));
+    }
+
+    static boolean matchesQuery(String label, Query parsed) {
         if (parsed.text.isEmpty()) return true;
         return label != null && parsed.rank(normalize(label), null) >= 0;
     }

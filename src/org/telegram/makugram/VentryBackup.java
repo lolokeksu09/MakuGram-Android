@@ -34,7 +34,7 @@ public final class VentryBackup {
     private static final int EXPORT = 21824, IMPORT = 21825, VERIFY = 21826, LOCAL = -1, RESET = -2;
     private static final String AUTO = "v30AutoBackup", COPY = "v30Snapshot", STAMP = "v30SnapshotDate";
     private static final String TITLE = "v30PresetTitle";
-    private static final int PRESETS = 3, NEWEST = 3, OLDER = 4;
+    private static final int PRESETS = 3, NEWEST = 3, OLDER = 4, RECOVERY = 5;
     private static final long DAILY = 86_400_000L;
     // Access only on the main thread. An operation is bound to the exact page that started it.
     private static final WeakHashMap<MakuSettingsActivity, Session> pending = new WeakHashMap<>();
@@ -95,6 +95,10 @@ public final class VentryBackup {
             int slot = i;
             host.button(title(host, p, slot), () -> slot(host, p, slot));
         }
+        host.label(host.tr("Точка восстановления", "Restore point"), true).setTag("back-recovery");
+        host.label(host.tr("Перед восстановлением или сбросом на устройстве сохраняется одна предыдущая конфигурация. Её можно вернуть даже после перезапуска.",
+                "The last configuration is saved on this device before a restore or reset. You can recover it even after restarting."), false);
+        if (p.contains(COPY + RECOVERY)) host.button(title(host,p,RECOVERY), () -> slot(host,p,RECOVERY));
         host.label(host.tr("Сброс настроек", "Reset settings"), true).setTag("back-reset");
         host.button(host.tr("Выбрать разделы для сброса", "Choose sections to reset"), () -> {
             if (!active(host) || pending.containsKey(host)) return;
@@ -130,7 +134,8 @@ public final class VentryBackup {
     private static String title(MakuSettingsActivity host, SharedPreferences p, int slot) {
         Date date = new Date(p.getLong(STAMP + slot, 0));
         Context context = host.content.getContext();
-        return p.getString(TITLE + slot, host.tr("Автокопия", "Automatic backup")) + "  ·  "
+        return (slot == RECOVERY ? host.tr("До изменения", "Before change") :
+                p.getString(TITLE + slot, host.tr("Автокопия", "Automatic backup"))) + "  ·  "
                 + android.text.format.DateFormat.getDateFormat(context).format(date) + "  "
                 + android.text.format.DateFormat.getTimeFormat(context).format(date);
     }
@@ -407,6 +412,11 @@ public final class VentryBackup {
             }
             if (delta.isEmpty()) return;
             SharedPreferences.Editor editor = p.edit();
+            // One SharedPreferences transaction: a restore point cannot lag behind the imported values.
+            if (!undo && !edit.before.isEmpty()) {
+                String recovery = new String(VentryBackupData.encode(edit.before), StandardCharsets.US_ASCII);
+                editor.putString(COPY + RECOVERY, recovery).putLong(STAMP + RECOVERY, System.currentTimeMillis());
+            }
             for (Map.Entry<String,Object> item : delta.entrySet()) {
                 Object value = item.getValue();
                 if (value == null) editor.remove(item.getKey());
@@ -468,6 +478,9 @@ public final class VentryBackup {
         if (value == null) return host.tr("по умолчанию", "default");
         if (value instanceof Boolean b) return b ? host.tr("вкл.", "on") : host.tr("выкл.", "off");
         if (value instanceof Integer i) {
+            if ("v33MenuPriority".equals(key)) return VentryPriority.label(host,i);
+            if ("studioGlassMode".equals(key)) return i == 0 ? "Liquid Glass" :
+                    i == 1 ? host.tr("Матовое", "Frosted") : host.tr("Сплошной фон", "Solid");
             if ("studioPreset".equals(key)) return VentryStudioData.NAMES[i - 1];
             if ("studioHex".equals(key)) return i < 0 ? host.tr("палитра", "palette") : String.format(Locale.ROOT, "#%06X", i);
             if ("studioOpacity".equals(key) || "studioMotion".equals(key)) return i + "%";
@@ -599,6 +612,9 @@ public final class VentryBackup {
             case "studioTight": return host.tr("Плотность списка", "List density");
             case "v21Shortcuts": return host.tr("Быстрые кнопки", "Shortcuts");
             case "v21UnreadMark": return host.tr("Полоска у непрочитанных чатов", "Mark unread chats at the edge");
+            case "v33MenuPriority": return host.tr("Первое действие", "First action");
+            case "studioGlassMode": return host.tr("Стиль стекла", "Glass style");
+            case "v30DownloadWifi": return host.tr("Загрузка по Wi-Fi или кабелю", "Wi-Fi or Ethernet downloads");
             case "v3Accent": return host.tr("Акцент", "Accent");
             case "v3Amoled": return host.tr("Чёрный фон AMOLED", "AMOLED black");
             case "v3AutoPower": return host.tr("Энергосбережение", "Power saving");

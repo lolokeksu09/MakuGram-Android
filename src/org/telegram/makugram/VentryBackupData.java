@@ -25,14 +25,15 @@ public final class VentryBackupData {
     private static final String[] EXTRAS = {"studioHex", "studioShape", "studioTabs", "studioTight",
             "studioInBubble", "studioOutBubble", "studioSpacing", "studioProfileMini", "studioClock",
             "studioInTint", "studioOutTint", "studioNavTint", "studioPreviewSize", "studioRowGap",
-            "studioNavOrder", "studioNavIcons"};
-    private static final int[] MAX_EXTRA = {0xffffff, 2, 2, 1, 17, 17, 6, 1, 2, 0xffffff, 0xffffff, 0xffffff, 3, 4, 24, 1};
+            "studioNavOrder", "studioNavIcons", "studioGlassMode"};
+    private static final int[] MAX_EXTRA = {0xffffff, 2, 2, 1, 17, 17, 6, 1, 2, 0xffffff, 0xffffff, 0xffffff, 3, 4, 24, 1, 2};
     private static final List<String> GESTURES = Arrays.asList("v30Swipe", "v30Tap", "v30Work.hold");
+    private static final String FIRST = "v33MenuPriority";
     private static final int LIMIT = 16384;
     private static final Set<String> FLAGS = new TreeSet<>(Arrays.asList(
             "v3Amoled", "v3Glass", "v3Motion", "v3Haptics", "v3ChatStyle", "v3ProfileStyle", "v21UnreadMark",
             "v3CleanStories", "v3CleanCompose", "v3CleanArchive", "v3CleanSearch",
-            "v3Lite", "v3AutoPower", "v3HighRefresh",
+            "v3Lite", "v3AutoPower", "v3HighRefresh", "v30DownloadWifi",
             "compactSettingsSections", "compactChatList", "disableNewsFeed", "disableReactionNotifications",
             "disableReactionAnimations", "showExactTime", "showUnreadFilterButton", "showChannelForwards",
             "alwaysZoomMediaToScreen", "showMediaResolution", "videoVolumeWheel", "fullscreenMediaSelection",
@@ -98,6 +99,11 @@ public final class VentryBackupData {
                 throw new IllegalArgumentException("Invalid gesture action");
             result.put(key, command);
         }
+        if (source.containsKey(FIRST)) {
+            if (!(source.get(FIRST) instanceof Integer choice) || choice < 0 || choice > 5)
+                throw new IllegalArgumentException("Invalid action priority");
+            result.put(FIRST, choice);
+        }
         if (source.containsKey(ACCENT)) {
             Object value = source.get(ACCENT);
             if (!(value instanceof Integer i) || i < 0 || i > 4) throw new IllegalArgumentException("Invalid accent");
@@ -140,12 +146,12 @@ public final class VentryBackupData {
                 || key.equals("v21UnreadMark")) return Group.STYLE;
         if (key.equals(PINS) || key.equals(VentryShortcuts.KEY) || key.equals("compactSettingsSections")
                 || key.startsWith("v3Clean")) return Group.LAYOUT;
-        if (key.startsWith("hide") || key.startsWith("format_") || key.startsWith("menuHide")
+        if (key.equals(FIRST) || key.startsWith("hide") || key.startsWith("format_") || key.startsWith("menuHide")
                 || key.startsWith("native") || key.startsWith("panel") || key.endsWith("Shortcut")
                 || key.equals("quickSwitch") || key.equals("newChannel") || key.equals("promoteFormattingMenu"))
             return Group.MENU;
         if (key.equals("v3Lite") || key.equals("v3AutoPower") || key.equals("v3HighRefresh")) return Group.SYSTEM;
-        if (key.equals("videoVolumeWheel") || key.equals("sendMediaHighQuality") || key.contains("Media"))
+        if (key.equals("v30DownloadWifi") || key.equals("videoVolumeWheel") || key.equals("sendMediaHighQuality") || key.contains("Media"))
             return Group.MEDIA;
         return Group.CHAT;
     }
@@ -218,7 +224,7 @@ public final class VentryBackupData {
         if (!text.startsWith(MAGIC) || end <= MAGIC.length() || text.charAt(end - 1) != '\n'
                 || !text.substring(end).equals(footer(text.substring(0,end)))) throw new IOException("Bad settings file");
         String[] lines = text.substring(MAGIC.length(),end - 1).split("\n",-1);
-        if (lines.length > FLAGS.size() + 3 + GESTURES.size() + STUDIO.length + EXTRAS.length) throw new IOException("Too many entries");
+        if (lines.length > FLAGS.size() + 4 + GESTURES.size() + STUDIO.length + EXTRAS.length) throw new IOException("Too many entries");
         Map<String,Object> result = new LinkedHashMap<>();
         for (String line : lines) {
             int split = line.indexOf('=');
@@ -227,6 +233,8 @@ public final class VentryBackupData {
             if (result.containsKey(key)) throw new IOException("Duplicate entry");
             if (FLAGS.contains(key) && ("true".equals(value) || "false".equals(value))) {
                 result.put(key, Boolean.valueOf(value));
+            } else if (FIRST.equals(key) && value.matches("[0-5]")) {
+                result.put(key, Integer.parseInt(value));
             } else if (GESTURES.contains(key) && value.matches("[0-7]")) {
                 result.put(key, Integer.parseInt(value));
             } else if (ACCENT.equals(key) && value.length() == 1 && value.charAt(0) >= '0' && value.charAt(0) <= '4') {

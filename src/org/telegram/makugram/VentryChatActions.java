@@ -66,6 +66,9 @@ public final class VentryChatActions {
     public interface Bridge {
         boolean ready();
         boolean writable();
+        int[] recentIds(int limit);
+        MessageObject loaded(int id);
+        boolean isPeerNoForwards();
         void insert(String text);
         void translate(String language, String text);
         void recolor();
@@ -287,7 +290,11 @@ public final class VentryChatActions {
                 || SharedConfig.isWaitingForPasscodeEnter || MakuSettings.streamerMode(c, owner)) return false;
         Visibility visibility = new Visibility(c, a, owner);
         if (!visibility.visible(did)) return false;
-        if (m == null) return true;
+        return m == null || usableMessage(chat, m, c, a, did, visibility);
+    }
+
+    private static boolean usableMessage(ChatActivity chat, MessageObject m, Context c, int a,
+                                         long did, Visibility visibility) {
         return m.currentAccount == a && m.messageOwner != null && m.getDialogId() == did && m.getId() > 0
                 && (m.messageOwner.action == null || m.messageOwner.action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionEmpty)
                 && !m.deleted && !m.preview && !m.isRepostPreview && !m.isEditing()
@@ -431,8 +438,10 @@ public final class VentryChatActions {
                     : page.tr("Выключена. Предыдущие версии сообщений не записываются.",
                     "Off. Earlier versions are not recorded."), false);
             page.action(R.drawable.msg_colors, page.tr("Темы отдельных чатов", "Individual chat themes"), () -> launch(page, VentryChatActions::themes)).setTag(COLOR);
-            page.label(page.tr("Меню чата → Инструменты чата. Удерживайте сообщение, чтобы добавить закладку или перевести текст.",
-                    "Chat menu → Chat tools. Hold a message to bookmark or translate it."), false);
+            page.action(R.drawable.msg_translate, page.tr("Автоперевод чатов", "Auto-translate chats"),
+                    () -> launch(page, VentryChatActions::automaticChats)).setTag("v33AutoTranslate");
+            page.label(page.tr("Автоперевод доступен в чатах, для которых Telegram определил язык и разрешил перевод. В личном чате откройте «Инструменты чата» для просмотра статистики переписки.",
+                    "Auto-translation is available where Telegram detects a language and allows full chat translation. Open Chat tools in a private chat for conversation statistics."), false);
             page.label(page.tr("Папки, шаблоны, закладки и темы хранятся на устройстве до выхода из аккаунта.",
                     "Folders, templates, bookmarks and themes stay on this device until you log out."), false);
         }
@@ -546,6 +555,10 @@ public final class VentryChatActions {
     }
 
     private void parallelText(Object source, int edited, String text, int provider, int target, Runnable nativeSheet) {
+        if (mc.getTranslateController().isTranslatingDialog(peer)) {
+            toast(tr("Сначала отключите автоперевод чата", "Turn off chat auto-translation first"));
+            return;
+        }
         // Screen readers need selectable text and focusable controls in a real window.
         var accessibility = (android.view.accessibility.AccessibilityManager)
                 activity.getSystemService(Context.ACCESSIBILITY_SERVICE);
@@ -562,6 +575,11 @@ public final class VentryChatActions {
                     if (sameTranslation(source, edited, text, provider)) nativeSheet.run();
                 })).create();
         bridge.edits().track(d, message.getId());
+        var panel = new java.lang.ref.WeakReference<>(d);
+        bridge.inline().trackPanel(() -> {
+            AlertDialog shown = panel.get();
+            if (shown != null && shown.isShowing()) shown.dismiss();
+        });
         d.setOnShowListener(ignored -> VentryMessagePanel.translate(account, peer, message.getId(),
                 LANGUAGES[target], translated, () -> d.isShowing() && sameTranslation(source, edited, text, provider),
                 () -> translated.setText(tr("Не удалось перевести. Попробуйте открыть переводчик.",
@@ -569,8 +587,155 @@ public final class VentryChatActions {
         showPrivate(d);
     }
 
+    // Keep a single source of truth. Telegram owns access checks, target language, persistence,
+    // message updates, and cancellation of whole-chat translation when it is turned off.
+    private boolean autoEligible(long did, Visibility visibility) {
+        if (did == owner || did == 0 || (bridge != null && (did != peer || bridge.isPeerNoForwards()))) return false;
+        var controller = mc.getTranslateController();
+        return controller.isFeatureAvailable(did)
+                && (controller.isDialogTranslatable(did) || controller.isTranslatingDialog(did))
+                && !controller.isTranslateDialogHidden(did) && !mc.isPeerNoForwards(did)
+                && !title(did, visibility).isEmpty();
+    }
+
+    private void changeAutomatic(long did, boolean wasOn) {
+        if (!valid()) return;
+        var controller = mc.getTranslateController();
+        if (!autoEligible(did, new Visibility(activity, account, owner))
+                || controller.isTranslatingDialog(did) != wasOn) return;
+        String language = controller.getDialogTranslateTo(did);
+        if (!wasOn && (language == null || language.isEmpty())) return;
+        String detail = wasOn
+                ? tr("В этом чате снова будут показаны исходные сообщения.",
+                     "Show the original messages in this chat again.")
+                : tr("Telegram будет автоматически переводить входящие сообщения в этом чате. Язык можно изменить в панели перевода Telegram.",
+                     "Telegram will automatically translate incoming messages in this chat. The language can be changed in Telegram’s translation bar.")
+                        + "\n\n" + tr("Язык перевода · ", "Target language · ") + language.toUpperCase(Locale.ROOT);
+        confirm(title(did), detail, wasOn ? tr("Выключить", "Turn off") : tr("Включить", "Turn on"), () -> {
+            if (!valid() || !autoEligible(did, new Visibility(activity, account, owner))
+                    || wasOn != controller.isTranslatingDialog(did)
+                    || (!wasOn && !language.equals(controller.getDialogTranslateTo(did)))) return;
+            if (bridge != null) bridge.inline().clear();
+            if (controller.toggleTranslatingDialog(did, !wasOn)) {
+                toast(wasOn ? tr("Автоперевод выключен", "Auto-translation off")
+                        : tr("Автоперевод включён", "Auto-translation on"));
+            }
+        });
+    }
+
+    private void automaticChats() {
+        if (!valid()) return;
+        List<String> names = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        Visibility visibility = new Visibility(activity, account, owner);
+        Set<Long> added = new HashSet<>();
+        var controller = mc.getTranslateController();
+        for (int section = 0; section <= 1; section++) for (TLGen_Dialog row : mc.getDialogs(section)) {
+            if (row == null) continue;
+            final long did = row.id;
+            if (!added.add(did) || !autoEligible(did, visibility)) continue;
+            boolean enabled = controller.isTranslatingDialog(did);
+            names.add(title(did, visibility) + "  ·  " + (enabled ? tr("Вкл.", "On") : tr("Выкл.", "Off")));
+            actions.add(() -> changeAutomatic(did, enabled));
+        }
+        if (names.isEmpty()) {
+            explainAutomatic();
+            return;
+        }
+        choose(tr("Автоперевод чатов", "Auto-translate chats"), names, choice -> actions.get(choice).run());
+    }
+
+    private void explainAutomatic() {
+        dialog(box(tr("Автоперевод чатов", "Auto-translate chats"))
+                .setMessage(tr("Откройте чат на другом языке и дождитесь появления панели перевода Telegram. Перевод всего чата доступен с Telegram Premium и в некоторых каналах. Проверьте настройки перевода в разделе «Язык».",
+                        "Open a chat in another language and wait for Telegram’s translation bar. Full chat translation is available with Telegram Premium and in some channels. Check translation under Language settings.")));
+    }
+
+    private boolean personal() {
+        if (peer == owner || !DialogObject.isUserDialog(peer) || bridge == null
+                || bridge.isPeerNoForwards() || mc.isPeerNoForwards(peer)) return false;
+        TLGen_User user = mc.getUser(peer);
+        return user != null && !user.deleted && !user.bot && !title(peer).isEmpty();
+    }
+
+    private void statistics() {
+        if (!valid() || !personal() || !(host instanceof ChatActivity chat)) return;
+        final int[] ids = bridge.recentIds(VentryConversation.LIMIT);
+        LinearLayout form = form();
+        TextView result = paragraph(form, tr("Подсчёт сообщений…", "Counting messages…"), false);
+        result.setSaveEnabled(false);
+        result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        paragraph(form, tr("Учитываются только доступные сообщения из последних 500 загруженных записей этого чата. Подсчёт выполняется на устройстве.",
+                "Only available messages in the latest 500 loaded entries of this chat are counted. The calculation runs on this device."), true);
+        AlertDialog d = new AlertDialog.Builder(activity).setTitle(tr("Статистика переписки", "Conversation statistics"))
+                .setView((View) form.getParent()).setPositiveButton(android.R.string.ok, null).create();
+        // Keep Telegram's mutable message objects on the UI thread, but yield between short batches.
+        class Count implements Runnable {
+            final VentryConversation stats = new VentryConversation();
+            int at;
+            public void run() {
+                if (!d.isShowing() || !result.isAttachedToWindow()) return;
+                if (!valid() || !personal()) {
+                    d.dismiss();
+                    return;
+                }
+                Visibility visibility = new Visibility(activity, account, owner);
+                long until = System.nanoTime() + 2_500_000L;
+                do {
+                    if (at == ids.length) {
+                        result.setText(summary(stats));
+                        return;
+                    }
+                    MessageObject m = bridge.loaded(ids[at++]);
+                    if (m == null || m.messageOwner == null || m.messageOwner.ttl != 0
+                            || m.messageOwner.ttl_period != 0 || m.messageOwner.destroyTime != 0
+                            || m.messageOwner.destroyTimeMillis != 0 || m.type < 0
+                            || !usableMessage(chat, m, activity, account, peer, visibility)) continue;
+                    stats.add(m.messageOwner.date, m.isOut(), m.type);
+                } while (System.nanoTime() < until);
+                result.postOnAnimation(this);
+            }
+        }
+        Count job = new Count();
+        d.setOnShowListener(ignored -> result.postOnAnimation(job));
+        d.setOnDismissListener(ignored -> result.removeCallbacks(job));
+        showPrivate(d);
+    }
+
+    private String summary(VentryConversation stats) {
+        if (stats.total() == 0) return tr("Среди загруженных сообщений нет доступных для подсчёта.",
+                "There are no eligible messages among the loaded items.");
+        var dates = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+        String top = String.format(Locale.getDefault(), "%02d:00–%02d:59", stats.peak(), stats.peak());
+        return tr("Всего сообщений", "Messages") + "   " + stats.total()
+                + "\n" + tr("Получено", "Received") + "   " + stats.received
+                + "\n" + tr("Отправлено", "Sent") + "   " + stats.sent
+                + "\n\n" + dates.format(new java.util.Date(stats.first * 1000L))
+                + " – " + dates.format(new java.util.Date(stats.last * 1000L))
+                + "\n" + tr("Дней с сообщениями", "Active days") + "   " + stats.days()
+                + (stats.peakCount() > 1 ? "\n" + tr("Самое активное время", "Busiest hour") + "   " + top : "")
+                + "\n\n" + tr("Фото", "Photos") + "   " + stats.photos
+                + "\n" + tr("Видео", "Videos") + "   " + stats.video
+                + "\n" + tr("Голосовые", "Voice messages") + "   " + stats.voice
+                + "\n" + tr("Кружки", "Video messages") + "   " + stats.round
+                + "\n" + tr("Файлы", "Files") + "   " + stats.files;
+    }
+
     private void additionalActions(List<String> rows, List<Runnable> actions) {
-        if (message == null) return;
+        if (message == null) {
+            if (personal()) {
+                rows.add(tr("Статистика переписки", "Conversation statistics"));
+                actions.add(this::statistics);
+            }
+            if (peer != owner && !mc.isPeerNoForwards(peer) && !bridge.isPeerNoForwards()) {
+                boolean available = autoEligible(peer, new Visibility(activity, account, owner));
+                boolean on = available && mc.getTranslateController().isTranslatingDialog(peer);
+                rows.add(tr("Автоперевод", "Auto-translation") + "  ·  " + (!available ? tr("Условия", "Availability")
+                        : on ? tr("Вкл.", "On") : tr("Выкл.", "Off")));
+                actions.add(available ? () -> changeAutomatic(peer, on) : this::explainAutomatic);
+            }
+            return;
+        }
         rows.add(tr("Напомнить о сообщении", "Message reminder"));
         actions.add(this::reminder);
         if (VentryEdits.enabled(prefs) && VentryEdits.plain(message)) {

@@ -82,6 +82,11 @@ final class VentrySupport {
     }
 
     static void recentHistory(MakuSettingsActivity page) {
+        page.label(page.tr("3.3 · Ленты и инструменты чата", "3.3 · Feeds and chat tools"), true).setTag("v33-version");
+        page.label(page.tr("Разделите каналы по темам и включите автоперевод в доступных чатах. В личном чате можно посмотреть статистику загруженных сообщений.",
+                "Group channels by topic, enable automatic translation in eligible chats and see local statistics for loaded messages in a private conversation."), false);
+        page.label(page.tr("В Studio меняйте оформление сообщений и стекло панели. Выбирайте первую команду в меню. В загрузках можно подобрать лимит кеша, а при восстановлении настроек сохраняется предыдущий набор.",
+                "Edit message appearance and the tab bar finish in Studio. Pick the first menu action and a cache limit. A restore point is saved before settings change during recovery."), false);
         page.label(page.tr("3.2 · Лента каналов", "3.2 · Channel feed"), true).setTag("v32-version");
         page.label(page.tr("Соберите публикации из выбранных каналов в одной ленте. Находите фото, видео и документы по размеру и дате. Перевод можно читать прямо под сообщением.",
                 "Read selected channels in a single feed. Find photos, videos and files by size and date. Read translations below the original message."), false);

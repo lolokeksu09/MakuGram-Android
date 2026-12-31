@@ -8,6 +8,9 @@ FOLD = '''final java.util.HashSet<Integer> makuFolded = new java.util.HashSet<>(
                     if (idToFold != null && org.telegram.makugram.Port120.flag(currentAccount,"menuHide"+idToFold,false))
                         makuFolded.add(idToFold);
                 }
+                if (optionsView == null && !isEphemeral && currentEncryptedChat == null) {
+                    org.telegram.makugram.VentryPriority.promote(currentAccount, options, items, icons, makuFolded);
+                }
             }
             if (!makuFolded.isEmpty() || isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {'''
 

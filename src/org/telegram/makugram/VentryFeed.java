@@ -37,7 +37,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BackupImageView;
 
-/** Read-only, per-window snapshots. Only the user's channel choices survive dismissal. */
+/** Read-only, per-window snapshots. Only feed names and channel choices survive dismissal. */
 public final class VentryFeed implements NotificationCenter.NotificationCenterDelegate {
     private static final String SOURCES = "v30Work.feedChannels";
     private final BaseFragment host;
@@ -48,8 +48,16 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     private final ConnectionsManager cm;
     private final SharedPreferences prefs;
     private final boolean gallery;
+    private final FeedGroups groups;
     private final int ink, muted, accent, surface;
     private final ArrayList<MessageObject> rows = new ArrayList<>();
+    private final IdentityHashMap<MessageObject, RowInfo> metadata = new IdentityHashMap<>();
+    private long nextRowId;
+    private static final class RowInfo {
+        final long id, bytes;
+        String details;
+        RowInfo(long id, long bytes) { this.id = id; this.bytes = bytes; }
+    }
     private final HashSet<String> seen = new HashSet<>();
     private final HashSet<String> stale = new HashSet<>();
     private final LinkedHashMap<Long,Integer> offsets = new LinkedHashMap<>();
@@ -57,7 +65,8 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     private final DateFormat stamp = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
     private int requestId, generation, errors, kind, rate, offset, pages;
     private long offsetPeer, min, max, from, until;
-    private boolean loading, ended, largest, closed;
+    private boolean loading, ended, largest, closed, scrolling;
+    private PageTask processing;
     private AlertDialog window;
     private TextView status, more;
     private ListView list;
@@ -84,6 +93,7 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
         mc = MessagesController.getInstance(account);
         cm = ConnectionsManager.getInstance(account);
         this.gallery = gallery;
+        groups = gallery ? null : new FeedGroups(prefs, SOURCES, tr("Основная", "Main"));
         ink = VentryStyle.text(account, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         muted = VentryStyle.muted(account, Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         accent = VentryStyle.accent(account, Theme.isCurrentThemeDark());
@@ -92,7 +102,8 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
 
     private boolean valid() {
         return !closed && available(host) && host.getCurrentAccount() == account && !host.isPaused()
-                && host.getParentActivity() == activity && !activity.isFinishing() && Port120.owner(account) == owner;
+                && host.getParentActivity() == activity && !activity.isFinishing() && !activity.isDestroyed()
+                && Port120.owner(account) == owner;
     }
     private boolean active() { return valid() && window != null && window.isShowing(); }
     private VentryChatActions.Visibility visibility() { return new VentryChatActions.Visibility(activity, account, owner); }
@@ -100,9 +111,94 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     private static int dp(int value) { return AndroidUtilities.dp(value); }
     private void later(Runnable action) { AndroidUtilities.runOnUIThread(() -> { if (valid()) action.run(); }); }
     private void toast(String message) { Toast.makeText(activity, message, Toast.LENGTH_SHORT).show(); }
-    private Set<Long> selected() {
-        try { return FeedPolicy.selected(prefs.getStringSet(SOURCES, Collections.emptySet())); }
-        catch (ClassCastException invalid) { return Collections.emptySet(); }
+    private Set<Long> selected() { return groups.channels(groups.active()); }
+
+    private boolean show(AlertDialog dialog) {
+        return valid() && VentryChatActions.protectDialog(dialog,prefs) && host.showDialog(dialog) != null;
+    }
+
+    private void changedElsewhere() {
+        toast(tr("Список лент изменился. Откройте его заново.", "Feeds changed. Reopen the list."));
+    }
+
+    private void manage() {
+        if (!valid()) return;
+        int activeId = groups.active();
+        var labels = new ArrayList<String>();
+        var handlers = new ArrayList<Runnable>();
+        for (int i = 0; i < FeedGroups.COUNT; i++) {
+            int id = i;
+            String name = groups.name(id);
+            if (name == null) continue;
+            labels.add(id == activeId ? "✓  " + name : name);
+            handlers.add(() -> {
+                if (groups.switchTo(id)) start();
+                else changedElsewhere();
+            });
+        }
+        int free = groups.free();
+        if (free >= 0) {
+            labels.add(tr("＋  Создать ленту", "＋  Create feed"));
+            handlers.add(() -> nameGroup(free, true));
+        }
+        labels.add(tr("Переименовать текущую", "Rename current feed"));
+        handlers.add(() -> nameGroup(activeId, false));
+        if (activeId != 0) {
+            labels.add(tr("Удалить текущую", "Delete current feed"));
+            handlers.add(() -> confirmDelete(activeId));
+        }
+        show(new AlertDialog.Builder(activity)
+                .setTitle(tr("Мои ленты", "My feeds"))
+                .setItems(labels.toArray(new String[0]), (d,i) -> later(handlers.get(i)))
+                .setNegativeButton(android.R.string.cancel,null).create());
+    }
+
+    private void nameGroup(int id, boolean create) {
+        if (!valid()) return;
+        EditText name = new EditText(activity);
+        name.setSingleLine(true);
+        name.setSaveEnabled(false);
+        name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(FeedGroups.NAME_LENGTH)});
+        name.setHint(tr("Название ленты", "Feed name"));
+        if (!create) {
+            name.setText(groups.name(id));
+            name.selectAll();
+        }
+        LinearLayout form = column();
+        form.setPadding(dp(20),dp(8),dp(20),0);
+        form.addView(name,-1,-2);
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(create ? tr("Новая лента", "New feed") : tr("Переименовать ленту", "Rename feed"))
+                .setView(form).setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(create ? tr("Выбрать каналы","Choose channels") : tr("Сохранить","Save"),null)
+                .create();
+        if (!show(dialog)) return;
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!valid()) return;
+            String label = name.getText().toString().trim();
+            if (!groups.canName(id,label)) {
+                name.setError(tr("Укажите уникальное название", "Enter a unique name"));
+                return;
+            }
+            dialog.dismiss();
+            if (create) later(() -> choose(id,label));
+            else if (groups.rename(id,label)) later(this::start);
+            else changedElsewhere();
+        });
+    }
+
+    private void confirmDelete(int id) {
+        show(new AlertDialog.Builder(activity)
+                .setTitle(tr("Удалить ленту «", "Delete feed “") + groups.name(id) + tr("»?", "”?"))
+                .setMessage(tr("Удалится только подборка на этом устройстве. Подписки и другие ленты сохранятся.",
+                        "Only this collection on this device will be deleted. Subscriptions and other feeds will stay."))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(tr("Удалить","Delete"),(d,i) -> {
+                    if (!valid()) return;
+                    if (groups.delete(id)) later(this::start);
+                    else changedElsewhere();
+                }).create());
     }
 
     private boolean unrestricted(ArrayList<TLGen_RestrictionReason> reasons) {
@@ -119,18 +215,22 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     private void start() {
         if (gallery) { filters(); return; }
         var visible = visibility();
+        offsets.clear();
         for (long id : selected()) if (channel(id, visible)) offsets.put(id, 0);
         if (offsets.isEmpty()) choose();
         else display();
     }
 
-    private void choose() {
+    private void choose() { choose(groups.active(),null); }
+
+    private void choose(int group, String newName) {
         if (!valid()) return;
         var visible = visibility();
         var ids = new ArrayList<Long>();
         var labels = new ArrayList<String>();
         var found = new HashSet<Long>();
-        var picked = new LinkedHashSet<>(selected());
+        Set<Long> original = groups.channels(group);
+        var picked = new LinkedHashSet<>(original);
         // The News tab can own subscriptions missing from both the main list and archive.
         for (var row : mc.getAllDialogs()) {
             if (row == null || row instanceof TLGen_Dialog_dialogFolder || row.peer == null) continue;
@@ -139,14 +239,22 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             ids.add(did);
             labels.add(DialogObject.getName(account,did));
         }
-        if (ids.isEmpty()) { toast(tr("Среди загруженных чатов нет доступных каналов", "No eligible channels in loaded chats")); return; }
+        String title = newName == null ? groups.name(group) : newName;
+        if (ids.isEmpty()) {
+            show(new AlertDialog.Builder(activity).setTitle(title)
+                    .setMessage(tr("Среди загруженных чатов нет доступных каналов", "No eligible channels in loaded chats"))
+                    .setNeutralButton(tr("Ленты","Feeds"),(d,i) -> later(this::manage))
+                    .setNegativeButton(android.R.string.cancel,null).create());
+            return;
+        }
         var unavailable = new HashSet<>(picked);
-        unavailable.removeAll(new HashSet<>(ids));
+        for (Long id : ids) unavailable.remove(id);
         if (!unavailable.isEmpty()) labels.add(tr("Сохранить недоступные каналы", "Keep unavailable channels"));
         boolean[] checks = new boolean[labels.size()];
         if (!unavailable.isEmpty()) checks[ids.size()] = true;
         for (int i=0;i<ids.size();i++) checks[i]=picked.contains(ids.get(i));
-        var dialog = new AlertDialog.Builder(activity).setTitle(tr("Каналы ленты · до 20", "Feed channels · up to 20"))
+        var dialog = new AlertDialog.Builder(activity).setTitle(title + tr(" · до 20 каналов", " · up to 20 channels"))
+                .setNeutralButton(tr("Ленты","Feeds"),(d,i) -> later(this::manage))
                 .setMultiChoiceItems(labels.toArray(new String[0]),checks,(d,i,on) -> {
                     if (i == ids.size()) {
                         if (!on) picked.removeAll(unavailable);
@@ -169,13 +277,20 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
                     boolean hasSource = false;
                     for (long peer : picked) {
                         if (channel(peer,safe)) hasSource = true;
-                        else if (!unavailable.contains(peer)) continue;
+                        // Do not lose earlier choices if their permissions changed while editing.
+                        else if (!unavailable.contains(peer) && !original.contains(peer)) continue;
                         saved.add(Long.toString(peer));
                     }
-                    prefs.edit().putStringSet(SOURCES,saved).apply();
+                    if (newName != null && !hasSource) {
+                        toast(tr("Выберите хотя бы один канал","Select at least one channel"));
+                        later(() -> choose(group,newName));
+                        return;
+                    }
+                    if (!groups.save(group,newName,saved)) { changedElsewhere(); return; }
                     if (hasSource) later(this::start);
+                    else later(this::manage);
                 }).create();
-        if (VentryChatActions.protectDialog(dialog,prefs)) host.showDialog(dialog);
+        show(dialog);
     }
 
     private EditText number(String hint) {
@@ -275,9 +390,26 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
         panel.setBackgroundColor(surface);
         int gutter=dp(16);
         TextView title=text(21,ink,true);
-        title.setText(gallery?tr("Медиагалерея","Media gallery"):tr("Лента каналов","Channel feed"));
+        title.setText(gallery ? tr("Медиагалерея","Media gallery") : groups.name(groups.active()));
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(gutter,gutter,gutter,dp(2));
-        panel.addView(title);
+        if (gallery) panel.addView(title);
+        else {
+            LinearLayout header = new LinearLayout(activity);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(0,0,dp(4),0);
+            header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+            TextView switcher = command(header,tr("Ленты ▾","Feeds ▾"),() -> {
+                VentryFeed next = new VentryFeed(host,false);
+                window.dismiss();
+                next.later(next::manage);
+            });
+            switcher.setPadding(dp(12),dp(10),dp(12),0);
+            switcher.setContentDescription(tr("Управление лентами","Manage feeds"));
+            switcher.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+            panel.addView(header,-1,-2);
+        }
         status=text(13,muted,false);
         status.setPadding(gutter,0,gutter,dp(12));
         panel.addView(status);
@@ -288,7 +420,14 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
         list.setPadding(dp(8),0,dp(8),dp(4));
         adapter=new FeedAdapter();
         list.setAdapter(adapter);
-        list.setOnItemClickListener((parent,v,i,id) -> { if (i>=0 && i<rows.size()) go(rows.get(i)); });
+        list.setOnItemClickListener((parent,v,i,id) -> {
+            if (i >= 0 && i < rows.size() && v instanceof Cell cell && cell.bound == rows.get(i)
+                    && adapter.getItemId(i) == id) go(cell.bound);
+        });
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            public void onScroll(AbsListView view, int first, int visible, int total) {}
+            public void onScrollStateChanged(AbsListView view, int state) { scrolling = state != SCROLL_STATE_IDLE; }
+        });
         panel.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=new LinearLayout(activity);
         command(actions,gallery?tr("Фильтры","Filters"):tr("Каналы","Channels"),()->{
@@ -319,7 +458,11 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
         if (requestId!=0) cm.cancelRequest(requestId,true);
         NotificationCenter.getGlobalInstance().removeObserver(this,NotificationCenter.activeAccountChanged);
         for (int event:events) NotificationCenter.getInstance(account).removeObserver(this,event);
-        rows.clear(); pending.clear(); seen.clear(); stale.clear(); offsets.clear();
+        if (processing != null) {
+            list.removeCallbacks(processing);
+            processing = null;
+        }
+        rows.clear(); metadata.clear(); pending.clear(); seen.clear(); stale.clear(); offsets.clear();
         if (list!=null) list.setAdapter(null);
     }
     @Override public void didReceivedNotification(int event,int a,Object... args) {
@@ -350,7 +493,11 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             for (Object m:edited) if (m instanceof MessageObject message) stale.add(did+":"+message.getId());
         }
         if (stale.size()>2048) { window.dismiss();return; }
-        if (rows.removeIf(this::changed)) render();
+        if (rows.removeIf(message -> {
+            if (!changed(message)) return false;
+            metadata.remove(message);
+            return true;
+        })) render();
     }
 
     private boolean rightsPending;
@@ -376,7 +523,7 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
         if (reset) {
             pages=offset=rate=0;offsetPeer=0;ended=false;
             offsets.replaceAll((id,old)->0);
-            seen.clear();stale.clear();rows.clear();adapter.notifyDataSetChanged();
+            seen.clear();stale.clear();rows.clear();metadata.clear();adapter.notifyDataSetChanged();
         }
         pending.clear();errors=0;
         if (!gallery) for (var e:offsets.entrySet()) if (e.getValue()>=0) pending.add(e.getKey());
@@ -426,27 +573,77 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             }
             mc.putUsers(page.users,false);
             mc.putChats(page.chats,false);
-            var visible=visibility();
-            long lastDid=0;
-            int last=0;
-            for (TLRPC.Message item:page.messages) {
-                if (item==null || item.id<=0 || item.peer_id==null || item instanceof TLRPC.TL_messageEmpty) continue;
-                long did=MessageObject.getDialogId(item);
-                if (did==0 || !gallery && did!=source) continue;
-                last=item.id;lastDid=did;
-                if (rows.size()>=FeedPolicy.LIMIT || !permitted(item,visible)) continue;
-                MessageObject message=new MessageObject(account,item,false,false);
-                if (!safe(message,visible) || !FeedPolicy.accepts(size(message),min,max,item.date,from,until)) continue;
-                if (seen.add(did+":"+item.id)) rows.add(message);
+            if (token!=generation || !active()) return;
+            processing = new PageTask(token, source, page);
+            processing.run();
+        }));
+    }
+
+    /** Keep Telegram objects on the UI thread, but yield between small batches.
+     * The adapter never sees a partial page or a count change before notification. */
+    private final class PageTask implements Runnable {
+        final TLGen_messages_Messages page;
+        final ArrayList<MessageObject> accepted = new ArrayList<>();
+        final int token;
+        final long source;
+        int cursor, last;
+        long lastDid;
+        PageTask(int token, long source, TLGen_messages_Messages page) {
+            this.token = token;
+            this.source = source;
+            this.page = page;
+        }
+
+        private void consider(TLRPC.Message item, VentryChatActions.Visibility visible) {
+            if (item==null || item.id<=0 || item.peer_id==null || item instanceof TLRPC.TL_messageEmpty) return;
+            long did=MessageObject.getDialogId(item);
+            if (did==0 || !gallery && did!=source) return;
+            last=item.id;
+            lastDid=did;
+            String key=did+":"+item.id;
+            if (seen.contains(key) || !permitted(item,visible)) return;
+            MessageObject message=new MessageObject(account,item,false,false);
+            if (!safe(message,visible)) return;
+            long bytes=size(message);
+            if (!FeedPolicy.accepts(bytes,min,max,item.date,from,until)) return;
+            seen.add(key);
+            metadata.put(message,new RowInfo(++nextRowId,bytes));
+            accepted.add(message);
+        }
+
+        public void run() {
+            if (processing != this || token!=generation || !active()) return;
+            long deadline = System.nanoTime() + 3_000_000L;
+            int stop = Math.min(cursor + 8, page.messages.size());
+            var visible = visibility();
+            while (cursor < stop && rows.size()+accepted.size() < FeedPolicy.LIMIT) {
+                consider(page.messages.get(cursor++),visible);
+                if (System.nanoTime() >= deadline) break;
+            }
+            if (processing != this || token!=generation || !active()) return;
+            if (cursor < page.messages.size() && rows.size()+accepted.size() < FeedPolicy.LIMIT) {
+                list.postOnAnimation(this);
+                return;
+            }
+            processing = null;
+            int before = rows.size();
+            for (MessageObject message : accepted) {
+                // An edit, deletion or a peer's rights change may arrive between frame callbacks.
+                if (changed(message) || !permitted(message.messageOwner,visible) || !visible.safeForward(message)) {
+                    metadata.remove(message);
+                    continue;
+                }
+                rows.add(message);
             }
             boolean done=last==0 || page instanceof TLGen_messages_Messages_messages;
             if (gallery) {
                 ended=done || (offset==last && offsetPeer==lastDid && rate==page.next_rate) || ++pages>=30;
                 offset=last;offsetPeer=lastDid;rate=page.next_rate;
             } else offsets.put(source,done || offsets.get(source)==last?-1:last);
-            render();
-            if (gallery) finish(); else AndroidUtilities.runOnUIThread(this::next,150);
-        }));
+            if (before != rows.size()) render();
+            if (gallery || pending.isEmpty() || rows.size() >= FeedPolicy.LIMIT) finish();
+            else AndroidUtilities.runOnUIThread(VentryFeed.this::next,150);
+        }
     }
 
     private boolean permitted(TLRPC.Message m, VentryChatActions.Visibility visible) {
@@ -509,12 +706,18 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     }
 
     private void render() {
+        // Preserve the reader's position when another channel inserts posts above it.
+        int first = list.getFirstVisiblePosition();
+        Cell anchor = !scrolling && list.getChildAt(0) instanceof Cell cell ? cell : null;
+        int top = anchor == null ? 0 : anchor.getTop() - list.getPaddingTop();
         rows.sort((a,b)->{
-            int bytes=largest?Long.compare(size(b),size(a)):0;
+            int bytes=largest?Long.compare(metadata.get(b).bytes,metadata.get(a).bytes):0;
             return bytes!=0?bytes:FeedPolicy.order(a.messageOwner.date,a.getDialogId(),a.getId(),
                     b.messageOwner.date,b.getDialogId(),b.getId());
         });
+        int position = anchor != null && (first > 0 || top < 0) ? rows.indexOf(anchor.bound) : -1;
         adapter.notifyDataSetChanged();
+        if (position >= 0 && position != first) list.setSelectionFromTop(position,top);
         if (!loading) summary();
     }
     private void finish() {
@@ -533,6 +736,7 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     }
 
     private final class Cell extends LinearLayout {
+        MessageObject bound;
         final BackupImageView preview;
         final TextView byline, caption, info;
         Cell() {
@@ -559,6 +763,8 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             addView(col,new LinearLayout.LayoutParams(0,-2,1));
         }
         void bind(MessageObject message) {
+            if (bound == message) return;
+            bound = message;
             TLRPC.Document doc=message.getDocument();
             TLRPC.Photo photo=message.getPhoto();
             TLRPC.PhotoSize thumb=photo==null || photo.sizes==null?null:FileLoader.getClosestPhotoSizeWithSize(photo.sizes,160);
@@ -575,16 +781,20 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             if (TextUtils.isEmpty(text) && doc!=null) text=FileLoader.getDocumentFileName(doc);
             if (TextUtils.isEmpty(text)) text=message.messageText==null?null:message.messageText.toString();
             caption.setText(TextUtils.isEmpty(text)?tr("Открыть публикацию","Open message"):text.trim());
-            long bytes=size(message);
-            info.setText(stamp.format(new Date(message.messageOwner.date*1000L))+
-                    (bytes>0?"   ·   "+AndroidUtilities.formatFileSize(bytes):""));
+            RowInfo row = metadata.get(message);
+            if (row.details == null) row.details = stamp.format(new Date(message.messageOwner.date*1000L))+
+                    (row.bytes>0?"   ·   "+AndroidUtilities.formatFileSize(row.bytes):"");
+            info.setText(row.details);
         }
     }
 
     private final class FeedAdapter extends BaseAdapter {
         public int getCount() {return rows.size();}
         public MessageObject getItem(int i) {return rows.get(i);}
-        public long getItemId(int i) {return i;}
+        public boolean hasStableIds() {return true;}
+        public long getItemId(int i) {
+            return i < 0 || i >= rows.size() ? AdapterView.INVALID_ROW_ID : metadata.get(getItem(i)).id;
+        }
         public View getView(int i,View recycled,ViewGroup parent) {
             Cell row=recycled instanceof Cell item?item:new Cell();
             row.bind(getItem(i));

@@ -118,6 +118,18 @@ final class VentryMetrics {
         }
     }
 
+    static final class Capture {
+        long count, highRate, max, late, dropped;
+        void add(long duration, long deadline, int missed) {
+            dropped += Math.max(0, missed);
+            if (duration <= 0 || deadline <= 0) return;
+            count++;
+            if (duration > deadline) late++;
+            if (deadline <= 8_400_000L) highRate++;
+            max = Math.max(duration,max);
+        }
+    }
+
     void frame(long duration, long deadline) {
         if (duration <= 0 || deadline <= 0) return;
         total -= nanos[index];

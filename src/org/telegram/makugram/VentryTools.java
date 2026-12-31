@@ -41,7 +41,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean running;
     private int errors;
-    private TextView network, memory, battery, frames, failures, policy;
+    private TextView network, memory, battery, frames, failures, policy, windowStats, measureButton;
     private VentryDownloads downloads;
     private FrameProbe probe;
 
@@ -71,6 +71,10 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     }
     private static int sampledAccount = -1;
     public static void switchedTo(int account) {
+        leaveWindow();
+        lastCapture = null;
+        sessionAccount = -1;
+        sessionOwner = 0;
         sampledAccount = -1;
         VentryStyle.activate(account);
     }
@@ -223,7 +227,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             return;
         }
         refresh();
-        ui.postDelayed(this, downloads == null || lite(account) ? 3000L : 1000L);
+        ui.postDelayed(this, downloads == null || !downloads.transferring() || lite(account) ? 3000L : 1000L);
     }
     @Override public void didReceivedNotification(int id, int slot, Object... args) {
         if (!running || slot != account || !current()) return;
@@ -264,12 +268,74 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         host.button(tr("Энергосбережение Telegram", "Telegram power saving"), () -> open(new LiteModeSettingsActivity()));
         host.button(tr("Проверить нагрузку", "Check performance"), () -> host.openV3("DIAGNOSTICS"));
     }
+    // Opt-in window measurement survives navigation within this Activity for at most 20 s.
+    // No names, messages, screen identifiers, frame history or persistent storage.
+    private static FrameProbe session;
+    private static final Runnable finish = VentryTools::finishCapture;
+    private static int sessionAccount = -1;
+    private static long sessionOwner;
+    private static VentryMetrics.Capture lastCapture;
+    private static void finishCapture() {
+        if (session == null || Build.VERSION.SDK_INT < 24) return;
+        org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(finish);
+        session.close();
+        lastCapture = session.capture;
+        session = null;
+    }
+    public static void leaveWindow() {
+        if (Build.VERSION.SDK_INT >= 24) finishCapture();
+    }
+
+    private void measure() {
+        if (!current() || host.isPaused() || host.getParentActivity() == null || Build.VERSION.SDK_INT < 24) return;
+        if (session != null) {
+            finishCapture();
+        } else {
+            try {
+                session = new FrameProbe(host.getParentActivity().getWindow(), ui);
+            } catch (RuntimeException unavailable) {
+                android.widget.Toast.makeText(getContext(), tr("Замеры недоступны", "Measurements unavailable"),
+                        android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            sessionAccount = account;
+            sessionOwner = host.userId;
+            lastCapture = null;
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(finish, 20_000L);
+        }
+        refresh();
+    }
+    private void displayCapture() {
+        if (measureButton == null || Build.VERSION.SDK_INT < 24) return;
+        boolean active = session != null;
+        set(measureButton, active ? tr("Завершить замер", "Finish measurement")
+                : tr("Измерить плавность за 20 секунд", "Measure for 20 seconds"));
+        VentryMetrics.Capture sample = active ? session.capture : lastCapture;
+        String help = tr("Запустите замер, прокрутите чат и вернитесь сюда. Учитываются кадры основного окна, включая переходы. При сворачивании замер завершится.",
+                "Start a measurement, scroll in a chat and return. This includes transitions in the main window. Leaving the app ends the measurement.");
+        if (account != sessionAccount || sessionOwner != host.userId || sample == null || sample.count == 0) {
+            set(windowStats, help);
+            return;
+        }
+        set(windowStats, (active ? tr("Идёт замер", "Measuring") : tr("Последний замер", "Last run"))
+                + tr("\nКадры с задержкой  ·  ", "\nLate frames  ·  ") + sample.late + " / " + sample.count
+                + tr("\nКадров с лимитом до 8,4 мс  ·  ", "\nFrames with a budget ≤ 8.4 ms  ·  ") + sample.highRate
+                + tr("\nСамый долгий кадр  ·  ", "\nLongest frame  ·  ") + Math.round(sample.max / 1e6)
+                + tr(" мс\nПропущено замеров  ·  ", " ms\nDropped samples  ·  ") + sample.dropped);
+    }
+
     private void diagnostics() {
         host.label(tr("Соединение", "Connection"), true);
         network = host.label("", false);
         host.label(tr("Память и плавность", "Memory and smoothness"), true);
         memory = host.label("", false);
         frames = host.label("", false);
+        if (Build.VERSION.SDK_INT >= 24) {
+            measureButton = host.action(org.telegram.messenger.R.drawable.msg_speed,
+                    tr("Измерить плавность за 20 секунд", "Measure for 20 seconds"), this::measure);
+            measureButton.setTag("diagnostics-measure");
+            windowStats = host.label("", false);
+        }
         host.label(tr("Заряд и нагрев", "Battery and heat"), true);
         battery = host.label("", false);
         host.label(tr("Ошибки передачи", "Transfer errors"), true);
@@ -316,6 +382,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         } else display += Build.VERSION.SDK_INT < 24 ? tr("Нет данных о плавности", "Frame metrics unavailable")
                 : tr("Прокрутите экран, чтобы оценить плавность", "Scroll to sample frames");
         set(frames, display);
+        displayCapture();
         set(battery, battery());
         set(failures, tr("Сбои загрузки и отправки при открытом экране  ·  ", "Download and upload failures while this page is open  ·  ") + errors);
     }
@@ -374,6 +441,8 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     /** Isolated so that API 23 never loads Window.OnFrameMetricsAvailableListener. */
     private static final class FrameProbe implements Window.OnFrameMetricsAvailableListener {
         final Window window;
+        boolean closed;
+        final VentryMetrics.Capture capture = new VentryMetrics.Capture();
         long droppedSamples;
         final VentryMetrics samples = new VentryMetrics();
         FrameProbe(Window window, Handler ui) {
@@ -381,6 +450,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             window.addOnFrameMetricsAvailableListener(this, ui);
         }
         @Override public void onFrameMetricsAvailable(Window window, FrameMetrics metrics, int dropped) {
+            if (closed) return;
             droppedSamples += Math.max(0, dropped);
             long deadline = Build.VERSION.SDK_INT >= 31 ? metrics.getMetric(FrameMetrics.DEADLINE) : -1;
             if (deadline <= 0) {
@@ -388,9 +458,12 @@ public final class VentryTools extends View implements Runnable, NotificationCen
                 float hz = decor.getDisplay() == null ? 60 : decor.getDisplay().getRefreshRate();
                 deadline = Math.round(1_000_000_000d / Math.max(1f, hz));
             }
-            samples.frame(metrics.getMetric(FrameMetrics.TOTAL_DURATION), deadline);
+            long duration = metrics.getMetric(FrameMetrics.TOTAL_DURATION);
+            samples.frame(duration, deadline);
+            capture.add(duration, deadline, dropped);
         }
         void close() {
+            closed = true;
             try { window.removeOnFrameMetricsAvailableListener(this); }
             catch (IllegalArgumentException alreadyRemoved) { /* Window was destroyed. */ }
         }

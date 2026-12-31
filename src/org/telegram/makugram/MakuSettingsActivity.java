@@ -306,7 +306,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         try {
         style = VentryStyle.read(getCurrentAccount(), prefs);
         liteAtOpen = VentryTools.lite(context, userId);
-        motion = style.motion && !liteAtOpen && (android.os.Build.VERSION.SDK_INT < 26
+        motion = style.motion && (style.studio == 0 || style.motionPercent > 0) && !liteAtOpen && (android.os.Build.VERSION.SDK_INT < 26
                 || android.animation.ValueAnimator.areAnimatorsEnabled());
         scroll.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         if (amoledActive()) {
@@ -373,12 +373,30 @@ public final class MakuSettingsActivity extends BaseFragment {
                 expand.setBackground(press(Color.TRANSPARENT, 12, 12));
                 expand.setFocusable(true);
                 expand.setOnClickListener(v -> {
-                    if (content == null || expand.getParent() != content) return;
+                    if (content == null || content.findViewWithTag("section-expand") != expand) return;
                     expandedSections = expandedSections == ALL_SECTIONS ? 0 : ALL_SECTIONS;
                     updateCategorySearch(categoryRows, categoryStatus, categorySearch.getText());
                     feedback(v);
                 });
-                content.addView(expand, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout sectionBar = new LinearLayout(context);
+                sectionBar.setTag("section-bar");
+                sectionBar.setGravity(Gravity.CENTER_VERTICAL);
+                TextView jump = type(tr("К разделу", "Jump to"), 14, accent(), true);
+                jump.setTag("section-jump");
+                jump.setPaddingRelative(dp(8), dp(6), dp(8), dp(6));
+                jump.setMinHeight(dp(48));
+                jump.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                jump.setBackground(press(Color.TRANSPARENT, 12, 12));
+                android.graphics.drawable.Drawable indexIcon = context.getDrawable(R.drawable.msg_list).mutate();
+                indexIcon.setBounds(0, 0, dp(19), dp(19));
+                indexIcon.setTint(accent());
+                jump.setCompoundDrawablesRelative(indexIcon, null, null, null);
+                jump.setCompoundDrawablePadding(dp(7));
+                jump.setFocusable(true);
+                jump.setOnClickListener(v -> chooseGroup(categoryStatus, categorySearch));
+                sectionBar.addView(jump, new LinearLayout.LayoutParams(0, -2, 1));
+                sectionBar.addView(expand, new LinearLayout.LayoutParams(0, -2, 1));
+                content.addView(sectionBar, new LinearLayout.LayoutParams(-1, -2));
                 group(tr("Закреплено", "Pinned"));
                 group(tr("Приватность", "Privacy"));
                 category(tr("Режим невидимки", "Ghost mode"), R.drawable.msg_stories_myhide, Page.GHOST, 0xff6750ce);
@@ -776,6 +794,22 @@ public final class MakuSettingsActivity extends BaseFragment {
                 });
                 break;
             case CONTEXT:
+                VentryPriority.render(this);
+                content.setFocusableInTouchMode(true);
+                content.requestFocus();
+                EditText menuFilter = field(tr("Найти действие", "Find an action"), "", 80);
+                menuFilter.setTag("menu-filter");
+                menuFilter.setSaveEnabled(false);
+                menuFilter.setSingleLine(true);
+                menuFilter.setMinLines(1);
+                menuFilter.setMinHeight(dp(48));
+                menuFilter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+                menuFilter.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                CheckBox onlyHidden = toggle(tr("Только скрытые действия", "Hidden actions only"), false);
+                onlyHidden.setTag("menu-only-hidden");
+                onlyHidden.setSaveEnabled(false);
+                TextView emptyMenu = label(tr("Нет подходящих действий", "No matching actions"), false);
+                emptyMenu.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 int menuStart = content.getChildCount();
                 label(tr("Скрыть действия в меню сообщения", "Hide message actions"), true).setTag("menu-heading");
                 instant("menuHide8",false,"Ответить","Reply");
@@ -840,7 +874,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("format_link",false,"Ссылка","Link");
                 instant("format_date",false,"Дата","Date");
                 instant("format_regular",false,"Очистить форматирование","Clear formatting");
-                VentryMenuGroups.bind(this, prefs, menuStart, jumpTag, jumpTo);
+                VentryMenuGroups.bind(this, prefs, menuStart, jumpTag, jumpTo, menuFilter, onlyHidden, emptyMenu);
                 label(tr("В меню сообщения нажмите «Скрытые действия», чтобы разово открыть остальные доступные пункты.","Tap Hidden actions in the message menu to access the remaining available commands once."),false);
                 break;
             case NOTICES:
@@ -959,7 +993,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         return super.getThemedColor(key);
     }
 
-    private void feedback(View v) {
+    void feedback(View v) {
         if (style != null && style.haptics) v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
     }
     private void animateIcon(ImageView icon) {
@@ -1047,7 +1081,9 @@ public final class MakuSettingsActivity extends BaseFragment {
             tile.setFocusable(true);
             tile.setBackground(press(Color.TRANSPARENT, 18, 18));
             ImageView icon = symbol(icons[i], accent());
-            tile.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+            icon.setBackground(round(blend(surface(), accent(), dark() ? .16f : .08f), 12, 12));
+            icon.setPadding(dp(6), dp(6), dp(6), dp(6));
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
             TextView title = type(titles[i], 12, ink(), true);
             title.setGravity(Gravity.CENTER);
             title.setMaxLines(2);
@@ -1210,11 +1246,15 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     private void updates() {
         updateControls();
-        label(tr("Возможности 3.2", "Explore 3.2"), true);
+        label(tr("Возможности 3.3", "Explore 3.3"), true);
         action(R.drawable.msg_discussion, tr("Лента каналов", "Channel feed"), () -> VentryFeed.open(this, false));
         action(R.drawable.msg_search, tr("Медиагалерея", "Media gallery"), () -> VentryFeed.open(this, true));
         action(R.drawable.msg_discussion, tr("Папки, шаблоны и закладки", "Folders, replies and bookmarks"), () -> open(Page.WORKSPACE));
-        action(R.drawable.msg_colors, tr("Темы чатов и профиля", "Chat and profile themes"), () -> open(Page.STUDIO));
+        action(R.drawable.msg_colors, tr("Редактор сообщений", "Message appearance"),
+                () -> openSetting("STUDIO", tr("Оформление сообщений", "Message appearance"), "studio-message-editor"));
+        action(R.drawable.msg_customize, "Liquid Glass", () -> openSetting("STUDIO", "Liquid Glass", "studio-glass-mode"));
+        action(R.drawable.msg_list, tr("Контекстное меню", "Context menu"), () -> open(Page.CONTEXT));
+        action(R.drawable.msg_download, tr("Управление кешем", "Manage cache"), () -> open(Page.DOWNLOADS));
         action(R.drawable.msg_recent, tr("Фокус по дням недели", "Focus by weekday"), () -> open(Page.FOCUS));
         action(R.drawable.msg_stats, tr("Время и активность", "Time and activity"), () -> open(Page.INSIGHTS));
         action(R.drawable.msg_saved, tr("Перенос темы и кнопок", "Transfer themes and shortcuts"), () -> open(Page.BACKUP));
@@ -2116,6 +2156,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     if (content == null || title.getParent() != content || search.length() != 0) return;
                     expandedSections ^= 1 << section;
                     updateCategorySearch(categoryRows, status, search.getText());
+                    if ((expandedSections & (1 << section)) != 0) revealRows(section);
                     feedback(v);
                 });
             }
@@ -2150,18 +2191,63 @@ public final class MakuSettingsActivity extends BaseFragment {
         hint.bringToFront();
         updateCategorySearch(categoryRows, status, search.getText());
     }
+    // Scroll to the existing rows, preserving pins and the selected density. No second category list.
+    private void chooseGroup(TextView status, EditText search) {
+        LinearLayout form = content;
+        if (form == null || status.getParent() != form || !accountValid() || isPaused() || getParentActivity() == null
+                || getCurrentAccount() != UserConfig.selectedAccount || search.length() > 0) return;
+        java.util.ArrayList<Integer> indices = new java.util.ArrayList<>();
+        java.util.ArrayList<CharSequence> choices = new java.util.ArrayList<>();
+        for (int i = 0; i < groups.size(); i++) {
+            if (groups.get(i).getVisibility() != View.VISIBLE) continue;
+            indices.add(i);
+            choices.add(groups.get(i).getText());
+        }
+        showDialog(new android.app.AlertDialog.Builder(getParentActivity())
+                .setTitle(tr("К разделу", "Jump to"))
+                .setItems(choices.toArray(new CharSequence[0]), (dialog, selected) -> {
+                    if (form != content || isPaused() || !accountValid() || getCurrentAccount() != UserConfig.selectedAccount
+                            || selected < 0 || selected >= indices.size() || search.length() != 0) return;
+                    int index = indices.get(selected);
+                    if (index != 0) expandedSections |= 1 << index;
+                    updateCategorySearch(categoryRows, status, search.getText());
+                    TextView header = groups.get(index);
+                    header.post(() -> {
+                        if (content != form || isPaused() || header.getParent() != form
+                                || !(form.getParent() instanceof ScrollView scroll)) return;
+                        int y = Math.max(0, header.getTop() - dp(8));
+                        if (motion) scroll.smoothScrollTo(0, y);
+                        else scroll.scrollTo(0, y);
+                        header.announceForAccessibility(header.getText());
+                    });
+                }).setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    private void revealRows(int section) {
+        if (!motion || !content.isAttachedToWindow()) return;
+        for (CategoryRow row : categoryRows) {
+            if (row.group != section || pins.contains(row.key) || row.getVisibility() != View.VISIBLE) continue;
+            row.animate().cancel();
+            row.setAlpha(.65f);
+            row.setTranslationY(-dp(4));
+            row.animate().alpha(1f).translationY(0).setDuration(VentryStyle.duration(getCurrentAccount(), 145))
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+    }
+
     private void updateCategorySearch(java.util.List<CategoryRow> rows, TextView status, CharSequence query) {
         if (content == null || status.getParent() != content) return;
         boolean filtering = query.length() != 0;
         TextView expand = content.findViewWithTag("section-expand");
-        expand.setVisibility(filtering ? View.GONE : View.VISIBLE);
+        ((View) expand.getParent()).setVisibility(filtering ? View.GONE : View.VISIBLE);
         expand.setText(expandedSections == ALL_SECTIONS
                 ? tr("Свернуть все", "Collapse all") : tr("Развернуть все", "Expand all"));
         int visible = 0;
+        SettingsCategorySearch.Query compiled = new SettingsCategorySearch.Query(query);
         int[] counts = new int[groups.size()];
         for (CategoryRow row : rows) {
             int index = pins.contains(row.key) ? 0 : row.group;
-            boolean matches = !filtering || SettingsCategorySearch.matches(String.valueOf(row.getTag()), query);
+            boolean matches = !filtering || SettingsCategorySearch.matchesQuery(String.valueOf(row.getTag()), compiled);
             boolean opened = filtering || index == 0 || (expandedSections & (1 << index)) != 0;
             row.setVisibility(matches && opened ? View.VISIBLE : View.GONE);
             if (matches) {
@@ -2236,13 +2322,13 @@ public final class MakuSettingsActivity extends BaseFragment {
             case LIVE: return tr("Видео и GIF", "Video and GIF");
             case FAVORITES: return tr("Быстрый доступ и порядок", "Quick access and order");
             case SIDE: return tr("Кнопки и аккаунты", "Shortcuts and accounts");
-            case CONTEXT: return tr("Действия с сообщением", "Message actions");
+            case CONTEXT: return tr("Порядок и скрытые действия", "Order and hidden actions");
             case RECENT: return tr("Локальная история и поиск", "Local history and search");
             case NOTICES: return tr("Копирование, тишина, ответы", "Copy, mute, replies");
             case TOOLS: return tr("Медиа, статистика, очистка", "Media, ranking, cleanup");
             case PROFILES: return tr("Приватность и стримы", "Privacy and streaming");
             case CONTROL: return tr("Быстрые действия", "Quick actions");
-            case STUDIO: return tr("Темы, форма и анимация", "Themes, shape and motion");
+            case STUDIO: return tr("Сообщения, панель и Liquid Glass", "Bubbles, tabs and Liquid Glass");
             case FOCUS: return tr("Режимы и расписание", "Modes and schedule");
             case VAULT: return tr("Блокировка чатов", "Chat lock");
             case INSIGHTS: return tr("Статистика на устройстве", "On-device statistics");
@@ -2251,7 +2337,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case DESIGN: return tr("AMOLED, акцент, стекло", "AMOLED, accent, glass");
             case CLEAN: return tr("Истории, кнопки и подсказки", "Stories, buttons and hints");
             case BACKUP: return tr("Экспорт и восстановление", "Export and restore");
-            case DOWNLOADS: return tr("Скорость, очередь и трафик", "Speed, queue and data usage");
+            case DOWNLOADS: return tr("Кеш, очередь и трафик", "Cache, queue and data usage");
             case DIAGNOSTICS: return tr("Подключение и плавность", "Connection and rendering");
             case PERFORMANCE: return tr("Частота экрана и экономия энергии", "Refresh rate and power saving");
             case UPDATES: return tr("Что нового", "What’s new");

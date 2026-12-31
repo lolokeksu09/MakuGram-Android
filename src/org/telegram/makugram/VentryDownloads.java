@@ -23,6 +23,7 @@ import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
@@ -44,7 +45,7 @@ final class VentryDownloads {
     private VentryMetrics metrics = new VentryMetrics();
     private TextView speed, totals, empty;
     private static final String WIFI = "v30DownloadWifi";
-    private Button filters, scanButton;
+    private Button filters, scanButton, budget;
     private TextView result;
     private Thread scan;
     private int page, filter;
@@ -88,7 +89,9 @@ final class VentryDownloads {
         result.setVisibility(View.GONE);
         host.label(tr("Проверяется до 256 недавних файлов на устройстве. Для сравнения читается до 512 МБ. Ничего не удаляется.",
                 "Checks up to 256 recent files on this device. Reads up to 512 MB for comparison. Nothing is deleted."), false);
-        host.button(tr("Управление кэшем", "Manage cache"), () -> open(new CacheControlActivity()));
+        budget = host.action(R.drawable.msg_speed, budgetTitle(), () -> budget(budget));
+        budget.setTag("downloads-budget");
+        host.button(tr("Управление кешем", "Manage cache"), () -> open(new CacheControlActivity()));
         host.label(tr("Сеть и хранилище", "Network and storage"), true);
         host.toggle(tr("Продолжать только по Wi-Fi или кабелю", "Resume only on Wi-Fi or Ethernet"), wifiOnly())
                 .setOnCheckedChangeListener((view, on) -> {
@@ -103,6 +106,74 @@ final class VentryDownloads {
                             (dialog, index) -> open(new DataAutoDownloadActivity(index))).create());
         });
     }
+    private static int cacheLimit() {
+        return SharedConfig.getPreferences().getInt("cache_limit", Integer.MAX_VALUE);
+    }
+
+    private String cacheName(int limit) {
+        if (limit == Integer.MAX_VALUE) return tr("без лимита", "unlimited");
+        if (limit == 1) return tr("300 МБ", "300 MB");
+        return limit + tr(" ГБ", " GB");
+    }
+
+    // StatFs only, off the UI thread, on the volume Telegram chose for its cache.
+    // No directory walk. Telegram's existing daily job remains the only evictor.
+    private void budget(Button button) {
+        if (!ready() || !button.isEnabled()) return;
+        final int prior = cacheLimit();
+        final String volume = SharedConfig.storageCacheDir;
+        button.setEnabled(false);
+        org.telegram.messenger.Utilities.cacheClearQueue.postRunnable(() -> {
+            long available = -1, capacity = 0;
+            try {
+                ArrayList<File> roots = AndroidUtilities.getRootDirs();
+                File target = roots.get(0);
+                if (!TextUtils.isEmpty(volume)) for (File root : roots) {
+                    if (root.getAbsolutePath().startsWith(volume) && root.canWrite()) {
+                        target = root;
+                        break;
+                    }
+                }
+                android.os.StatFs stat = new android.os.StatFs(target.getPath());
+                available = stat.getAvailableBytes();
+                capacity = stat.getTotalBytes();
+            } catch (RuntimeException unavailable) { /* Detachable storage may be offline. */ }
+            final long free = available;
+            final int suggested = StorageBudget.suggest(capacity, free);
+            AndroidUtilities.runOnUIThread(() -> {
+                button.setEnabled(true);
+                if (!ready() || button.getParent() != host.content) return;
+                if (suggested == 0 || cacheLimit() != prior || !TextUtils.equals(volume, SharedConfig.storageCacheDir)) {
+                    android.widget.Toast.makeText(context, tr("Проверьте хранилище и повторите попытку",
+                            "Check storage and try again"), android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                boolean stricter = suggested < prior;
+                String message = tr("Свободно  ·  ", "Available  ·  ") + size(free)
+                        + tr("\nСейчас  ·  ", "\nCurrent  ·  ") + cacheName(prior)
+                        + (stricter ? tr("\nРекомендуемый лимит  ·  ", "\nSuggested limit  ·  ") + cacheName(suggested)
+                        : tr("\nТекущий лимит уже подходит.", "\nYour current limit is already suitable."))
+                        + tr("\n\nЛимит общий для всех аккаунтов. При плановой очистке Telegram удаляет давно не открывавшиеся файлы из кеша. Повторная загрузка возможна, пока оригинал доступен. Изменить лимит можно в управлении кешем.",
+                        "\n\nThis limit affects all accounts. Telegram periodically removes older cached files. You can download them again while the originals are available. Adjust the limit in Manage cache.");
+                AlertDialog.Builder dialog = new AlertDialog.Builder(host.getParentActivity())
+                        .setTitle(tr("Умная очистка кеша", "Smart cache cleanup"))
+                        .setMessage(message).setNegativeButton(tr("Отмена", "Cancel"), null);
+                if (stricter) dialog.setPositiveButton(tr("Установить ", "Set ") + cacheName(suggested), (d, w) -> {
+                    if (!ready() || button.getParent() != host.content || cacheLimit() != prior
+                            || !TextUtils.equals(volume, SharedConfig.storageCacheDir)) return;
+                    SharedConfig.getPreferences().edit().putInt("cache_limit", suggested).apply();
+                    button.setText(budgetTitle());
+                });
+                else dialog.setPositiveButton(tr("Управление кешем", "Manage cache"), (d,w) -> open(new CacheControlActivity()));
+                host.showDialog(dialog.create());
+            });
+        });
+    }
+
+    private String budgetTitle() {
+        return tr("Умная очистка кеша  ·  ", "Smart cache cleanup  ·  ") + cacheName(cacheLimit());
+    }
+
     private String speedLabel(int kb) {
         if (kb == 0) return tr("Без лимита", "Unlimited");
         return kb < 1024 ? kb + tr(" КиБ/с", " KiB/s") : (kb / 1024) + tr(" МиБ/с", " MiB/s");
@@ -124,7 +195,11 @@ final class VentryDownloads {
                     if (limit != null) limit.setText(limitTitle());
                 }).create());
     }
+    private boolean transferring;
+    boolean transferring() { return transferring; }
+
     void clear() {
+        transferring = false;
         cancelScan();
         queue.clear();
         recent.clear();
@@ -134,7 +209,10 @@ final class VentryDownloads {
         empty.setVisibility(View.VISIBLE);
         empty.setText("");
     }
-    void restart() { metrics = new VentryMetrics(); }
+    void restart() {
+        metrics = new VentryMetrics();
+        if (budget != null) budget.setText(budgetTitle());
+    }
     private boolean allowed(MessageObject m) {
         if (m == null || m.currentAccount != account || m.messageOwner == null || m.getDocument() == null
                 || m.isSecretMedia() || m.isEphemeral() || m.isSponsored() || m.isStory()) return false;
@@ -169,6 +247,7 @@ final class VentryDownloads {
             recent.add(m);
             bytes += Math.max(0, m.getSize());
         }
+        transferring = active > 0;
         long rate = metrics.bytesPerSecond(SystemClock.elapsedRealtime(), counters);
         set(speed, rate < 0 && active != 0 ? tr("Измерение…", "Measuring…") : size(Math.max(0, rate)) + tr("/с", "/s"));
         set(totals, tr("Активно ", "Active ") + active + tr("  ·  На паузе ", "  ·  Paused ") + (queue.size() - active)

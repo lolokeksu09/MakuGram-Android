@@ -90,7 +90,7 @@ def launch(source):
     anchor = '    protected void onResume() {\n        super.onResume();'
     source = once(source, anchor, anchor + f'\n        {INSIGHTS}resume(UserConfig.selectedAccount);')
     anchor = '    protected void onPause() {\n        super.onPause();'
-    source = once(source, anchor, anchor + f'\n        {INSIGHTS}pause();')
+    source = once(source, anchor, anchor + f'\n        {INSIGHTS}pause();\n        org.telegram.makugram.VentryTools.leaveWindow();')
     anchor = '        UserConfig.selectedAccount = account;\n        UserConfig.getInstance(0).saveConfig(false);'
     return once(source, anchor, anchor + f'\n        if (isResumed) {INSIGHTS}resume(account);')
 

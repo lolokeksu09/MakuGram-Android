@@ -33,6 +33,7 @@ class ReleaseSurface(unittest.TestCase):
                     'CONTEXT': 'MakuSettingsActivity', 'UPDATES': 'MakuSettingsActivity',
                     'WORKSPACE': 'VentryChatActions'}
         delegated = {
+            ('CONTEXT', 'v33-menu-first'): 'VentryPriority',
             ('WORKSPACE', 'v32-feed'): 'VentryDiscovery',
             ('WORKSPACE', 'v32-media'): 'VentryDiscovery',
             ('GHOST', 'v32-ghost-peers'): 'VentryGhostPeers',

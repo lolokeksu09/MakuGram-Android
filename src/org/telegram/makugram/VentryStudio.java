@@ -63,7 +63,10 @@ final class VentryStudio {
     private final Preview sample;
     private final TextView heading;
     private final Button reset, apply, hexButton;
-    private final Button[] options = new Button[11];
+    private final Button[] options = new Button[12];
+    private final SeekBar[] geometry = new SeekBar[3];
+    private final LinearLayout messageEditor;
+    private final TextView glassHint;
     private final Button tabOrder;
     private final Button[] tints = new Button[3];
     private final List<String[]> choices = new ArrayList<>();
@@ -100,9 +103,10 @@ final class VentryStudio {
         if (studio == null || tag == null || !tag.startsWith("studio-")) return;
         switch (tag) {
             case "studio-compact-profile": studio.sample.select(2); break;
+            case "studio-message-editor": case "studio-in-tint": case "studio-out-tint":
             case "studio-in-radius": case "studio-out-radius": case "studio-spacing": case "studio-clock":
                 studio.sample.select(1); break;
-            case "studio-nav-order": case "studio-nav-icons": case "studio-nav-tint":
+            case "studio-glass-mode": case "studio-nav-order": case "studio-nav-icons": case "studio-nav-tint":
             case "studio-avatar-shape": case "studio-density": case "studio-tabs": studio.sample.select(0); break;
         }
     }
@@ -143,6 +147,7 @@ final class VentryStudio {
         saved.rowGap = active.rowGap;
         saved.navOrder = active.navOrder;
         saved.navIcons = active.navIcons;
+        saved.glassMode = active.glassMode;
         draft = saved.copy();
         readAccent();
         controls = new String[]{host.tr("Скругление карточек", "Card corners"), host.tr("Непрозрачность", "Opacity"),
@@ -168,6 +173,11 @@ final class VentryStudio {
         top.addView(reset, new LinearLayout.LayoutParams(-2, -2));
         page.addView(top, new LinearLayout.LayoutParams(-1, -2));
         page.addView(sample, new LinearLayout.LayoutParams(-1, -2));
+
+        messageEditor = new LinearLayout(context);
+        messageEditor.setTag("studio-message-editor");
+        messageEditor.setOrientation(LinearLayout.VERTICAL);
+        page.addView(messageEditor, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout strip = new LinearLayout(context);
         rail = new HorizontalScrollView(context);
@@ -248,6 +258,14 @@ final class VentryStudio {
         orderParams.topMargin = dp(4);
         page.addView(tabOrder, orderParams);
         option("studio-nav-icons", host.tr("Значки панели", "Bar icons"), "Telegram", "Ventry");
+        option("studio-glass-mode", host.tr("Стекло панели", "Bar finish"),
+                "Liquid Glass", host.tr("Матовое", "Frosted"), host.tr("Сплошной фон", "Solid"));
+        // Keep the effect switch next to the preview even on a short screen.
+        page.removeView(options[11]);
+        page.addView(options[11], page.indexOfChild(sample) + 1);
+        glassHint = text("", 13, false);
+        glassHint.setPaddingRelative(dp(8), dp(6), dp(8), dp(3));
+        page.addView(glassHint, page.indexOfChild(options[11]) + 1, new LinearLayout.LayoutParams(-1, -2));
         String[] tintTags = {"studio-in-tint", "studio-out-tint", "studio-nav-tint"};
         for (int i = 0; i < tints.length; i++) {
             int target = i;
@@ -354,6 +372,7 @@ final class VentryStudio {
                             case 8: draft.previewSize = index; break;
                             case 9: draft.rowGap = index; break;
                             case 10: draft.navIcons = index; break;
+                            case 11: draft.glassMode = index; break;
                         }
                         update(draft);
                         sample.pulse();
@@ -361,7 +380,41 @@ final class VentryStudio {
         });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(4);
-        page.addView(button, params);
+        if (id < 2 || id > 4) {
+            page.addView(button, params);
+            return;
+        }
+        // The text button still opens the exact-value picker for keyboard / switch access.
+        int axis = id - 2;
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        button.setTextSize(14);
+        button.setPaddingRelative(dp(10), dp(6), dp(6), dp(6));
+        row.addView(button, new LinearLayout.LayoutParams(0, -2, 1.15f));
+        SeekBar slider = geometry[axis] = new SeekBar(context);
+        slider.setTag("studio-geometry-" + axis);
+        slider.setMax(values.length - 1);
+        slider.setSaveEnabled(false);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+            public void onProgressChanged(SeekBar s, int progress, boolean user) {
+                if (draft.geometry(axis) == progress) return;
+                draft.geometry(axis, progress);
+                showGeometry(axis);
+                reset.setEnabled(!saved.matches(draft));
+                reset.setAlpha(reset.isEnabled() ? 1f : .45f);
+                sample.paintGeometry();
+            }
+        });
+        row.addView(slider, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        messageEditor.addView(row, params);
+    }
+
+    private void showGeometry(int axis) {
+        String label = optionNames.get(axis + 2) + "   " + draft.geometry(axis) + " dp";
+        options[axis + 2].setText(label);
+        geometry[axis].setContentDescription(label);
     }
 
     private int selection(int id) {
@@ -376,7 +429,8 @@ final class VentryStudio {
             case 7: return draft.clock;
             case 8: return draft.previewSize;
             case 9: return draft.rowGap;
-            default: return draft.navIcons;
+            case 10: return draft.navIcons;
+            default: return draft.glassMode;
         }
     }
 
@@ -515,6 +569,8 @@ final class VentryStudio {
 
     private void showOptions(int scene) {
         if (avatarHint == null) return;
+        messageEditor.setVisibility(scene == 1 ? View.VISIBLE : View.GONE);
+        glassHint.setVisibility(scene == 0 && draft.glassMode != 2 ? View.VISIBLE : View.GONE);
         tabOrder.setVisibility(scene == 0 ? View.VISIBLE : View.GONE);
         for (int i = 0; i < options.length; i++) {
             boolean visible = (i == 6 || i < 2 || i >= 8) ? scene == 0 : i == 5 ? scene == 2 : scene == 1;
@@ -556,6 +612,12 @@ final class VentryStudio {
         draft = value;
         readAccent();
         int accent = dark ? nightAccent : dayAccent;
+        glassHint.setTextColor(color(VentryStyle.MUTED));
+        glassHint.setText(draft.glassMode == 0
+                ? host.tr("Эффект зависит от поддержки Android и настроек Telegram. В лёгком режиме фон сплошной.",
+                          "The effect depends on Android support and Telegram settings. Lite mode uses a solid background.")
+                : host.tr("Размытие зависит от настроек Telegram. В лёгком режиме фон сплошной.",
+                          "Blur follows Telegram settings. Lite mode uses a solid background."));
         tabOrder.setText(host.tr("Порядок вкладок", "Tab order") + "   ·   "
                 + (draft.navOrder == 0 ? host.tr("Авто", "Auto") : host.tr("Свой", "Custom")));
         tabOrder.setTextColor(accent);
@@ -568,7 +630,15 @@ final class VentryStudio {
         hexButton.setContentDescription(host.tr("Свой цвет HEX ", "Custom HEX color ") + draft.hexLabel());
         for (int i = 0; i < options.length; i++) {
             Button button = options[i];
-            button.setText(optionNames.get(i) + "   ·   " + choices.get(i)[selection(i)]);
+            if (i >= 2 && i <= 4) {
+                SeekBar slider = geometry[i - 2];
+                slider.setProgress(draft.geometry(i - 2));
+                slider.setProgressTintList(ColorStateList.valueOf(accent));
+                slider.setThumbTintList(ColorStateList.valueOf(accent));
+                showGeometry(i - 2);
+            } else {
+                button.setText(optionNames.get(i) + "   ·   " + choices.get(i)[selection(i)]);
+            }
             button.setTextColor(accent);
             button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa),
                     shape(color(VentryStyle.SURFACE), 14), null));
@@ -910,6 +980,19 @@ final class VentryStudio {
         }
 
         private void select(int selected) {
+            View enter = selected == 0 ? list : selected == 1 ? chat : profile;
+            if (scene != selected && isAttachedToWindow()) {
+                enter.animate().cancel();
+                enter.setAlpha(1f);
+                enter.setTranslationY(0);
+                if (animate && draft.values[3] != 0) {
+                    enter.setAlpha(.55f);
+                    enter.setTranslationY(dp(5));
+                    enter.animate().alpha(1f).translationY(0)
+                            .setDuration(Math.round(1.7f * draft.values[3]))
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+                }
+            }
             scene = selected;
             list.setVisibility(selected == 0 ? VISIBLE : INVISIBLE);
             chat.setVisibility(selected == 1 ? VISIBLE : INVISIBLE);
@@ -940,6 +1023,22 @@ final class VentryStudio {
             GradientDrawable fill = shape(Color.TRANSPARENT, 15);
             button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa), fill, shape(Color.WHITE, 15)));
             return fill;
+        }
+
+        // Geometry scrubbing does not rebind the hidden list, icons, avatar or text paints.
+        void paintGeometry() {
+            if (incoming.getBackground() instanceof GradientDrawable left) left.setCornerRadius(dp(draft.inBubble));
+            if (outgoing.getBackground() instanceof GradientDrawable right) right.setCornerRadius(dp(draft.outBubble));
+            setGap();
+        }
+
+        private void setGap() {
+            LayoutParams gap = (LayoutParams) outgoing.getLayoutParams();
+            int margin = dp(6 + draft.spacing);
+            if (gap.topMargin != margin) {
+                gap.topMargin = margin;
+                outgoing.setLayoutParams(gap);
+            }
         }
 
         void refresh() {
@@ -986,12 +1085,7 @@ final class VentryStudio {
             paint(line, accent, 2);
             paint(outgoing, VentryStyle.readableTint(draft.outTint, previewDark, amoled ? VentryStyle.AMOLED_OUT :
                     VentryStudioData.outgoing(surface, accent, previewDark)), draft.outBubble);
-            LayoutParams gap = (LayoutParams) outgoing.getLayoutParams();
-            int margin = dp(6 + draft.spacing);
-            if (gap.topMargin != margin) {
-                gap.topMargin = margin;
-                outgoing.setLayoutParams(gap);
-            }
+            setGap();
             int clock = draft.clock == 2 ? ink : draft.clock == 1 ? accent :
                     amoled ? VentryStyle.AMOLED_MUTED : tone(VentryStyle.MUTED);
             received.setTextColor(clock);
@@ -1034,7 +1128,11 @@ final class VentryStudio {
             }
             int navColor = draft.navTint == -1 ? accent : VentryStyle.readableAccent(draft.navTint, previewDark, draft.accent);
             int highlight = VentryStudioData.outgoing(surface, navColor, previewDark);
-            paint(navigation, tone(VentryStyle.BACKDROP), 24);
+            // The local sample does not capture an actual conversation for its backdrop.
+            int bar = draft.glassMode == 2 ? surface : tone(VentryStyle.BACKDROP);
+            paint(navigation, bar, 24);
+            ((GradientDrawable) navigation.getBackground()).setStroke(dp(1),
+                    draft.glassMode == 0 ? (navColor & 0x00ffffff) | 0x55000000 : Color.TRANSPARENT);
             for (LinearLayout item : profileItems) paintItem(item, true, ink, Color.TRANSPARENT, 0);
             for (int i = 0; i < navItems.length; i++) {
                 boolean show = draft.navigation == 0 || draft.navigation == 2 && i == 0;
@@ -1095,7 +1193,7 @@ final class VentryStudio {
             edit.putString(PREVIOUS, new String(saved.encode(), StandardCharsets.US_ASCII));
         }
         if (disable) {
-            edit.remove("studioNavOrder").remove("studioNavIcons");
+            edit.remove("studioGlassMode").remove("studioNavOrder").remove("studioNavIcons");
             edit.remove("studioInTint").remove("studioOutTint").remove("studioNavTint")
                     .remove("studioPreviewSize").remove("studioRowGap");
             edit.remove("studioHex").remove("studioShape").remove("studioTabs").remove("studioTight")
@@ -1114,6 +1212,7 @@ final class VentryStudio {
                     .putInt("studioInTint", draft.inTint).putInt("studioOutTint", draft.outTint)
                     .putInt("studioNavTint", draft.navTint).putInt("studioPreviewSize", draft.previewSize)
                     .putInt("studioRowGap", draft.rowGap)
+                    .putInt("studioGlassMode", draft.glassMode)
                     .putInt("studioNavOrder", draft.navOrder).putInt("studioNavIcons", draft.navIcons);
         }
         edit.apply();

@@ -35,6 +35,20 @@ METHODS = '''    private final org.telegram.makugram.VentryEdits ventryEdits = n
             @Override public org.telegram.makugram.VentryEdits edits() { return ventryEdits; }
             @Override public org.telegram.makugram.VentryInline inline() { return ventryInline; }
             @Override public androidx.recyclerview.widget.RecyclerView list() { return chatListView; }
+            @Override public int[] recentIds(int limit) {
+                if (!ready() || limit <= 0) return new int[0];
+                // Telegram indexes each loaded message once. Start at the highest server ID.
+                int count = messagesDict[0].size();
+                int[] ids = new int[Math.min(limit, count)];
+                for (int i = 0; i < ids.length; ++i) ids[i] = messagesDict[0].keyAt(count - 1 - i);
+                return ids;
+            }
+            @Override public MessageObject loaded(int id) {
+                MessageObject m = id > 0 ? messagesDict[0].get(id) : null;
+                return m != null && m.messageOwner != null && m.getId() == id
+                        && !makuRejectAlbum(m, getValidGroupedMessage(m)) ? m : null;
+            }
+            @Override public boolean isPeerNoForwards() { return ChatActivity.this.isPeerNoForwards(); }
             @Override public boolean ready() {
                 return dialog_id == dialog && getUserConfig().getClientUserId() == owner
                         && (message == null || message.getId() == originalId)
@@ -83,6 +97,13 @@ def chat(source):
     source = once(source, mark, mark + '\n            if (channelId == 0 || channelId == -dialog_id) { ventryEdits.removed(markAsDeletedMessages); ventryInline.removed(markAsDeletedMessages); }')
     mark = '        } else if (id == NotificationCenter.removeAllMessagesFromDialog) {'
     source = once(source, mark, mark + '\n            if ((Long) args[0] == dialog_id) { ventryEdits.clear(); ventryInline.clear(); }')
+    # Switching whole-chat translation invalidates pending and displayed single-message translations.
+    mark = '''        } else if (id == NotificationCenter.dialogTranslate) {
+            final long dialogId = (long) args[0];
+            if (getDialogId() != dialogId) {
+                return;
+            }'''
+    source = once(source, mark, mark + '\n            ventryInline.clear();')
     for name in ('onPause()', 'onFragmentDestroy()'):
         mark = '    public void ' + name + ' {'
         source = once(source, mark, mark + '\n        ventryEdits.clear();\n        ventryInline.clear();')

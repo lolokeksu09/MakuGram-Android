@@ -24,8 +24,9 @@ final class VentryStudioData {
     private static final Pattern TINTS = Pattern.compile("inTint=(-|[0-9A-Fa-f]{6})\\r?\\noutTint=(-|[0-9A-Fa-f]{6})\\r?\\n"
             + "navTint=(-|[0-9A-Fa-f]{6})\\r?\\npreviewSize=([0-3])\\r?\\nrowGap=([0-4])\\r?\\n?");
     private static final Pattern TABS = Pattern.compile("order=([0-9]|1[0-9]|2[0-4])\\r?\\nicons=([01])\\r?\\n?");
+    private static final Pattern GLASS = Pattern.compile("glass=([0-2])\\r?\\n?");
     final int preset, accent;
-    int navOrder, navIcons;
+    int navOrder, navIcons, glassMode;
     int inTint = -1, outTint = -1, navTint = -1, previewSize, rowGap;
     int hex = -1, shape, navigation, density, inBubble = 12, outBubble = 12, spacing, clock;
     boolean mini;
@@ -68,7 +69,27 @@ final class VentryStudioData {
         next.rowGap = rowGap;
         next.navOrder = navOrder;
         next.navIcons = navIcons;
+        next.glassMode = glassMode;
         return next;
+    }
+
+    int geometry(int axis) {
+        switch (axis) {
+            case 0: return inBubble;
+            case 1: return outBubble;
+            case 2: return spacing;
+            default: throw new IllegalArgumentException();
+        }
+    }
+
+    void geometry(int axis, int value) {
+        if (value < 0 || value > (axis == 2 ? 6 : 17)) throw new IllegalArgumentException();
+        switch (axis) {
+            case 0: inBubble = value; break;
+            case 1: outBubble = value; break;
+            case 2: spacing = value; break;
+            default: throw new IllegalArgumentException();
+        }
     }
 
     static int parseHex(String text) {
@@ -92,7 +113,7 @@ final class VentryStudioData {
                 && spacing == other.spacing && mini == other.mini && clock == other.clock
                 && inTint == other.inTint && outTint == other.outTint && navTint == other.navTint
                 && previewSize == other.previewSize && rowGap == other.rowGap
-                && navOrder == other.navOrder && navIcons == other.navIcons;
+                && navOrder == other.navOrder && navIcons == other.navIcons && glassMode == other.glassMode;
     }
 
     // Same sRGB interpolation as the native chat_outBubble in design20.py.
@@ -108,7 +129,8 @@ final class VentryStudioData {
 
     byte[] encode() {
         // Original documents remain byte-for-byte compatible with Studio 1.
-        boolean v4 = navOrder != 0 || navIcons != 0;
+        boolean v5 = glassMode != 0;
+        boolean v4 = v5 || navOrder != 0 || navIcons != 0;
         boolean v3 = v4 || inTint >= 0 || outTint >= 0 || navTint >= 0 || previewSize != 0 || rowGap != 0;
         boolean v2 = v3 || hex >= 0 || shape != 0 || navigation != 0 || density != 0
                 || inBubble != 12 || outBubble != 12 || spacing != 0 || mini || clock != 0;
@@ -118,7 +140,8 @@ final class VentryStudioData {
         if (v3) extra += "inTint=" + hexLabel(inTint) + "\noutTint=" + hexLabel(outTint) + "\nnavTint=" + hexLabel(navTint)
                 + "\npreviewSize=" + previewSize + "\nrowGap=" + rowGap + "\n";
         if (v4) extra += "order=" + navOrder + "\nicons=" + navIcons + "\n";
-        return ("VentryGram Theme " + (v4 ? "4" : v3 ? "3" : v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
+        if (v5) extra += "glass=" + glassMode + "\n";
+        return ("VentryGram Theme " + (v5 ? "5" : v4 ? "4" : v3 ? "3" : v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
                 + "\nradius=" + values[0] + "\nopacity=" + values[1] + "\navatar=" + values[2]
                 + "\nmotion=" + values[3] + "\n" + extra).getBytes(StandardCharsets.US_ASCII);
     }
@@ -135,7 +158,14 @@ final class VentryStudioData {
         }
         if (size == buffer.length) throw new IOException();
         String source = new String(buffer, 0, size, StandardCharsets.US_ASCII);
-        Matcher tabs = null, tints = null, extra = null;
+        Matcher glass = null, tabs = null, tints = null, extra = null;
+        if (source.startsWith("VentryGram Theme 5")) {
+            int split = source.indexOf("\nglass=");
+            if (split < 0) throw new IOException();
+            glass = GLASS.matcher(source.substring(split + 1));
+            if (!glass.matches()) throw new IOException();
+            source = source.substring(0, split + 1).replace("Theme 5", "Theme 4");
+        }
         if (source.startsWith("VentryGram Theme 4")) {
             int split = source.indexOf("\norder=");
             if (split < 0) throw new IOException();
@@ -175,6 +205,7 @@ final class VentryStudioData {
                 result.mini = extra.group(8).equals("1");
                 result.clock = Integer.parseInt(extra.group(9));
             }
+            if (glass != null) result.glassMode = Integer.parseInt(glass.group(1));
             if (tabs != null) {
                 result.navOrder = Integer.parseInt(tabs.group(1));
                 result.navIcons = Integer.parseInt(tabs.group(2));

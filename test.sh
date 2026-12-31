@@ -101,3 +101,7 @@ python3 tests/test_studio32.py
 python3 tests/test_privacy32.py
 python3 tests/test_chat32.py
 python3 tests/test_feed32.py
+python3 tests/test_ventry33.py
+python3 tests/test_chat33.py
+python3 tests/test_studio33.py
+python3 tests/test_feed33.py

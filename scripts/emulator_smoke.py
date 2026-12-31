@@ -81,16 +81,46 @@ def main(directory, preview=False, *, api="35"):
     start = shell("am", "start", "-W", "-n", activity)
     if "Status: ok" not in start or "Error:" in start:
         raise RuntimeError("Launcher did not report success: " + start[:500])
+    for line in start.splitlines():
+        if re.fullmatch(r"(?:TotalTime|WaitTime): [0-9]+|LaunchState: [A-Z_]+", line):
+            print("Startup", package, line)
     wait_for(lambda: foreground(shell("dumpsys", "activity", "activities"), package), 90, "foreground activity")
     initial_pid = shell("pidof", package)
     if not re.fullmatch(r"[0-9]+", initial_pid):
         raise RuntimeError("Main process missing")
-    time.sleep(15)
+    def frames():
+        data = shell("dumpsys", "gfxinfo", package)
+        match = re.search(r"Total frames rendered:\s*(\d+)", data)
+        return int(match[1]) if match else None
+
+    if preview and api == "37":
+        time.sleep(10)
+        before_idle = frames()
+        time.sleep(5)
+        after_idle = frames()
+        if before_idle is not None and after_idle is not None and after_idle >= before_idle:
+            print("Idle frames in last five seconds:", after_idle - before_idle)
+    else:
+        time.sleep(15)
     if shell("pidof", package) != initial_pid or not foreground(shell("dumpsys", "activity", "activities"), package):
         raise RuntimeError("App exited or restarted during observation")
-    shell("uiautomator", "dump", "/sdcard/maku-smoke.xml")
-    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/maku-smoke.xml"))
-    if not any(node.get("package") == package for node in root.iter("node")):
+    # UI Automator can return the previous package's tree during an installation transition.
+    # Require the requested app, still alive and in front, with an independent dump each time.
+    for attempt in range(3):
+        path = f"/sdcard/maku-{package}-{attempt}.xml"
+        if attempt:
+            time.sleep(2)
+            if shell("pidof", package) != initial_pid or not foreground(shell("dumpsys", "activity", "activities"), package):
+                raise RuntimeError("App exited or restarted during UI capture")
+        try:
+            shell("uiautomator", "dump", path)
+            root = ET.fromstring(adb("exec-out", "cat", path))
+            if any(node.get("package") == package for node in root.iter("node")):
+                break
+        except (ET.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if attempt == 2:
+                raise
+    else:
         raise RuntimeError("No visible app UI in hierarchy")
     shot = adb("exec-out", "screencap", "-p")
     if not shot.startswith(b"\x89PNG\r\n\x1a\n"):

@@ -221,7 +221,19 @@ public final class VentryInline extends RecyclerView.ItemDecoration implements V
     @Override public void onViewAttachedToWindow(View view) {}
     @Override public void onViewDetachedFromWindow(View view) { if (view == list) clear(); }
 
+    // TalkBack uses a real dialog instead of a decoration. Dismissal cancels its request on detach.
+    private Runnable dismissPanel;
+
+    void trackPanel(Runnable dismiss) {
+        if (dismissPanel != null) dismissPanel.run();
+        dismissPanel = dismiss;
+    }
+
     public void clear() {
+        if (dismissPanel != null) {
+            dismissPanel.run();
+            dismissPanel = null;
+        }
         if (list == null) return;
         for (Row row : rows.values()) row.stop();
         rows.clear();

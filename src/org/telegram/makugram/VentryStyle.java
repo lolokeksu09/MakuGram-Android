@@ -29,7 +29,7 @@ public final class VentryStyle {
     private static volatile VentryStyle current = new VentryStyle(-1, null);
     final int account, index, studio, radiusDp, opacityPercent, avatarDp, motionPercent;
     final int hex, shape, navigation, density, inBubble, outBubble, spacing, clock;
-    final int inTint, outTint, navTint, previewSize, rowGap, navOrder, navIcons;
+    final int inTint, outTint, navTint, previewSize, rowGap, navOrder, navIcons, glassMode;
     private final int dayIn, dayOut, nightIn, nightOut, dayNav, nightNav;
     final boolean mini;
     private final int dayAccent, nightAccent;
@@ -68,6 +68,7 @@ public final class VentryStyle {
         previewSize = bounded(prefs, "studioPreviewSize", 0, 3, 0);
         navOrder = bounded(prefs, "studioNavOrder", 0, 24, 0);
         navIcons = bounded(prefs, "studioNavIcons", 0, 1, 0);
+        glassMode = bounded(prefs, "studioGlassMode", 0, 2, 0);
         rowGap = bounded(prefs, "studioRowGap", 0, 4, 0);
         dayIn = readableTint(inTint, false, 0);
         dayOut = readableTint(outTint, false, 0);
@@ -160,6 +161,7 @@ public final class VentryStyle {
         extras = ((extras * 5 + s.rowGap) * 4 + s.previewSize) * 31 + s.inTint;
         extras = (extras * 100000007L + s.outTint) * 100000007L + s.navTint;
         extras = (extras * 25 + s.navOrder) * 2 + s.navIcons;
+        extras = extras * 3 + s.glassMode;
         return base ^ extras * 0x9E3779B97F4A7C15L;
     }
 
@@ -231,6 +233,12 @@ public final class VentryStyle {
             }
         }
         return indices;
+    }
+
+    /** Telegram chooses hardware/software fallbacks. Lite mode does not request live tab captures. */
+    public static int glassMode(int account, boolean lite) {
+        VentryStyle s = current;
+        return lite ? 2 : s.applies(account) ? s.glassMode : 0;
     }
 
     public static boolean tabIcons(int account) {

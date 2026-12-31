@@ -16,6 +16,11 @@ CHAT_ANCHORS = (
     '            addToPolls(messageObject, old);',
     '            ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];\n            long channelId = (Long) args[1];',
     '        } else if (id == NotificationCenter.removeAllMessagesFromDialog) {',
+    '''        } else if (id == NotificationCenter.dialogTranslate) {
+            final long dialogId = (long) args[0];
+            if (getDialogId() != dialogId) {
+                return;
+            }''',
     '    public void onPause() {',
     '    public void onFragmentDestroy() {',
     '    private void processSelectedOption(int option) {',
