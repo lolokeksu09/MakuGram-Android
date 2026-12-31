@@ -58,8 +58,22 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         return host.accountValid() && account == UserConfig.selectedAccount && getParent() != null
                 && getParent() == host.content;
     }
-    private static long firstDrawMs = -1;
+    private static volatile long firstDrawMs = -1;
+    // Do not start a widget renderer in background-only processes, during a slow first
+    // frame, or on memory-constrained devices. The first widget still initializes normally.
+    public static boolean canPrewarm(Context context, int account) {
+        if (context == null || firstDrawMs < 0 || lite(account)) return false;
+        android.app.ActivityManager manager = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null || manager.isLowRamDevice()) return false;
+        android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(info);
+        return !info.lowMemory && info.availMem > info.threshold;
+    }
     private static int sampledAccount = -1;
+    public static void switchedTo(int account) {
+        sampledAccount = -1;
+        VentryStyle.activate(account);
+    }
     private static long nextSample;
     private static boolean spare;
 

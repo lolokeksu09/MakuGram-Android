@@ -63,7 +63,8 @@ final class VentryStudio {
     private final Preview sample;
     private final TextView heading;
     private final Button reset, apply, hexButton;
-    private final Button[] options = new Button[10];
+    private final Button[] options = new Button[11];
+    private final Button tabOrder;
     private final Button[] tints = new Button[3];
     private final List<String[]> choices = new ArrayList<>();
     private final List<String> optionNames = new ArrayList<>();
@@ -101,6 +102,7 @@ final class VentryStudio {
             case "studio-compact-profile": studio.sample.select(2); break;
             case "studio-in-radius": case "studio-out-radius": case "studio-spacing": case "studio-clock":
                 studio.sample.select(1); break;
+            case "studio-nav-order": case "studio-nav-icons": case "studio-nav-tint":
             case "studio-avatar-shape": case "studio-density": case "studio-tabs": studio.sample.select(0); break;
         }
     }
@@ -139,6 +141,8 @@ final class VentryStudio {
         saved.navTint = active.navTint;
         saved.previewSize = active.previewSize;
         saved.rowGap = active.rowGap;
+        saved.navOrder = active.navOrder;
+        saved.navIcons = active.navIcons;
         draft = saved.copy();
         readAccent();
         controls = new String[]{host.tr("Скругление карточек", "Card corners"), host.tr("Непрозрачность", "Opacity"),
@@ -236,6 +240,14 @@ final class VentryStudio {
         option("studio-preview-size", host.tr("Текст превью", "Preview text"),
                 host.tr("Авто", "Auto"), "14", "15", "16");
         option("studio-row-gap", host.tr("Интервал чатов", "Chat gap"), sizes(4));
+        tabOrder = previewButton("", "studio-nav-order");
+        tabOrder.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        tabOrder.setPaddingRelative(dp(15), dp(10), dp(15), dp(10));
+        tabOrder.setOnClickListener(v -> editTabs());
+        LinearLayout.LayoutParams orderParams = new LinearLayout.LayoutParams(-1, -2);
+        orderParams.topMargin = dp(4);
+        page.addView(tabOrder, orderParams);
+        option("studio-nav-icons", host.tr("Значки панели", "Bar icons"), "Telegram", "Ventry");
         String[] tintTags = {"studio-in-tint", "studio-out-tint", "studio-nav-tint"};
         for (int i = 0; i < tints.length; i++) {
             int target = i;
@@ -341,6 +353,7 @@ final class VentryStudio {
                             case 7: draft.clock = index; break;
                             case 8: draft.previewSize = index; break;
                             case 9: draft.rowGap = index; break;
+                            case 10: draft.navIcons = index; break;
                         }
                         update(draft);
                         sample.pulse();
@@ -362,8 +375,73 @@ final class VentryStudio {
             case 6: return draft.navigation;
             case 7: return draft.clock;
             case 8: return draft.previewSize;
-            default: return draft.rowGap;
+            case 9: return draft.rowGap;
+            default: return draft.navIcons;
         }
+    }
+
+    private void editTabs() {
+        if (!valid()) return;
+        String[] names = {host.tr("Чаты", "Chats"), host.tr("Контакты / Новости", "Contacts / News"),
+                host.tr("Настройки / Звонки", "Settings / Calls"), host.tr("Профиль", "Profile")};
+        int[] order = VentryStyle.tabSlots(draft.navOrder);
+        AlertDialog.Builder builder = new AlertDialog.Builder(host.getParentActivity());
+        Context themed = builder.getContext();
+        LinearLayout list = new LinearLayout(themed);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPaddingRelative(dp(20), dp(12), dp(12), dp(8));
+        TextView[] titles = new TextView[4];
+        Button[][] arrows = new Button[4][2];
+        Runnable display = () -> {
+            for (int i = 0; i < order.length; i++) {
+                String name = names[order[i]];
+                titles[i].setText((i + 1) + "   " + name);
+                arrows[i][0].setContentDescription(host.tr("Переместить выше, ", "Move up, ") + name);
+                arrows[i][1].setContentDescription(host.tr("Переместить ниже, ", "Move down, ") + name);
+            }
+        };
+        for (int i = 0; i < order.length; i++) {
+            LinearLayout row = new LinearLayout(themed);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            titles[i] = new TextView(themed);
+            titles[i].setTextSize(15);
+            row.addView(titles[i], new LinearLayout.LayoutParams(0, -2, 1));
+            for (int j = 0; j < 2; j++) {
+                int from = i, to = i + (j == 0 ? -1 : 1);
+                Button arrow = arrows[i][j] = new Button(themed, null, android.R.attr.borderlessButtonStyle);
+                arrow.setTag("studio-tab-" + i + "-" + j);
+                arrow.setText(j == 0 ? "↑" : "↓");
+                arrow.setTextSize(21);
+                arrow.setPadding(0, 0, 0, 0);
+                if (to < 0 || to >= order.length) arrow.setVisibility(View.INVISIBLE);
+                arrow.setOnClickListener(v -> {
+                    if (!valid() || to < 0 || to >= order.length) return;
+                    int moving = order[from];
+                    order[from] = order[to];
+                    order[to] = moving;
+                    display.run();
+                    arrows[to][to > from ? 0 : 1].announceForAccessibility(titles[to].getText());
+                });
+                row.addView(arrow, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            }
+            list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        display.run();
+        android.widget.ScrollView scroll = new android.widget.ScrollView(themed);
+        scroll.addView(list);
+        host.showDialog(builder
+                .setTitle(host.tr("Порядок вкладок", "Tab order"))
+                .setView(scroll)
+                .setPositiveButton(host.tr("Готово", "Done"), (d,w) -> setOrder(VentryStyle.tabCode(order)))
+                .setNeutralButton(host.tr("Сбросить", "Reset"), (d,w) -> setOrder(0))
+                .setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    private void setOrder(int code) {
+        if (!valid()) return;
+        draft.navOrder = code;
+        update(draft);
+        sample.pulse();
     }
 
     private String tintTitle(int target) {
@@ -437,6 +515,7 @@ final class VentryStudio {
 
     private void showOptions(int scene) {
         if (avatarHint == null) return;
+        tabOrder.setVisibility(scene == 0 ? View.VISIBLE : View.GONE);
         for (int i = 0; i < options.length; i++) {
             boolean visible = (i == 6 || i < 2 || i >= 8) ? scene == 0 : i == 5 ? scene == 2 : scene == 1;
             options[i].setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -477,6 +556,11 @@ final class VentryStudio {
         draft = value;
         readAccent();
         int accent = dark ? nightAccent : dayAccent;
+        tabOrder.setText(host.tr("Порядок вкладок", "Tab order") + "   ·   "
+                + (draft.navOrder == 0 ? host.tr("Авто", "Auto") : host.tr("Свой", "Custom")));
+        tabOrder.setTextColor(accent);
+        tabOrder.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa),
+                shape(color(VentryStyle.SURFACE), 14), null));
         hexButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa), shape(
                 draft.hex == -1 ? color(VentryStyle.SURFACE) : accent, 15), null));
         hexButton.setTextColor(draft.hex < 0 ? accent : dark ? 0xff09101e : Color.WHITE);
@@ -568,6 +652,7 @@ final class VentryStudio {
     /** The scenes use only local sample text. Switching views never opens or reads a dialog. */
     private final class Preview extends LinearLayout {
         private final LinearLayout navigation = new LinearLayout(context), profileActions = new LinearLayout(context);
+        private int shownOrder = -1, shownIcons = -1;
         private final LinearLayout[] navItems = new LinearLayout[4], profileItems = new LinearLayout[3];
         private final VoiceWave wave = new VoiceWave();
         private final String sender = host.tr("Мира", "Mira");
@@ -932,6 +1017,21 @@ final class VentryStudio {
             profileName.setTextColor(ink);
             profileStatus.setTextColor(tone(VentryStyle.MUTED));
             paint(profileActions, VentryStudioData.outgoing(surface, accent, previewDark), Math.min(17, radius));
+            if (shownOrder != draft.navOrder) {
+                for (int index : VentryStyle.tabSlots(draft.navOrder)) {
+                    navigation.bringChildToFront(navItems[index]);
+                }
+                shownOrder = draft.navOrder;
+            }
+            if (shownIcons != draft.navIcons) {
+                int[] glyphs = {VentryTabIcon.CHATS, VentryTabIcon.CONTACTS, VentryTabIcon.SETTINGS};
+                int[] nativeIcons = {R.drawable.msg_discussion, R.drawable.msg_contacts, R.drawable.msg_settings};
+                for (int i = 0; i < glyphs.length; i++) {
+                    ImageView image = (ImageView) navItems[i].getChildAt(0);
+                    image.setImageDrawable(draft.navIcons == 1 ? new VentryTabIcon(glyphs[i]) : icon(nativeIcons[i]));
+                }
+                shownIcons = draft.navIcons;
+            }
             int navColor = draft.navTint == -1 ? accent : VentryStyle.readableAccent(draft.navTint, previewDark, draft.accent);
             int highlight = VentryStudioData.outgoing(surface, navColor, previewDark);
             paint(navigation, tone(VentryStyle.BACKDROP), 24);
@@ -995,6 +1095,7 @@ final class VentryStudio {
             edit.putString(PREVIOUS, new String(saved.encode(), StandardCharsets.US_ASCII));
         }
         if (disable) {
+            edit.remove("studioNavOrder").remove("studioNavIcons");
             edit.remove("studioInTint").remove("studioOutTint").remove("studioNavTint")
                     .remove("studioPreviewSize").remove("studioRowGap");
             edit.remove("studioHex").remove("studioShape").remove("studioTabs").remove("studioTight")
@@ -1012,7 +1113,8 @@ final class VentryStudio {
                     .putInt("studioClock", draft.clock)
                     .putInt("studioInTint", draft.inTint).putInt("studioOutTint", draft.outTint)
                     .putInt("studioNavTint", draft.navTint).putInt("studioPreviewSize", draft.previewSize)
-                    .putInt("studioRowGap", draft.rowGap);
+                    .putInt("studioRowGap", draft.rowGap)
+                    .putInt("studioNavOrder", draft.navOrder).putInt("studioNavIcons", draft.navIcons);
         }
         edit.apply();
         VentryStyle.read(account, prefs);

@@ -29,7 +29,7 @@ public final class VentryStyle {
     private static volatile VentryStyle current = new VentryStyle(-1, null);
     final int account, index, studio, radiusDp, opacityPercent, avatarDp, motionPercent;
     final int hex, shape, navigation, density, inBubble, outBubble, spacing, clock;
-    final int inTint, outTint, navTint, previewSize, rowGap;
+    final int inTint, outTint, navTint, previewSize, rowGap, navOrder, navIcons;
     private final int dayIn, dayOut, nightIn, nightOut, dayNav, nightNav;
     final boolean mini;
     private final int dayAccent, nightAccent;
@@ -66,6 +66,8 @@ public final class VentryStyle {
         outTint = bounded(prefs, "studioOutTint", -1, 0xffffff, -1);
         navTint = bounded(prefs, "studioNavTint", -1, 0xffffff, -1);
         previewSize = bounded(prefs, "studioPreviewSize", 0, 3, 0);
+        navOrder = bounded(prefs, "studioNavOrder", 0, 24, 0);
+        navIcons = bounded(prefs, "studioNavIcons", 0, 1, 0);
         rowGap = bounded(prefs, "studioRowGap", 0, 4, 0);
         dayIn = readableTint(inTint, false, 0);
         dayOut = readableTint(outTint, false, 0);
@@ -157,6 +159,7 @@ public final class VentryStyle {
         extras = (((extras * 7 + s.spacing) * 2 + (s.mini ? 1 : 0)) * 3 + s.clock);
         extras = ((extras * 5 + s.rowGap) * 4 + s.previewSize) * 31 + s.inTint;
         extras = (extras * 100000007L + s.outTint) * 100000007L + s.navTint;
+        extras = (extras * 25 + s.navOrder) * 2 + s.navIcons;
         return base ^ extras * 0x9E3779B97F4A7C15L;
     }
 
@@ -185,6 +188,54 @@ public final class VentryStyle {
         VentryStyle s = current;
         if (!s.applies(account)) return fallbackDp;
         return s.shape == 1 ? 50 : avatarRadius(s.shape, s.radiusDp);
+    }
+
+    // Rank 0 preserves the original dynamic order (News precedes Chats when enabled).
+    // Ranks 1..24 store permutations of the four logical slots, never an account's tab data.
+    private static final int[] TAB_STEPS = {6, 2, 1}; // 3!, 2!, 1!
+
+    static int[] tabSlots(int code) {
+        int[] slots = {0, 1, 2, 3};
+        int rank = code >= 1 && code <= 24 ? code - 1 : 0;
+        for (int i = 0; i < TAB_STEPS.length; i++) {
+            int step = TAB_STEPS[i];
+            int j = i + rank / step;
+            rank %= step;
+            int value = slots[j];
+            System.arraycopy(slots, i, slots, i + 1, j - i);
+            slots[i] = value;
+        }
+        return slots;
+    }
+
+    static int tabCode(int[] slots) {
+        int code = 1;
+        for (int i = 0; i < TAB_STEPS.length; i++) {
+            int step = TAB_STEPS[i];
+            for (int j = i + 1; j < 4; j++) if (slots[j] < slots[i]) code += step;
+        }
+        return code;
+    }
+
+    public static int[] mainTabs(int account, int[] nativeOrder) {
+        VentryStyle s = current;
+        if (!s.applies(account) || s.navOrder == 0) return nativeOrder;
+        int[] indices = new int[6];
+        int i = 0;
+        for (int slot : tabSlots(s.navOrder)) {
+            switch (slot) {
+                case 0: indices[i++] = 0; break; // Chats
+                case 1: indices[i++] = 1; indices[i++] = 2; break; // News or Contacts
+                case 2: indices[i++] = 3; indices[i++] = 4; break; // Settings or Calls
+                case 3: indices[i++] = 5; break; // Profile
+            }
+        }
+        return indices;
+    }
+
+    public static boolean tabIcons(int account) {
+        VentryStyle s = current;
+        return s.applies(account) && s.navIcons == 1;
     }
 
     public static int navigation(int account) {

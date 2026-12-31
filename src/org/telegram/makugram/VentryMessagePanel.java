@@ -23,26 +23,15 @@ final class VentryMessagePanel {
     static void translate(int account, long peer, int id, String language, TextView label,
                           BooleanSupplier allowed, Runnable fallback) {
         if (!allowed.getAsBoolean() || !label.isAttachedToWindow()) return;
-        TLMethod_messages_translateText request = new TLMethod_messages_translateText();
-        request.flags = 1;
-        request.peer = MessagesController.getInstance(account).getInputPeer(peer);
-        if (request.peer == null) {
-            fallback.run();
-            return;
-        }
-        request.id = new java.util.ArrayList<>();
-        request.id.add(id);
-        request.to_lang = language;
-        ConnectionsManager network = ConnectionsManager.getInstance(account);
         class Pending implements View.OnAttachStateChangeListener, Runnable {
-            int token;
+            Runnable cancelRequest;
             boolean finished;
             boolean finish(boolean cancel) {
                 if (finished) return false;
                 finished = true;
                 label.removeOnAttachStateChangeListener(this);
                 label.removeCallbacks(this);
-                if (cancel && token != 0) network.cancelRequest(token, true);
+                if (cancel && cancelRequest != null) cancelRequest.run();
                 return label.isAttachedToWindow() && allowed.getAsBoolean();
             }
             @Override public void run() { if (finish(true)) fallback.run(); }
@@ -52,15 +41,43 @@ final class VentryMessagePanel {
         Pending pending = new Pending();
         label.addOnAttachStateChangeListener(pending);
         label.postDelayed(pending, 20_000);
-        pending.token = network.sendRequestTyped(request, AndroidUtilities::runOnUIThread, (response, error) -> {
+        pending.cancelRequest = request(account, peer, id, language, value -> {
             if (!pending.finish(false)) return;
+            if (value == null) fallback.run();
+            else label.setText(value);
+        });
+    }
+
+    /** The translated text stays in memory. All callbacks and cancellation run on the UI thread. */
+    static Runnable request(int account, long peer, int id, String language,
+                            java.util.function.Consumer<String> result) {
+        final boolean[] done = {false};
+        TLMethod_messages_translateText request = new TLMethod_messages_translateText();
+        request.flags = 1;
+        request.peer = MessagesController.getInstance(account).getInputPeer(peer);
+        if (request.peer == null) {
+            result.accept(null);
+            return () -> {};
+        }
+        request.id = new java.util.ArrayList<>();
+        request.id.add(id);
+        request.to_lang = language;
+        ConnectionsManager network = ConnectionsManager.getInstance(account);
+        int token = network.sendRequestTyped(request, AndroidUtilities::runOnUIThread, (response, error) -> {
+            if (done[0]) return;
+            done[0] = true;
             if (error != null || response == null || response.result == null || response.result.isEmpty()
                     || response.result.get(0) == null || TextUtils.isEmpty(response.result.get(0).text)) {
-                fallback.run();
+                result.accept(null);
                 return;
             }
-            label.setText(response.result.get(0).text);
+            result.accept(response.result.get(0).text);
         });
+        return () -> {
+            if (done[0]) return;
+            done[0] = true;
+            if (token != 0) network.cancelRequest(token, true);
+        };
     }
 
     /** Opens the calendar editor. No silent calendar writes, message contents or names. */

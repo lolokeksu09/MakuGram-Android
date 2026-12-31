@@ -23,7 +23,9 @@ final class VentryStudioData {
             + "spacing=([0-6])\\r?\\nmini=([01])\\r?\\nclock=([0-2])\\r?\\n?");
     private static final Pattern TINTS = Pattern.compile("inTint=(-|[0-9A-Fa-f]{6})\\r?\\noutTint=(-|[0-9A-Fa-f]{6})\\r?\\n"
             + "navTint=(-|[0-9A-Fa-f]{6})\\r?\\npreviewSize=([0-3])\\r?\\nrowGap=([0-4])\\r?\\n?");
+    private static final Pattern TABS = Pattern.compile("order=([0-9]|1[0-9]|2[0-4])\\r?\\nicons=([01])\\r?\\n?");
     final int preset, accent;
+    int navOrder, navIcons;
     int inTint = -1, outTint = -1, navTint = -1, previewSize, rowGap;
     int hex = -1, shape, navigation, density, inBubble = 12, outBubble = 12, spacing, clock;
     boolean mini;
@@ -64,6 +66,8 @@ final class VentryStudioData {
         next.navTint = navTint;
         next.previewSize = previewSize;
         next.rowGap = rowGap;
+        next.navOrder = navOrder;
+        next.navIcons = navIcons;
         return next;
     }
 
@@ -87,7 +91,8 @@ final class VentryStudioData {
                 && density == other.density && inBubble == other.inBubble && outBubble == other.outBubble
                 && spacing == other.spacing && mini == other.mini && clock == other.clock
                 && inTint == other.inTint && outTint == other.outTint && navTint == other.navTint
-                && previewSize == other.previewSize && rowGap == other.rowGap;
+                && previewSize == other.previewSize && rowGap == other.rowGap
+                && navOrder == other.navOrder && navIcons == other.navIcons;
     }
 
     // Same sRGB interpolation as the native chat_outBubble in design20.py.
@@ -103,7 +108,8 @@ final class VentryStudioData {
 
     byte[] encode() {
         // Original documents remain byte-for-byte compatible with Studio 1.
-        boolean v3 = inTint >= 0 || outTint >= 0 || navTint >= 0 || previewSize != 0 || rowGap != 0;
+        boolean v4 = navOrder != 0 || navIcons != 0;
+        boolean v3 = v4 || inTint >= 0 || outTint >= 0 || navTint >= 0 || previewSize != 0 || rowGap != 0;
         boolean v2 = v3 || hex >= 0 || shape != 0 || navigation != 0 || density != 0
                 || inBubble != 12 || outBubble != 12 || spacing != 0 || mini || clock != 0;
         String extra = v2 ? "hex=" + hexLabel() + "\nshape=" + shape + "\ntabs=" + navigation
@@ -111,7 +117,8 @@ final class VentryStudioData {
                 + "\nspacing=" + spacing + "\nmini=" + (mini ? "1" : "0") + "\nclock=" + clock + "\n" : "";
         if (v3) extra += "inTint=" + hexLabel(inTint) + "\noutTint=" + hexLabel(outTint) + "\nnavTint=" + hexLabel(navTint)
                 + "\npreviewSize=" + previewSize + "\nrowGap=" + rowGap + "\n";
-        return ("VentryGram Theme " + (v3 ? "3" : v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
+        if (v4) extra += "order=" + navOrder + "\nicons=" + navIcons + "\n";
+        return ("VentryGram Theme " + (v4 ? "4" : v3 ? "3" : v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
                 + "\nradius=" + values[0] + "\nopacity=" + values[1] + "\navatar=" + values[2]
                 + "\nmotion=" + values[3] + "\n" + extra).getBytes(StandardCharsets.US_ASCII);
     }
@@ -128,7 +135,14 @@ final class VentryStudioData {
         }
         if (size == buffer.length) throw new IOException();
         String source = new String(buffer, 0, size, StandardCharsets.US_ASCII);
-        Matcher tints = null, extra = null;
+        Matcher tabs = null, tints = null, extra = null;
+        if (source.startsWith("VentryGram Theme 4")) {
+            int split = source.indexOf("\norder=");
+            if (split < 0) throw new IOException();
+            tabs = TABS.matcher(source.substring(split + 1));
+            if (!tabs.matches()) throw new IOException();
+            source = source.substring(0, split + 1).replace("Theme 4", "Theme 3");
+        }
         if (source.startsWith("VentryGram Theme 3")) {
             int split = source.indexOf("\ninTint=");
             if (split < 0) throw new IOException();
@@ -160,6 +174,10 @@ final class VentryStudioData {
                 result.spacing = Integer.parseInt(extra.group(7));
                 result.mini = extra.group(8).equals("1");
                 result.clock = Integer.parseInt(extra.group(9));
+            }
+            if (tabs != null) {
+                result.navOrder = Integer.parseInt(tabs.group(1));
+                result.navIcons = Integer.parseInt(tabs.group(2));
             }
             if (tints != null) {
                 result.inTint = parseHex(tints.group(1));

@@ -19,7 +19,7 @@ import org.telegram.tlgen.TLGen_User;
 /** Explicit opt-in exceptions for ordinary private-dialog read receipts only. */
 public final class VentryGhost {
     private VentryGhost() {}
-    private static final String KEY = "v20ReadExceptions";
+    static final String KEY = "v20ReadExceptions";
     private static final Object STATUS = new Object();
 
     private static boolean protectedMode(SharedPreferences p) {
@@ -80,6 +80,10 @@ public final class VentryGhost {
         if (until > 0) state += page.tr(" до ", " until ") +
                 android.text.format.DateFormat.getTimeFormat(page.content.getContext()).format(new Date(until));
         if ((mask & 2) != 0 && !protectedMode(p) && !selected(p).isEmpty()) state += page.tr(" · с исключениями", " · with exceptions");
+        if (!StreamerPreferences.enabled(p) && VentryGhostPeers.active(p)) {
+            if (mask == 0 && !DesktopOptions.typingOnly(p,mask)) state = page.tr("только по чатам", "per chat only");
+            else state += page.tr(" · правила чатов", " · chat rules");
+        }
         status.setText(page.tr("Невидимка · ", "Ghost · ") + state);
     }
 
@@ -91,7 +95,7 @@ public final class VentryGhost {
     private static void update(MakuSettingsActivity page, SharedPreferences p, long did, boolean allow) {
         if (!current(page, p)) return;
         int account = page.getCurrentAccount();
-        if (allow && (protectedMode(p) || !eligible(account, page.userId, did))) return;
+        if (allow && (protectedMode(p) || !eligible(account, page.userId, did) || VentryGhostPeers.read(account,did))) return;
         HashSet<String> ids = new HashSet<>(selected(p));
         if (did == 0) ids.clear();
         else if (allow) ids.add(Long.toString(did));
@@ -133,6 +137,11 @@ public final class VentryGhost {
                         update(page, p, did, false);
                         return;
                     }
+                    if (VentryGhostPeers.read(account, did)) {
+                        Toast.makeText(page.content.getContext(), page.tr("Сначала отключите скрытие прочтения в правилах этого чата.",
+                                "Disable the chat's own read protection first."), Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     AlertDialog confirmation = new AlertDialog.Builder(page.getParentActivity()).setTitle(labels.get(index))
                             .setMessage(page.tr("Этот собеседник сможет видеть галочки прочтения даже при ручном включении невидимки.",
                                     "This person will see read receipts even when you turn on Ghost manually."))
@@ -149,6 +158,7 @@ public final class VentryGhost {
         SharedPreferences p = VentryControl.prefs(page.getCurrentAccount());
         if (p == null || !page.accountValid()) return;
         status(page);
+        VentryGhostPeers.render(page,p);
         page.label(page.tr("Исключения разрешают только галочки прочтения в выбранных личных чатах. При активном таймере или профиле они приостановлены.",
                 "Exceptions allow only read receipts in selected private chats. A running timer or privacy profile suspends them."), false);
         if (!protectedMode(p)) {

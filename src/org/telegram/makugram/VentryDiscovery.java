@@ -33,6 +33,10 @@ final class VentryDiscovery {
         if (MakuSettings.streamerForAccount(page.content.getContext(), page.getCurrentAccount())) return;
         VentryDiscovery actions = new VentryDiscovery(page);
         page.label(page.tr("Поиск и подписки", "Search and subscriptions"), true);
+        page.action(R.drawable.msg_discussion, page.tr("Лента каналов", "Channel feed"),
+                () -> VentryFeed.open(page, false)).setTag("v32-feed");
+        page.action(R.drawable.msg_search, page.tr("Медиа по размеру и дате", "Media by size and date"),
+                () -> VentryFeed.open(page, true)).setTag("v32-media");
         page.action(R.drawable.msg_search, page.tr("Сообщения, файлы и ссылки", "Messages, files and links"),
                 () -> actions.form(false)).setTag("v31-search");
         page.action(R.drawable.msg_list, page.tr("Управление каналами", "Manage channels"),

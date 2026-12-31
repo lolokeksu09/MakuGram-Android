@@ -107,7 +107,9 @@ public final class PortUpdater {
             try {
                 cleanup(host);
                 ByteArrayOutputStream body=new ByteArrayOutputStream();
-                long bytes=transfer(beta?CHANNELS:API,body,1048576);
+                // The latest GitHub release can be source-only. Look for an installable
+                // package in either channel, without exposing drafts to stable clients.
+                long bytes=transfer(CHANNELS,body,1048576);
                 if(bytes==-1){
                     if(manual)notice(host,"Обновление не найдено. Можно выбрать файл на устройстве.", "No update found. You can choose a file on your device.");
                     return;
@@ -118,7 +120,8 @@ public final class PortUpdater {
                 }
                 boolean arm64=Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a");
                 String json=body.toString("UTF-8");
-                JSONObject rel=selectRelease(beta?new JSONArray(json):new JSONArray().put(new JSONObject(json)),beta,arm64);
+                JSONObject rel=selectRelease(new JSONArray(json),beta,arm64);
+                if (user!=Port120.owner(a) || a!=UserConfig.selectedAccount || !sameChannel(host,user,beta)) return;
                 pref.edit().putLong(checked + "Success", System.currentTimeMillis()).apply();
                 AndroidUtilities.runOnUIThread(() -> {
                     if (valid(p, user, host) && p instanceof MakuSettingsActivity settings)
@@ -173,7 +176,10 @@ public final class PortUpdater {
                             }).create())!=null)pref.edit().putString(seen,tag).apply();
                 });
             }catch(Exception e){if(manual)notice(host,"Не удалось проверить обновления. Проверьте подключение.", "Could not check for updates. Check your connection.");}
-            finally{pref.edit().putLong(checked,System.currentTimeMillis()).apply();busy.set(false);}
+            finally {
+                busy.set(false);
+                if (user==Port120.owner(a)) pref.edit().putLong(checked,System.currentTimeMillis()).apply();
+            }
         });
     }
     public static void pick(BaseFragment p) {

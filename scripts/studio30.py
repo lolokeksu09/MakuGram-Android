@@ -222,9 +222,12 @@ def profile(source):
 
 
 def apply(root):
+    import studio32
     ui = root / JAVA / 'ui'
     for name, patch in [('ActionBar/MessageDrawable', bubbles), ('Cells/ChatMessageCell', message),
                         ('Cells/DialogCell', cell), ('Adapters/DialogsAdapter', adapter),
-                        ('Components/glass/GlassTabView', tabs), ('IntroActivity', intro), ('ProfileActivity', profile)]:
+                        ('Components/glass/GlassTabView', tabs),
+                        ('Components/glass/GlassTabView', studio32.icons), ('MainTabsActivity', studio32.bar),
+                        ('IntroActivity', intro), ('ProfileActivity', profile)]:
         path = ui / (name + '.java')
         path.write_text(patch(path.read_text(encoding='utf-8')), encoding='utf-8')

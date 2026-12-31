@@ -17,13 +17,15 @@ def launch(source):
     mark = '    protected void onCreate(Bundle savedInstanceState) {'
     source = once(source, mark, mark + '\n        final long ventryStarted = android.os.SystemClock.uptimeMillis();')
     mark = '        setContentView(frameLayout);'
-    return once(source, mark, mark + '\n        ' + TOOLS + '.observeStart(frameLayout, ventryStarted);')
+    source = once(source, mark, mark + '\n        ' + TOOLS + '.observeStart(frameLayout, ventryStarted);')
+    selection = '        UserConfig.selectedAccount = account;\n        UserConfig.getInstance(0).saveConfig(false);'
+    return once(source, selection, selection.replace('        UserConfig.getInstance', '        ' + TOOLS + '.switchedTo(account);\n        UserConfig.getInstance'))
 
 
 def app(source):
     # This is optional pre-warming only. Never defer account, push or renderer setup.
     mark = '            org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);'
-    return once(source, mark, '''            if (!TOOLS.lite(UserConfig.selectedAccount)) {
+    return once(source, mark, '''            if (TOOLS.canPrewarm(applicationContext, UserConfig.selectedAccount)) {
                 org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
             }'''.replace('TOOLS', TOOLS))
 

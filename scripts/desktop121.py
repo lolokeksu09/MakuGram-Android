@@ -56,11 +56,11 @@ def panel(s):
             try {
                 int mask=DesktopOptions.mask(prefs);
                 boolean on=mask==DesktopOptions.ALL;
-                command(list,tr("Режим невидимки","Ghost mode") + (on ? tr(" · вкл.", " · on") : tr(" · выкл.", " · off")), () -> {
+                command(list,tr("Полная невидимка","Full ghost mode") + (on ? tr(" · вкл.", " · on") : tr(" · выкл.", " · off")), () -> {
                     if (valid() && mask==DesktopOptions.mask(prefs)) {
                         Port120.applyGhost(account,owner,prefs,on ? 0 : DesktopOptions.ALL);
                         refresh();
-                        say(on ? tr("Невидимка выключена","Ghost mode off") : tr("Невидимка включена","Ghost mode on"));
+                        say(on ? tr("Полная невидимка выключена. Правила чатов сохранены.","Full Ghost off. Chat rules are unchanged.") : tr("Невидимка включена","Ghost mode on"));
                     }
                 });
             } catch (ClassCastException bad) {

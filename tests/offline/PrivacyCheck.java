@@ -444,11 +444,13 @@ public final class PrivacyCheck extends Instrumentation {
             p.edit().putBoolean("compactChatList", true).putInt("studioTight", tight ? 1 : 0)
                     .putInt("studioPreviewSize", tight ? 1 : 3).putInt("studioRowGap", tight ? 0 : 4)
                     .putInt("studioNavTint", tight ? 0x7de2df : 0xfcc485)
+                    .putInt("studioNavOrder", tight ? 24 : 0).putInt("studioNavIcons", tight ? 1 : 0)
                     .putInt("studioShape", 2).putBoolean("v3Amoled", true).apply();
             return settingsView(0, OWNER, "STUDIO", true, true);
         } finally {
             p.edit().remove("compactChatList").remove("studioTight").remove("studioShape").remove("v3Amoled")
-                    .remove("studioPreviewSize").remove("studioNavTint").remove("studioRowGap").apply();
+                    .remove("studioPreviewSize").remove("studioNavTint").remove("studioRowGap")
+                    .remove("studioNavOrder").remove("studioNavIcons").apply();
             org.telegram.makugram.VentryStyle.activate(0);
         }
     }
@@ -493,14 +495,24 @@ public final class PrivacyCheck extends Instrumentation {
             check(scroll.findViewWithTag("support-preview").isClickable(), "report review");
         }
         if ("DOWNLOADS".equals(name)) {
+            check(scroll.findViewWithTag("downloads-gallery") != null, "media discovery control");
             View rate = scroll.findViewWithTag("downloads-bandwidth");
             check(rate != null && rate.isClickable(), "document rate control");
         }
         if ("VAULT".equals(name)) {
+            check(scroll.findViewWithTag("v32-pin-policy") != null, "vault PIN policy");
             CheckBox privacy = scroll.findViewWithTag("v31PrivateRecents");
             check(privacy != null && privacy.isChecked(), "recents private by default");
         }
+        if ("UPDATES".equals(name)) {
+            check(scroll.findViewWithTag("v32-history") != null && scroll.findViewWithTag("v32-version") != null, "version notes");
+        }
+        if ("GHOST".equals(name)) {
+            check(scroll.findViewWithTag("v32-ghost-peers") != null, "per-peer controls");
+        }
         if ("WORKSPACE".equals(name)) {
+            check(scroll.findViewWithTag("v32-feed") != null && scroll.findViewWithTag("v32-media") != null, "feed and gallery");
+            report.putString("tools32", "feed, media and account controls");
             for (String tag : new String[]{"v30Swipe", "v30Tap", "v30Work.translator", "v30Work.target", "v30Work.hold", "v31-search", "v31-subscriptions"}) {
                 View option = scroll.findViewWithTag(tag);
                 check(option != null && option.isClickable(), "chat control " + tag);
@@ -525,6 +537,8 @@ public final class PrivacyCheck extends Instrumentation {
                         "Studio follows the local dark provider, including the night button");
                 check(scroll.findViewWithTag("studio-preview-size").getVisibility() == View.VISIBLE
                         && scroll.findViewWithTag("studio-row-gap").getVisibility() == View.VISIBLE
+                        && scroll.findViewWithTag("studio-nav-order").getVisibility() == View.VISIBLE
+                        && scroll.findViewWithTag("studio-nav-icons").getVisibility() == View.VISIBLE
                         && scroll.findViewWithTag("studio-nav-tint").getVisibility() == View.VISIBLE,
                         "Studio list options");
                 layoutSettings(scroll, true);
@@ -801,6 +815,15 @@ public final class PrivacyCheck extends Instrumentation {
     }
 
     private void checkGhost() throws Exception {
+        settings().edit().putStringSet("v32GhostRead", java.util.Collections.singleton(Long.toString(OTHER))).apply();
+        try {
+            checkState("Частично");
+            check(org.telegram.makugram.VentryGhostPeers.read(0, OTHER)
+                    && !org.telegram.makugram.VentryGhostPeers.read(1, OTHER), "per-chat account isolation");
+        } finally {
+            settings().edit().remove("v32GhostRead").apply();
+        }
+        checkState("Выкл.");
         ArrayList<CheckBox> boxes = ghost(0);
         verify(boxes, 0, 0);
         boxes.get(0).performClick();

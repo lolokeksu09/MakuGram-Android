@@ -70,6 +70,8 @@ public final class VentryChatActions {
         void translate(String language, String text);
         void recolor();
         VentryEdits edits();
+        VentryInline inline();
+        androidx.recyclerview.widget.RecyclerView list();
     }
 
     private final BaseFragment host;
@@ -129,6 +131,20 @@ public final class VentryChatActions {
             return true;
         }
 
+        static boolean activity(int mode, long last, long now) {
+            if (mode == 0) return true;
+            if (last <= 0 || now <= 0) return false;
+            long age = now - last;
+            return switch (mode) {
+                case 1 -> age < 86400L;
+                case 2 -> age < 7L * 86400;
+                case 3 -> age < 30L * 86400;
+                case 4 -> age >= 30L * 86400;
+                case 5 -> age >= 90L * 86400;
+                default -> false;
+            };
+        }
+
         static Set<String> tags(String text) {
             Set<String> result = new LinkedHashSet<>();
             for (String token : text.toLowerCase(Locale.ROOT).split("[\\s,]+")) {
@@ -154,7 +170,7 @@ public final class VentryChatActions {
     }
 
     public static int gesture(int account, boolean doubleTap) {
-        return number(VentryControl.prefs(account), doubleTap ? TAP : SWIPE, 3, 0);
+        return number(VentryControl.prefs(account), doubleTap ? TAP : SWIPE, 7, 0);
     }
 
     public static int theme(int account, long did) {
@@ -349,21 +365,23 @@ public final class VentryChatActions {
     }
 
     private static String[] gestures(boolean ru) {
-        return ru ? new String[]{"Как в Telegram", "Добавить закладку", "Шаблоны ответов", "Инструменты чата"}
-                : new String[]{"Telegram default", "Add bookmark", "Reply templates", "Chat tools"};
+        return ru ? new String[]{"Как в Telegram", "Добавить закладку", "Шаблоны ответов", "Инструменты чата",
+                    "Перевод", "Напомнить", "История правок", "Открыть закладки"}
+                : new String[]{"Telegram default", "Add bookmark", "Reply templates", "Chat tools",
+                    "Translate", "Remind me", "Edit history", "Open bookmarks"};
     }
 
     private static String[] shortcuts(boolean ru) {
-        return ru ? new String[]{"Только обычное меню", "Добавить закладку", "Перевести", "Напомнить", "История правок", "Шаблоны ответов"}
-                : new String[]{"Default menu only", "Add bookmark", "Translate", "Remind me", "Edit history", "Reply templates"};
+        return ru ? new String[]{"Только обычное меню", "Добавить закладку", "Перевести", "Напомнить", "История правок", "Шаблоны ответов", "Открыть закладки", "Умные папки"}
+                : new String[]{"Default menu only", "Add bookmark", "Translate", "Remind me", "Edit history", "Reply templates", "Open bookmarks", "Smart folders"};
     }
 
     public static int shortcut(int account) {
-        return number(VentryControl.prefs(account), HOLD, 5, 0);
+        return number(VentryControl.prefs(account), HOLD, 7, 0);
     }
 
     public static String shortcutLabel(int choice) {
-        return shortcuts(tr("ru", "en").equals("ru"))[Rules.index(choice, 5, 0)];
+        return shortcuts(tr("ru", "en").equals("ru"))[Rules.index(choice, 7, 0)];
     }
 
     private static String[] providers(boolean ru) {
@@ -426,20 +444,22 @@ public final class VentryChatActions {
         page.label(page.tr("Перевод по запросу", "Translate on demand"), true);
         option(page, R.drawable.msg_translate, page.tr("Переводчик", "Translator"), PROVIDER, providers(ru), 0);
         option(page, R.drawable.msg_list, page.tr("Язык перевода", "Translation language"), LANGUAGE, NAMES, ru ? 0 : 1);
-        page.label(page.tr("Язык применяется к переводу в Telegram. Для другого приложения подтвердите передачу текста и выберите приложение вручную.",
-                "The target language applies to Telegram. Sharing text with another app requires confirmation and an explicit choice."), false);
+        page.label(page.tr("Перевод Telegram появится под сообщением. Повторите команду, чтобы скрыть перевод. Передача текста в другое приложение требует подтверждения.",
+                "Telegram translations appear below the message. Repeat the action to hide them. Sharing text with another app requires confirmation."), false);
     }
 
     public static void open(ChatActivity chat, MessageObject message, int action, Bridge bridge) {
         if (chat.getParentActivity() == null || !bridge.ready()) return;
         VentryChatActions tools = new VentryChatActions(chat, message, bridge);
         if (!tools.valid()) return;
-        if (action >= 11 && action <= 15 && message != null) {
+        if (action >= 11 && action <= 17 && message != null) {
             if (shortcut(tools.account) == action - 10) tools.direct(action - 10);
             return;
         }
         if (action == 1 && message != null) tools.mark();
         else if (action == 2 && bridge.writable()) tools.templates();
+        else if (action >= 4 && action <= 6 && message != null) tools.direct(action - 2);
+        else if (action == 7) tools.bookmarks();
         else tools.menu();
     }
 
@@ -457,6 +477,8 @@ public final class VentryChatActions {
             case 3: reminder(); return;
             case 4: history(); return;
             case 5: templates(); return;
+            case 6: bookmarks(); return;
+            case 7: folders(); return;
             default: menu();
         }
     }
@@ -524,6 +546,12 @@ public final class VentryChatActions {
     }
 
     private void parallelText(Object source, int edited, String text, int provider, int target, Runnable nativeSheet) {
+        // Screen readers need selectable text and focusable controls in a real window.
+        var accessibility = (android.view.accessibility.AccessibilityManager)
+                activity.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        if ((accessibility == null || !accessibility.isTouchExplorationEnabled())
+                && bridge.inline().toggle(bridge.list(), host, message, prefs, LANGUAGES[target], NAMES[target],
+                    () -> sameTranslation(source, edited, text, provider))) return;
         LinearLayout form = form();
         paragraph(form, text, false);
         paragraph(form, NAMES[target], true);
@@ -559,7 +587,7 @@ public final class VentryChatActions {
             actions.add(this::mark);
             if (translatable()) {
                 int provider = number(prefs, PROVIDER, 1, 0);
-                rows.add(provider == 0 ? tr("Перевести через Telegram", "Translate with Telegram")
+                rows.add(provider == 0 ? tr("Показать или скрыть перевод", "Show or hide translation")
                         : tr("Перевести в приложении…", "Translate in another app…"));
                 final var source = message.messageOwner;
                 final int edited = source.edit_date;
@@ -640,7 +668,8 @@ public final class VentryChatActions {
             for (int i = 0; i < rows.length(); i++) {
                 JSONArray item = rows.getJSONArray(i);
                 int width = BOOKS.equals(key) ? 7 : FOLDERS.equals(key) ? 5 : 2;
-                if (item.length() != width) throw new JSONException("Invalid item");
+                // 3.0 and 3.1 have no last-activity filter. Read their five fields unchanged.
+                if (item.length() != width && !(FOLDERS.equals(key) && item.length() == 6)) throw new JSONException("Invalid item");
             }
         }
 
@@ -807,6 +836,8 @@ public final class VentryChatActions {
         names.add(tr("Непрочитанные со звуком", "Unread and unmuted"));
         names.add(tr("Личные без ботов", "People without bots"));
         names.add(tr("Непрочитанные каналы", "Unread channels"));
+        names.add(tr("За последние сутки", "Last 24 hours"));
+        names.add(tr("Без сообщений 30 дней", "Quiet for 30 days"));
         for (int i = 0; i < data.size(); i++) names.add(data.get(i).optString(0));
         choose(tr("Умные папки", "Smart folders"), names, i -> {
             if (!fresh(data)) return;
@@ -814,7 +845,10 @@ public final class VentryChatActions {
             else if (i <= 3) {
                 int type = i == 1 ? 0 : i == 2 ? 1 : 3;
                 browseFolder(new JSONArray().put(names.get(i)).put("").put(type).put(i != 2).put(i == 1), data, -1);
-            } else browseFolder(data.get(i - 4), data, i - 4);
+            } else if (i <= 5) {
+                browseFolder(new JSONArray().put(names.get(i)).put("").put(0).put(false).put(false)
+                        .put(i == 4 ? 1 : 4), data, -1);
+            } else browseFolder(data.get(i - 6), data, i - 6);
         });
     }
 
@@ -832,6 +866,17 @@ public final class VentryChatActions {
         type.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, types));
         type.setSelection(Rules.index(row.optInt(2, 0), 4, 0));
         form.addView(type, new LinearLayout.LayoutParams(-1, -2));
+        String[] times = {tr("Любая дата", "Any date"), tr("За 24 часа", "Within 24 hours"),
+                tr("За 7 дней", "Within 7 days"), tr("За 30 дней", "Within 30 days"),
+                tr("30 дней и более", "30 days or earlier"), tr("90 дней и более", "90 days or earlier")};
+        String label = tr("Последнее сообщение", "Last message");
+        paragraph(form, label, true);
+        Spinner period = new Spinner(activity);
+        period.setContentDescription(label);
+        period.setMinimumHeight(AndroidUtilities.dp(48));
+        period.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, times));
+        period.setSelection(Rules.index(row.optInt(5, 0), times.length - 1, 0));
+        form.addView(period, new LinearLayout.LayoutParams(-1, -2));
         CheckBox unread = checkbox(form, tr("Только непрочитанные", "Only unread"), row.optBoolean(3));
         CheckBox sound = checkbox(form, tr("Только со звуком", "Only unmuted"), row.optBoolean(4));
         AlertDialog.Builder builder = box(tr("Правила папки", "Folder rules"));
@@ -839,7 +884,7 @@ public final class VentryChatActions {
         editor(builder, form, () -> {
             if (!required(title)) return false;
             return save(data, index, new JSONArray().put(value(title)).put(value(contains)).put(type.getSelectedItemPosition())
-                    .put(unread.isChecked()).put(sound.isChecked()));
+                    .put(unread.isChecked()).put(sound.isChecked()).put(period.getSelectedItemPosition()));
         });
     }
 
@@ -861,14 +906,17 @@ public final class VentryChatActions {
     }
 
     private void browseFolder(JSONArray rule, Store data, int index) {
-        List<String> names = new ArrayList<>();
-        List<Long> peers = new ArrayList<>();
+        List<TLGen_Dialog> rows = new ArrayList<>();
+        int period = rule.optInt(5, 0);
+        long now = org.telegram.tgnet.ConnectionsManager.getInstance(account).getCurrentTime();
+        java.util.Map<Long,String> labels = new java.util.HashMap<>();
         Visibility visibility = new Visibility(activity, account, owner);
         String[] tokens = Rules.words(rule.optString(1));
         for (int section = 0; section <= 1; section++) {
             for (TLGen_Dialog row : mc.getDialogs(section)) {
-                if (row == null) continue;
+                if (row == null || !Rules.activity(period, row.last_message_date, now)) continue;
                 long did = row.id;
+                if (labels.containsKey(did)) continue;
                 boolean unread = row.unread_count > 0 || row.unread_mark;
                 if (rule.optBoolean(3) && !unread) continue;
                 String name = title(did, visibility);
@@ -877,15 +925,24 @@ public final class VentryChatActions {
                         : ChatObject.isChannelAndNotMegaGroup(mc.getChat(-did)) ? 3 : 2;
                 if (!Rules.matches(name, tokens, type, rule.optInt(2, 0),
                         rule.optBoolean(3), unread, rule.optBoolean(4), rule.optBoolean(4) && mc.isDialogMuted(did, 0))) continue;
-                peers.add(did);
-                names.add(name + (unread ? "  ·  " + (row.unread_count > 0 ? row.unread_count : "●") : ""));
+                rows.add(row);
+                labels.put(did, name + (unread ? "  ·  " + (row.unread_count > 0 ? row.unread_count : "●") : ""));
             }
         }
-        AlertDialog.Builder builder = box(rule.optString(0) + "  ·  " + peers.size());
+        // Recent folders show newest first. Inactive folders show the oldest chats first.
+        rows.sort((a,b) -> period >= 4 ? Integer.compare(a.last_message_date,b.last_message_date)
+                : Integer.compare(b.last_message_date,a.last_message_date));
+        List<String> names = new ArrayList<>();
+        java.text.DateFormat format = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT);
+        for (var row : rows) {
+            String date = period == 0 ? "" : "  ·  " + format.format(new java.util.Date(row.last_message_date * 1000L));
+            names.add(labels.get(row.id) + date);
+        }
+        AlertDialog.Builder builder = box(rule.optString(0) + "  ·  " + rows.size());
         if (index >= 0) builder.setNeutralButton(tr("Изменить", "Edit"), (d, i) -> later(() -> editFolder(data, index)));
         if (names.isEmpty()) builder.setMessage(tr("Среди загруженных чатов совпадений пока нет.", "No matches in the chats loaded so far."));
         else builder.setItems(names.toArray(new String[0]), (d, i) -> later(() -> {
-            if (fresh(data)) go(peers.get(i), 0);
+            if (fresh(data)) go(rows.get(i).id, 0);
         }));
         dialog(builder);
     }

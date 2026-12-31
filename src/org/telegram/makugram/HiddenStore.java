@@ -8,9 +8,28 @@ import android.content.SharedPreferences;
 public final class HiddenStore {
     private HiddenStore() {}
     private static final HiddenUsers.ParseCache HIDDEN_CACHE = new HiddenUsers.ParseCache(16);
+    // Hot list and message filters alternate between an Activity and the application.
+    // Cache handles only. Every flag is read live, including edits made on another page.
+    private static final class Handle {
+        final long owner;
+        final java.lang.ref.WeakReference<Context> context;
+        final SharedPreferences value;
+        Handle(Context context, long owner, SharedPreferences value) {
+            this.owner = owner;
+            this.context = new java.lang.ref.WeakReference<>(context);
+            this.value = value;
+        }
+    }
+    private static volatile Handle first, second;
     static SharedPreferences prefs(Context context, long userId) {
         if (userId <= 0) throw new IllegalArgumentException("Invalid user ID");
-        return context.getSharedPreferences("makugram_user_" + userId, Context.MODE_PRIVATE);
+        Handle a = first, b = second;
+        if (a != null && a.owner == userId && a.context.get() == context) return a.value;
+        if (b != null && b.owner == userId && b.context.get() == context) return b.value;
+        SharedPreferences p = context.getSharedPreferences("makugram_user_" + userId, Context.MODE_PRIVATE);
+        second = a;
+        first = new Handle(context,userId,p);
+        return p;
     }
     private static String hiddenKey(HiddenUsers.Mode mode) {
         return mode == HiddenUsers.Mode.MASK ? "hiddenUsers" : "fullHiddenUsers";

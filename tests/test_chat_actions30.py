@@ -174,7 +174,7 @@ class ChatActionsTest(unittest.TestCase):
         self.assertIn('if (ventryTap != 0)', chat)
         self.assertIn('if (ventrySwipe != 0 && message != null && ventryToolsAvailable(message))', chat)
         self.assertIn('ventryOpenTools(message, ventrySwipe);\n                        } else if (', chat)
-        self.assertIn('doubleTap ? TAP : SWIPE, 3, 0', SRC)
+        self.assertIn('doubleTap ? TAP : SWIPE, 7, 0', SRC)
         self.assertIn('ventryPreset != 0 && chatTheme == null', chat)
         self.assertIn('themeDelegate.updateCompactResources()', chat)
         self.assertNotIn('setChatTheme(', chat)
@@ -216,7 +216,7 @@ class Probe {
             true) ++replies;
     }
     public static void main(String[] args) {
-        for (action = 0; action <= 3; action++) {
+        for (action = 0; action <= 7; action++) {
             Probe p = new Probe();
             ChatMessageCell view = new ChatMessageCell();
             view.widget = true;

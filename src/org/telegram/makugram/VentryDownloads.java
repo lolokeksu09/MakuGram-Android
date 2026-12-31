@@ -81,6 +81,8 @@ final class VentryDownloads {
         empty = host.label("", false);
         host.content.addView(files, new LinearLayout.LayoutParams(-1, -2));
         host.label(tr("Анализ файлов", "File analysis"), true).setTag("downloads-storage");
+        host.action(R.drawable.msg_search, tr("Галерея по размеру и дате", "Gallery by size and date"),
+                () -> VentryFeed.open(host, true)).setTag("downloads-gallery");
         scanButton = host.action(R.drawable.msg_stats, scanTitle(), this::inspect);
         result = host.label("", false);
         result.setVisibility(View.GONE);

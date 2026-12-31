@@ -32,7 +32,7 @@ class StudioTest(unittest.TestCase):
             for file, text in STUBS.items():
                 (folder / file).write_text(text)
             subprocess.run(['javac', '--release', '17', '-cp', str(choices[-1]), '-d', work,
-                            *(str(SRC/f) for f in ('VentryStudioData.java', 'VentryStyle.java', 'VentryStudio.java')),
+                            *(str(SRC/f) for f in ('VentryStudioData.java', 'VentryStyle.java', 'VentryTabIcon.java', 'VentryStudio.java')),
                             *STUBS], cwd=work, check=True)
 
 

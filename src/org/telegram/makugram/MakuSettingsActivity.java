@@ -93,7 +93,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         return userId > 0 && UserConfig.getInstance(getCurrentAccount()).getClientUserId() == userId;
     }
     private void open(Page next) {
-        if (!accountValid()) return;
+        if (!accountValid() || getCurrentAccount()!=UserConfig.selectedAccount) return;
         switch (next) {
             case TOOLS: ChannelTools.show(this, getCurrentAccount()); break;
             case LIVE: LiveWallpaper.show(this, getCurrentAccount()); break;
@@ -141,6 +141,10 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public void onResume() {
         super.onResume();
+        if (!accountValid() || getCurrentAccount() != UserConfig.selectedAccount) {
+            finishFragment();
+            return;
+        }
         resumed = true;
         VentryProfiles.watch(this);
         if (page == Page.CONTROL || page == Page.FOCUS || page == Page.INSIGHTS || page == Page.VAULT) refreshV3();
@@ -1206,7 +1210,9 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     private void updates() {
         updateControls();
-        label(tr("Что нового", "What's new"), true);
+        label(tr("Возможности 3.2", "Explore 3.2"), true);
+        action(R.drawable.msg_discussion, tr("Лента каналов", "Channel feed"), () -> VentryFeed.open(this, false));
+        action(R.drawable.msg_search, tr("Медиагалерея", "Media gallery"), () -> VentryFeed.open(this, true));
         action(R.drawable.msg_discussion, tr("Папки, шаблоны и закладки", "Folders, replies and bookmarks"), () -> open(Page.WORKSPACE));
         action(R.drawable.msg_colors, tr("Темы чатов и профиля", "Chat and profile themes"), () -> open(Page.STUDIO));
         action(R.drawable.msg_recent, tr("Фокус по дням недели", "Focus by weekday"), () -> open(Page.FOCUS));
@@ -1218,6 +1224,9 @@ public final class MakuSettingsActivity extends BaseFragment {
                 "Hold any of the four buttons under the VentryGram logo to replace or swap shortcuts."), false);
         label(tr("Удерживайте VentryGram в настройках, чтобы сразу открыть оформление или обновления.",
                  "Hold VentryGram in Settings to open Appearance or Updates."), false);
+        label(tr("История версий", "Version history"), true).setTag("v32-history");
+        VentrySupport.recentHistory(this);
+        action(R.drawable.msg_recent, tr("Все версии", "All versions"), () -> open(Page.SUPPORT));
     }
 
     private TextView ghostHint(String text) {
@@ -1266,7 +1275,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 if (included) {
                     hint.setText(standalone
                             ? tr("Если выключить опцию выше, набор текста останется скрытым.", "Typing will stay hidden if you turn off the option above.")
-                            : tr("Если выключить опцию выше, набор текста снова будет виден.", "Typing will be visible again if you turn off the option above."));
+                            : tr("После отключения набор текста будет виден, кроме чатов со своим правилом.", "Turning this off reveals typing except in chats with their own protection."));
                 }
                 shortcut.setChecked(p.getBoolean("ghostShortcut", false));
             } finally {
@@ -2004,7 +2013,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             try {
                 if (row.key == Page.GHOST) {
                     int mask = DesktopOptions.mask(prefs);
-                    on = mask != 0 || DesktopOptions.typingOnly(prefs, mask);
+                    on = mask != 0 || DesktopOptions.typingOnly(prefs, mask)
+                            || (!StreamerPreferences.enabled(prefs) && VentryGhostPeers.active(prefs));
                     state = mask == DesktopOptions.ALL ? tr("Вкл.", "On")
                             : on ? tr("Частично", "Partial") : tr("Выкл.", "Off");
                 } else {

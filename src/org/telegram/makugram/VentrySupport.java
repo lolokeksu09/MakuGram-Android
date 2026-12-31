@@ -75,9 +75,25 @@ final class VentrySupport {
                 "Review the text before posting. People with repository access can read your report."), false);
         page.action(R.drawable.msg_openin, page.tr("Открыть GitHub Issues", "Open GitHub Issues"), page::openIssues);
         page.label(page.tr("История версий", "Version history"), true).setTag("support-history");
+        history(page);
+        page.label(page.tr("Ограничения", "Known limitations"), true);
+        page.label(page.tr("Активность на другом устройстве может быть видна. Vault действует только в этом приложении. Для обновлений с 4PDA выберите скачанный APK.",
+                "Activity from other devices may be visible. Vault only applies in this app. For 4PDA updates, select the downloaded APK."), false);
+    }
+
+    static void recentHistory(MakuSettingsActivity page) {
+        page.label(page.tr("3.2 · Лента каналов", "3.2 · Channel feed"), true).setTag("v32-version");
+        page.label(page.tr("Соберите публикации из выбранных каналов в одной ленте. Находите фото, видео и документы по размеру и дате. Перевод можно читать прямо под сообщением.",
+                "Read selected channels in a single feed. Find photos, videos and files by size and date. Read translations below the original message."), false);
+        page.label(page.tr("Настройте порядок вкладок, жесты и папки по активности. В Ghost появились отдельные правила для чатов, в Vault можно добавить PIN.",
+                "Reorder tabs, choose gestures and filter folders by activity. Ghost has per-chat rules, and Vault can require an extra PIN."), false);
         page.label(page.tr("3.1 · Свои цвета и быстрые действия", "3.1 · Colors and shortcuts"), true);
         page.label(page.tr("В Studio выбирайте цвета сообщений и вкладок, размер превью и расстояние между чатами. В инструментах чатов появились фильтры по дате и типу, управление каналами и выбор команды при удержании. В загрузках можно ограничить скорость.",
                 "Choose bubble and tab colors, preview size and row spacing in Studio. Chat tools now include date and type filters, channel management and a long-press action. Downloads support a speed limit."), false);
+    }
+
+    private static void history(MakuSettingsActivity page) {
+        recentHistory(page);
         page.label(page.tr("3.0.4 · Читаемость", "3.0.4 · Readability"), true);
         page.label(page.tr("В компактном списке снова видны последние сообщения. В ночном режиме AMOLED исправлены цвета постов и панелей. Обновлены конвертер валют и списки исключений.",
                 "Restored message previews in compact lists. Fixed post and panel colors in AMOLED night mode. Updated currency conversion and privacy exceptions."), false);
@@ -92,9 +108,6 @@ final class VentrySupport {
         page.label(page.tr("1.0 · Первый выпуск", "1.0 · First release"), true);
         page.label(page.tr("Оформление чатов, профиля и установка обновлений из файла.",
                 "Chat and profile styling, updates from local APK files."), false);
-        page.label(page.tr("Ограничения", "Known limitations"), true);
-        page.label(page.tr("Активность на другом устройстве может быть видна. Vault действует только в этом приложении. Для обновлений с 4PDA выберите скачанный APK.",
-                "Activity from other devices may be visible. Vault only applies in this app. For 4PDA updates, select the downloaded APK."), false);
     }
 
     private static boolean live(MakuSettingsActivity page, EditText steps) {

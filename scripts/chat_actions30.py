@@ -5,6 +5,8 @@ from features120 import JAVA, once
 TOOLS = 'org.telegram.makugram.VentryChatActions'
 METHODS = '''    private final org.telegram.makugram.VentryEdits ventryEdits = new org.telegram.makugram.VentryEdits();
 
+    private final org.telegram.makugram.VentryInline ventryInline = new org.telegram.makugram.VentryInline();
+
     private boolean ventryToolsAvailable(MessageObject message) {
         return chatMode == MODE_DEFAULT && !isInScheduleMode() && !isSecretChat()
                 && !isInPreviewMode() && !isReport() && !isFiltered() && !isThreadChat()
@@ -31,6 +33,8 @@ METHODS = '''    private final org.telegram.makugram.VentryEdits ventryEdits = n
         final int originalId = message == null ? 0 : message.getId();
         WORK.open(this, message, action, new WORK.Bridge() {
             @Override public org.telegram.makugram.VentryEdits edits() { return ventryEdits; }
+            @Override public org.telegram.makugram.VentryInline inline() { return ventryInline; }
+            @Override public androidx.recyclerview.widget.RecyclerView list() { return chatListView; }
             @Override public boolean ready() {
                 return dialog_id == dialog && getUserConfig().getClientUserId() == owner
                         && (message == null || message.getId() == originalId)
@@ -64,23 +68,24 @@ METHODS = '''    private final org.telegram.makugram.VentryEdits ventryEdits = n
 
 
 def chat(source):
-    if any(str(i) in source for i in range(21831, 21838)) or 'ventryOpenTools' in source:
+    if any(str(i) in source for i in range(21831, 21840)) or 'ventryOpenTools' in source:
         raise ValueError('Chat action ID already in use')
     anchor = '    private void processSelectedOption(int option) {'
     source = once(source, anchor, METHODS + anchor)
     # Capture previous text before Telegram replaces the object in messagesDict.
     mark = '            addToPolls(messageObject, old);'
-    source = once(source, mark, """            if (loadIndex == 0) ventryEdits.replace(this, old, messageObject,
+    source = once(source, mark, """            if (loadIndex == 0 && old != null) ventryInline.remove(old.getId());
+            if (loadIndex == 0) ventryEdits.replace(this, old, messageObject,
                     chatMode == MODE_DEFAULT && !isInScheduleMode() && !isSecretChat() && !isInPreviewMode()
                             && !isReport() && !isFiltered() && !isThreadChat());
 """ + mark)
     mark = '            ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];\n            long channelId = (Long) args[1];'
-    source = once(source, mark, mark + '\n            if (channelId == 0 || channelId == -dialog_id) ventryEdits.removed(markAsDeletedMessages);')
+    source = once(source, mark, mark + '\n            if (channelId == 0 || channelId == -dialog_id) { ventryEdits.removed(markAsDeletedMessages); ventryInline.removed(markAsDeletedMessages); }')
     mark = '        } else if (id == NotificationCenter.removeAllMessagesFromDialog) {'
-    source = once(source, mark, mark + '\n            if ((Long) args[0] == dialog_id) ventryEdits.clear();')
+    source = once(source, mark, mark + '\n            if ((Long) args[0] == dialog_id) { ventryEdits.clear(); ventryInline.clear(); }')
     for name in ('onPause()', 'onFragmentDestroy()'):
         mark = '    public void ' + name + ' {'
-        source = once(source, mark, mark + '\n        ventryEdits.clear();')
+        source = once(source, mark, mark + '\n        ventryEdits.clear();\n        ventryInline.clear();')
     header = '                } else if (id == 21812 || id == 21813) {'
     source = once(source, header, '''                } else if (id == 21831) {
                     ventryOpenTools(null, 0);
@@ -107,7 +112,7 @@ def chat(source):
         }
 '''.replace('WORK', TOOLS) + context)
     anchor = '            case 19122: {'
-    source = once(source, anchor, '''            case 21833: case 21834: case 21835: case 21836: case 21837: {
+    source = once(source, anchor, '''            case 21833: case 21834: case 21835: case 21836: case 21837: case 21838: case 21839: {
                 ventryOpenTools(selectedObject, 10 + option - 21832);
                 break;
             }

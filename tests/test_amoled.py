@@ -84,17 +84,24 @@ class Test extends Theme {
             chat.onFragmentCreate();
             assert p.isDark();
             for(int key:new int[]{key_chat_inBubble,key_chat_outBubble,key_chat_topPanelBackground,
-                key_chat_inBubbleSelected,key_chat_outBubbleSelected,key_chat_messagePanelBackground}) {
+                key_chat_inBubbleSelected,key_chat_outBubbleSelected,key_chat_messagePanelBackground,
+                key_chat_inFileBackground,key_chat_outFileBackground,key_chat_inCodeBackground,key_chat_outCodeBackground,
+                key_chat_inTableBackground,key_chat_outTableBackground,key_chat_emojiPanelBackground,
+                key_chat_botKeyboardButtonBackground,key_chat_botKeyboardButtonBackgroundPressed}) {
                 int surface=p.getColor(key);
                 assert surface>>>24==255 && luma(surface)<.12;
                 assert p.getCurrentColor(key,true)==surface && p.getCurrentColor(key,false)==surface;
                 boolean[] old={true};
                 assert getColor(key,old,false)==surface && !old[0] && getCurrentColor(key)==surface;
                 for(int text:new int[]{key_chat_messageTextIn,key_chat_messageTextOut,key_chat_messageLinkIn,
-                        key_chat_inTimeText,key_chat_inReactionButtonText,key_chat_topPanelMessage}) {
+                        key_chat_inTimeText,key_chat_inReactionButtonText,key_chat_topPanelMessage,
+                        key_chat_outFileInfoText,key_chat_inFileInfoText,key_chat_inAudioPerformerText,
+                        key_chat_outContactPhoneText,key_chat_botKeyboardButtonText,key_chat_emojiPanelIcon}) {
                     assert luma(p.getColor(text))/luma(surface)>=4.5 : text;
                 }
             }
+            assert luma(p.getColor(key_chat_inLoader))/luma(p.getColor(key_chat_inAudioProgress))>=4.5;
+            assert luma(p.getColor(key_chat_outLoaderSelected))/luma(p.getColor(key_chat_outFileProgressSelected))>=4.5;
             assert p.getColor(key_chat_outBubbleGradient1)==0;
             assert p.getColor(key_windowBackgroundWhite)==0xff101116;
             assert getColor(key_windowBackgroundWhite,null,false)==0xffffffff;

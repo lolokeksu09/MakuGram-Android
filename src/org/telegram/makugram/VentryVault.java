@@ -15,6 +15,11 @@ import android.os.CancellationSignal;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.Toast;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.text.InputFilter;
+import android.text.InputType;
+import java.util.Arrays;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -122,6 +127,7 @@ public final class VentryVault {
     }
 
     private void close() {
+        verified = null;
         if (current == this) current = null;
         if (prompt != null) prompt.cancel();
         prompt = null;
@@ -145,7 +151,8 @@ public final class VentryVault {
 
     private boolean valid() {
         return current == this && content == page.content && page.getParentActivity() == host
-                && page.getCurrentAccount() == account && available(page) && secure(host);
+                && page.getCurrentAccount() == account && available(page) && secure(host)
+                && prefs == VentryControl.prefs(account);
     }
 
     private static boolean hideRecents(SharedPreferences prefs) {
@@ -185,6 +192,7 @@ public final class VentryVault {
     }
 
     static void render(MakuSettingsActivity page) {
+        if (page.content == null || !page.accountValid()) return;
         recentsControl(page);
         page.label(page.tr("Доступ к чатам", "Chat access"), true);
         page.label(page.tr("Выбранные чаты скрыты из списка, поиска и уведомлений. При выходе из приложения доступ закрывается.",
@@ -209,6 +217,11 @@ public final class VentryVault {
                 () -> start(page, false, false));
         page.action(R.drawable.msg_secret, page.tr("Выбрать защищённые чаты", "Choose protected chats"),
                 () -> start(page, biometric, true));
+        page.label(VentryVaultPin.enabled(MakuSettings.prefs(page.content.getContext(), page.userId))
+                ? page.tr("Дополнительный PIN включён. Для изменения откройте хранилище и нажмите «PIN».",
+                        "Additional PIN is on. Open the vault and tap PIN to change it.")
+                : page.tr("Чтобы задать отдельный PIN, откройте хранилище и нажмите «PIN».",
+                        "To set a separate PIN, open the vault and tap PIN."), false).setTag("v32-pin-policy");
         page.label(page.tr("Другие способы скрытия", "Other privacy options"), true);
         page.action(R.drawable.msg_mask, page.tr("Скрытые пользователи и диалоги", "Hidden users and chats"),
                 () -> { if (available(page)) page.openV3("HIDDEN_DIALOGS"); });
@@ -373,6 +386,140 @@ public final class VentryVault {
         if (!next.isShowing()) close();
     }
 
+    // Reaching either of these flows already required a fresh Android credential or strong biometric.
+    // The verified generation is held only by this transient, owner-bound foreground session.
+    private String verified;
+    private boolean pinCurrent() {
+        return java.util.Objects.equals(verified, VentryVaultPin.read(prefs));
+    }
+
+    private boolean pinReady(Runnable next) {
+        if (!valid()) { close(); return false; }
+        if (pinCurrent()) return true;
+        pinDialog(false, next);
+        return false;
+    }
+
+    private EditText pinInput(String hint) {
+        EditText input = new EditText(host);
+        input.setSingleLine(true);
+        input.setHint(hint);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
+        input.setSaveEnabled(false);
+        input.setLongClickable(false);
+        if (Build.VERSION.SDK_INT >= 26) {
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            input.setImeOptions(input.getImeOptions() | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        }
+        return input;
+    }
+
+    private void configurePin() {
+        if (!valid() || !pinCurrent()) return;
+        if (verified == null) { pinDialog(true, null); return; }
+        show(new AlertDialog.Builder(host).setTitle(page.tr("PIN хранилища", "Vault PIN"))
+                .setItems(new String[]{page.tr("Изменить PIN", "Change PIN"), page.tr("Отключить PIN", "Disable PIN")},
+                        (d,i) -> {
+                            if (!valid() || !pinCurrent()) return;
+                            if (i == 0) pinDialog(true, null);
+                            else show(new AlertDialog.Builder(host)
+                                    .setTitle(page.tr("Отключить PIN?", "Disable PIN?"))
+                                    .setMessage(page.tr("Для доступа останется проверка Android.",
+                                            "Android authentication will still be required."))
+                                    .setPositiveButton(page.tr("Отключить", "Disable"), (d2,w) -> savePin(null))
+                                    .setNegativeButton(android.R.string.cancel, null));
+                        })
+                .setNegativeButton(android.R.string.cancel, null));
+    }
+
+    private void savePin(String next) {
+        if (!valid() || !pinCurrent() || !VentryVaultPin.replace(prefs, verified, next)) { close(); return; }
+        close();
+        Toast.makeText(host, next == null ? page.tr("PIN отключён", "PIN disabled")
+                : page.tr("PIN сохранён", "PIN saved"), Toast.LENGTH_SHORT).show();
+        page.refreshV3();
+    }
+
+    private void pinDialog(boolean create, Runnable next) {
+        if (!valid() || create && !pinCurrent()) { close(); return; }
+        String stored = VentryVaultPin.read(prefs);
+        if (stored != null && stored.isEmpty() || !create && stored == null) {
+            failure(page.tr("Не удалось проверить PIN", "Could not verify the PIN"));
+            return;
+        }
+        LinearLayout form = new LinearLayout(host);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int space = AndroidUtilities.dp(20);
+        form.setPadding(space, 0, space, 0);
+        EditText code = pinInput(create ? page.tr("Новый PIN", "New PIN") : "PIN");
+        form.addView(code);
+        EditText repeat = create ? pinInput(page.tr("Повторите PIN", "Repeat PIN")) : null;
+        if (create) form.addView(repeat);
+        AlertDialog.Builder sheet = new AlertDialog.Builder(host)
+                .setTitle(page.tr("PIN хранилища", "Vault PIN"))
+                .setView(form)
+                .setPositiveButton(create ? page.tr("Сохранить", "Save") : page.tr("Открыть", "Open"), null)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (create) sheet.setMessage(page.tr("Введите от 6 до 12 цифр. Для открытия чатов после проверки Android понадобится этот PIN. Восстановить его нельзя.",
+                "Enter 6 to 12 digits. This PIN will be required after Android authentication. It cannot be recovered."));
+        show(sheet);
+        AlertDialog challenge = dialog;
+        if (challenge == null || !challenge.isShowing()) return;
+        View submit = challenge.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (submit == null) { close(); return; }
+        submit.setOnClickListener(v -> {
+            if (!valid() || dialog != challenge || !challenge.isShowing() || !v.isEnabled()
+                    || !java.util.Objects.equals(stored, VentryVaultPin.read(prefs))) return;
+            long wait = VentryVaultPin.waitMs(prefs, System.currentTimeMillis());
+            if (wait > 0) {
+                code.setError(page.tr("Повторите через ", "Try again in ") + ((wait+999)/1000) + page.tr(" с", " s"));
+                return;
+            }
+            char[] digits = new char[code.length()];
+            code.getText().getChars(0, digits.length, digits, 0);
+            if (!VentryVaultPin.valid(digits) || create && !android.text.TextUtils.equals(code.getText(), repeat.getText())) {
+                Arrays.fill(digits, (char)0);
+                code.setError(page.tr("Проверьте PIN (6–12 цифр)", "Check PIN (6–12 digits)"));
+                return;
+            }
+            code.getText().clear();
+            if (create) repeat.getText().clear();
+            submit.setEnabled(false);
+            new Thread(() -> {
+                String token = null;
+                try {
+                    token = create ? MakuDialogPolicy.enroll(digits)
+                            : MakuDialogPolicy.matches(digits, stored) ? stored : "";
+                } catch (java.security.GeneralSecurityException | RuntimeException unavailable) {
+                    // A missing security provider never downgrades the existing verifier.
+                } finally {
+                    Arrays.fill(digits, (char)0);
+                }
+                String result = token;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!valid() || dialog != challenge || !challenge.isShowing()
+                            || !java.util.Objects.equals(stored, VentryVaultPin.read(prefs))) return;
+                    if (result == null) {
+                        failure(page.tr("PIN недоступен на этом устройстве", "PIN unsupported on this device"));
+                    } else if (create) {
+                        savePin(result);
+                    } else if (result.isEmpty()) {
+                        VentryVaultPin.failed(prefs, System.currentTimeMillis());
+                        submit.setEnabled(true);
+                        code.setError(page.tr("Неверный PIN", "Incorrect PIN"));
+                    } else {
+                        VentryVaultPin.passed(prefs);
+                        verified = result;
+                        next.run();
+                    }
+                });
+            }, "VentryVault").start();
+        });
+        code.requestFocus();
+        challenge.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+    }
+
     private Set<Long> selected() {
         Set<Long> result = new LinkedHashSet<>();
         for (String id : ids(prefs)) {
@@ -397,7 +544,7 @@ public final class VentryVault {
     }
 
     private void browse() {
-        if (!valid()) { close(); return; }
+        if (!pinReady(this::browse)) return;
         ArrayList<Long> peers = new ArrayList<>();
         ArrayList<String> labels = new ArrayList<>();
         for (long id : selected()) {
@@ -408,6 +555,7 @@ public final class VentryVault {
             }
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(host).setTitle("Ventry Vault")
+                .setNeutralButton("PIN", (d,w) -> configurePin())
                 .setNegativeButton(page.tr("Закрыть", "Close"), null)
                 .setPositiveButton(page.tr("Выбрать чаты", "Choose chats"), (d, w) -> manage());
         if (peers.isEmpty()) {
@@ -421,7 +569,7 @@ public final class VentryVault {
     }
 
     private void open(long did) {
-        if (!valid() || !contains(prefs, did) || masked(did)) return;
+        if (!valid() || !pinCurrent() || !contains(prefs, did) || masked(did)) return;
         Bundle args = new Bundle();
         args.putLong(did > 0 ? "user_id" : "chat_id", Math.abs(did));
         if (!MessagesController.getInstance(account).checkCanOpenChat(args, page)) return;
@@ -433,7 +581,7 @@ public final class VentryVault {
     }
 
     private void manage() {
-        if (!valid()) { close(); return; }
+        if (!pinReady(this::manage)) return;
         Set<String> before = new HashSet<>(ids(prefs));
         Set<String> edited = new HashSet<>(before);
         Set<String> folders = prefs.getStringSet("localHidden120", Collections.emptySet());
@@ -477,7 +625,7 @@ public final class VentryVault {
     }
 
     private void save(Set<String> before, Set<String> edited) {
-        if (!valid() || !before.equals(ids(prefs)) || before.equals(edited)) return;
+        if (!valid() || !pinCurrent() || !before.equals(ids(prefs)) || before.equals(edited)) return;
         if (!Collections.disjoint(edited, prefs.getStringSet("localHidden120", Collections.emptySet()))) {
             failure(page.tr("Проверьте секретные папки", "Check your secret folders"));
             return;

@@ -165,6 +165,26 @@ def popup(source):
     old = 'windowAnimatorSet.setDuration(150 + 16 * visibleCount);'
     if source.count(old) != 2:
         raise ValueError('Popup animation changed')
+    # Reuse the popup clock for a shorter directional rise. Keep animation-end
+    # callbacks ordered even if system animators are off and start() completes synchronously.
+    source = once(source, '''                animatorSet.start();
+                if (itemAnimators == null) {
+                    itemAnimators = new ArrayList<>();
+                }
+                itemAnimators.add(animatorSet);''', '''                if (itemAnimators == null) {
+                    itemAnimators = new ArrayList<>();
+                }
+                itemAnimators.add(animatorSet);
+                animatorSet.start();''')
+    source = once(source, '                animatorSet.setDuration(180);',
+                  f'                animatorSet.setDuration({STYLE}.duration({ACCOUNT}, 180));')
+    source = once(source, '        ValueAnimator childtranslations = ValueAnimator.ofFloat(0, 1);',
+                  f'''        final boolean studioPopup = {STYLE}.custom({ACCOUNT});
+        final int travel = studioPopup ? dp(content.shownFromBottom ? 4 : -4) : dp(-6);
+        ValueAnimator childtranslations = ValueAnimator.ofFloat(0, 1);''')
+    source = once(source, '                child.setTranslationY((1f - at) * dp(-6));',
+                  '''                float offset = 1f - at;
+                child.setTranslationY((studioPopup ? offset * offset : offset) * travel);''')
     return source.replace(old, f'windowAnimatorSet.setDuration({STYLE}.duration({ACCOUNT}, 150 + 16 * visibleCount));')
 
 
