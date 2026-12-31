@@ -87,7 +87,12 @@ public class VaultTest {
 
     def test_authentication_and_no_credential_storage(self):
         text = (SRC / 'VentryVault.java').read_text(encoding='utf-8')
-        for anchor in ('FLAG_SECURE', 'createConfirmDeviceCredentialIntent', 'onAuthenticationSucceeded',
+        tools = (SRC / 'VentryChatActions.java').read_text(encoding='utf-8')
+        self.assertIn('FLAG_SECURE', tools)
+        self.assertIn('Rules.privacyChanged(key) && d.isShowing()', tools)
+        self.assertIn('!SharedConfig.isWaitingForPasscodeEnter', text)
+        self.assertIn('target.setCurrentAccount(account)', text)
+        for anchor in ('VentryChatActions.protectDialog(next, prefs)', 'createConfirmDeviceCredentialIntent', 'onAuthenticationSucceeded',
                        'code != Activity.RESULT_OK', 'challenge != pending', 'content.get() == host.content',
                        'MakuSettings.matchesHiddenPeer', 'notifications.hideNotifications()'):
             self.assertIn(anchor, text)

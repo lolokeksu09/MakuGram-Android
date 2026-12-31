@@ -154,15 +154,8 @@ public final class VentryFocus {
         return p.getStringSet(EXCEPTIONS, Collections.emptySet());
     }
 
-    private static boolean eligible(int account, long owner, long did) {
-        if (did == owner || did == 777000L || did == 489000L || did == 489001L
-                || (!DialogObject.isUserDialog(did) && !DialogObject.isChatDialog(did))
-                || MakuDialogs.isSecret(account, did)) return false;
-        if (did > 0) for (HiddenUsers.Mode mode : HiddenUsers.Mode.values()) {
-            HiddenUsers hidden = MakuSettings.activeHiddenUsers(ApplicationLoader.applicationContext, owner, mode);
-            if (MakuSettings.matchesHiddenPeer(hidden, account, owner, did)) return false;
-        }
-        return true;
+    private static boolean eligible(long owner, long did, VentryChatActions.Visibility visibility) {
+        return did != owner && visibility.visible(did);
     }
 
     private static void chooseExceptions(MakuSettingsActivity page, SharedPreferences p) {
@@ -172,10 +165,11 @@ public final class VentryFocus {
         Set<Long> known = new HashSet<>();
         ArrayList<String> names = new ArrayList<>();
         ArrayList<Long> peers = new ArrayList<>();
+        VentryChatActions.Visibility visibility = new VentryChatActions.Visibility(page.content.getContext(), account, page.userId);
         MessagesController controller = MessagesController.getInstance(account);
         for (int folder = 0; folder <= 1; folder++) {
             for (TLGen_Dialog row : controller.getDialogs(folder)) {
-                if (row == null || !known.add(row.id) || !eligible(account, page.userId, row.id)) continue;
+                if (row == null || !known.add(row.id) || !eligible(page.userId, row.id, visibility)) continue;
                 String name = DialogObject.getName(account, row.id);
                 if (name == null || name.isEmpty()) continue;
                 names.add(name);
@@ -187,7 +181,8 @@ public final class VentryFocus {
                 .setNegativeButton(android.R.string.cancel, null);
         if (!before.isEmpty()) {
             chooser.setNeutralButton(page.tr("Убрать все", "Clear all"), (d, index) -> {
-                if (!live(page, p) || !before.equals(exceptions(p))) return;
+                if (!live(page, p) || MakuSettings.streamerForAccount(page.content.getContext(), account)
+                        || !before.equals(exceptions(p))) return;
                 p.edit().remove(EXCEPTIONS).apply();
                 page.refreshV3();
             });
@@ -204,15 +199,17 @@ public final class VentryFocus {
             }).setPositiveButton(page.tr("Сохранить", "Save"), (d, index) -> {
                 if (!live(page, p) || MakuSettings.streamerForAccount(page.content.getContext(), account)
                         || !before.equals(exceptions(p)) || updated.equals(before)) return;
+                VentryChatActions.Visibility latest = new VentryChatActions.Visibility(page.content.getContext(), account, page.userId);
                 for (String id : updated) {
-                    if (!before.contains(id) && !eligible(account, page.userId, Long.parseLong(id))) return;
+                    if (!before.contains(id) && !eligible(page.userId, Long.parseLong(id), latest)) return;
                 }
                 if (updated.isEmpty()) p.edit().remove(EXCEPTIONS).apply();
                 else p.edit().putStringSet(EXCEPTIONS, new HashSet<>(updated)).apply();
                 page.refreshV3();
             });
         }
-        page.showDialog(chooser.create());
+        AlertDialog picker = chooser.create();
+        if (VentryChatActions.protectDialog(picker, p)) page.showDialog(picker);
     }
 
     private static void customize(MakuSettingsActivity page, SharedPreferences p, int mode) {

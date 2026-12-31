@@ -5,7 +5,8 @@ set -euo pipefail
 work=$(mktemp -d "$RUNNER_TEMP/currency-ui.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 tools="$ANDROID_HOME/build-tools/${CURRENCY_TOOLS:-36.0.0}"
-sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+sdk="$ANDROID_HOME/platforms/android-36/android.jar"
+if [[ ! -f "$sdk" ]]; then sdk="$ANDROID_HOME/platforms/android-35/android.jar"; fi
 mkdir -p "$work/classes" "$work/dex" "$work/material" "$work/assets/ventry"
 keytool -genkeypair -keystore "$work/fixture.jks" -alias fixture -storepass android -keypass android \
   -keyalg RSA -keysize 2048 -validity 2 -dname CN=Fixture
@@ -45,7 +46,7 @@ JAVA
 (cd "$work" && java SealFixture.java)
 javac --release 17 -encoding UTF-8 -cp "$sdk" -d "$work/classes" \
   src/org/telegram/makugram/{HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity,DesktopOptions,UpdatePackage,PortPolicy,QuoteBoard,TelegramAppConfig}.java \
-  src/org/telegram/makugram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan}.java \
+  src/org/telegram/makugram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan,Source}.java \
   tests/org/telegram/makugram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java \
   tests/currency-ui/*.java
 jar cf "$work/classes.jar" -C "$work/classes" .
@@ -76,7 +77,9 @@ for version in 102 101; do
 done
 if [[ "${1:-}" == --compile-only ]]; then exit 0; fi
 [[ "${GITHUB_ACTIONS:-}" == true ]]
-device=(adb -s emulator-5554)
+serial=${ANDROID_SERIAL:-emulator-5554}
+[[ "$serial" == emulator-5554 || "$serial" == emulator-5556 ]]
+device=(adb -s "$serial")
 [[ "$("${device[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 "${device[@]}" shell input keyevent 82
 check_upgrade() {
@@ -104,6 +107,7 @@ for i in {1..50}; do
   "${device[@]}" logcat -d -s MakuCurrencyCheck:I MakuUpgrade:I AndroidRuntime:E > "$work/log"
   if grep -Eq 'FAIL |FATAL EXCEPTION' "$work/log"; then break; fi
   if grep -Fq 'PASS spans picker cache copy cancellation' "$work/log"; then
+    grep -Fq 'PASS identical edit, new picker, return and deletion' "$work/log"
     grep -Fq 'PASS CurrencyAmountsTest CurrencySnapshotTest' "$work/log"
     cat "$work/log"
     exit 0

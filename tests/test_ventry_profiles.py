@@ -153,6 +153,22 @@ public class Probe {
         expire(p);
         assert DesktopOptions.mask(p)==3 && MakuSettings.b.data.isEmpty() && ui.refresh==64;
         UserConfig.selectedAccount=0;
+        // An incomplete persisted timer cannot relax Ghost or spin on every read.
+        for(int variant=0;variant<4;variant++) {
+            DesktopOptions.setMask(p,15);
+            p.edit().putBoolean("v3GhostTimerActive",true)
+                    .putLong("v3GhostUntil",System.currentTimeMillis()-1000).apply();
+            if (variant==0) p.data.remove("v3GhostRestore");
+            if (variant==1) p.data.put("v3GhostRestore",16);
+            if (variant==2) p.data.put("v3GhostRestore","bad");
+            if (variant==3) p.data.put("v3GhostUntil","bad");
+            var snapshot=new HashMap<>(p.data);
+            for (int i=0;i<4;i++) VentryProfiles.ensureTimer(101,p);
+            assert AndroidUtilities.posted.isEmpty()&&AndroidUtilities.tasks.isEmpty();
+            assert VentryProfiles.deadline(0,101)==0 && !VentryProfiles.timerValid(p);
+            assert snapshot.equals(p.data) && DesktopOptions.mask(p)==15;
+            assert timer(0) && VentryProfiles.timerValid(p) && DesktopOptions.mask(p)==15;
+        }
         p.edit().putLong("streamerMode",5).apply();
         Map<String,Object> original=new HashMap<>(p.data);
         assert !preset("private") && original.equals(p.data);

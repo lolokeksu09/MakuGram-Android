@@ -104,6 +104,14 @@ if [[ "${1:-}" == --boot-only ]]; then exit 0; fi
 [[ $# == 0 && -f candidate/BUILD_METADATA.json && -f preview/BUILD_METADATA.json ]]
 python3 scripts/emulator_smoke.py --api37 candidate
 python3 scripts/emulator_smoke.py --api37 --preview preview
+# Measurements refer only to this disconnected launch, never a production benchmark.
+adb -s emulator-5556 shell dumpsys meminfo dev.ventry.gram.web > "$work/preview-memory"
+grep -E 'TOTAL PSS:|TOTAL RSS:' "$work/preview-memory" || true
+adb -s emulator-5556 shell dumpsys gfxinfo dev.ventry.gram.web > "$work/preview-frames"
+grep -E 'Total frames rendered|Janky frames|percentile:' "$work/preview-frames" | head -n 8 || true
 VENTRY_API=37 bash tests/offline/run.sh candidate
 test -s ventry-ui-37/home.png
+# Isolated read/upgrade and detached message checks on the already running device.
+ANDROID_SERIAL=emulator-5556 bash scripts/check_currency_android.sh
+ANDROID_SERIAL=emulator-5556 bash scripts/check_currency_ui.sh
 echo 'Android 17 API 37 PASS: both x86_64 packages, launch, offline instrumentation, UI captures.'

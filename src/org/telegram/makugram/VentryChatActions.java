@@ -197,7 +197,7 @@ public final class VentryChatActions {
     }
 
     /** One snapshot per list. A selection always rechecks against live settings. */
-    private static final class Visibility {
+    static final class Visibility {
         private final int account;
         private final long owner;
         private final HiddenUsers masked, excluded;
@@ -209,14 +209,18 @@ public final class VentryChatActions {
             this.owner = owner;
             masked = users(c, owner, HiddenUsers.Mode.MASK);
             excluded = users(c, owner, HiddenUsers.Mode.FULL);
-            dialogs = MakuSettings.hiddenDialogs(c, owner);
+            Set<Long> legacy = null;
             Set<String> secretIds = null, vaultIds = null;
             try {
+                SharedPreferences p = MakuSettings.prefs(c, owner);
+                legacy = p.getBoolean("hideDialogsInSearch", false)
+                        ? PrivacyPolicy.hiddenDialogs(p.getString("hiddenDialogIds", "")) : java.util.Collections.emptySet();
                 secretIds = MakuDialogs.secretIds(account);
-                vaultIds = VentryVault.ids(MakuSettings.prefs(c, owner));
-            } catch (ClassCastException invalid) {
+                vaultIds = VentryVault.ids(p);
+            } catch (ClassCastException | IllegalArgumentException invalid) {
                 // Refuse to list peers when a protection list cannot be read.
             }
+            dialogs = legacy;
             secret = secretIds;
             vault = vaultIds;
         }
@@ -232,7 +236,7 @@ public final class VentryChatActions {
 
         boolean hidden(long did) {
             String id = Long.toString(did);
-            return secret == null || vault == null || masked == null || excluded == null
+            return dialogs == null || secret == null || vault == null || masked == null || excluded == null
                     || secret.contains(id) || vault.contains(id) || dialogs.contains(did)
                     || Rules.securityPeer(did) || UserObject.isService(did)
                     || did == UserObject.VERIFY || did == UserObject.OAUTH
@@ -304,7 +308,13 @@ public final class VentryChatActions {
     }
 
     private void showPrivate(AlertDialog d) {
-        if (d.getWindow() == null || !valid()) return;
+        if (valid() && protectDialog(d, prefs)) host.showDialog(d);
+    }
+
+    // All peer name pickers must close when their visibility snapshot expires.
+    static boolean protectDialog(AlertDialog d, SharedPreferences prefs) {
+        if (d.getWindow() == null || prefs == null || SharedConfig.appLocked
+                || SharedConfig.isWaitingForPasscodeEnter || StreamerPreferences.enabled(prefs)) return false;
         d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         View root = d.getWindow().getDecorView();
         if (android.os.Build.VERSION.SDK_INT >= 30)
@@ -317,7 +327,7 @@ public final class VentryChatActions {
             public void onViewAttachedToWindow(View v) { prefs.registerOnSharedPreferenceChangeListener(watch); }
             public void onViewDetachedFromWindow(View v) { prefs.unregisterOnSharedPreferenceChangeListener(watch); }
         });
-        host.showDialog(d);
+        return true;
     }
 
     private AlertDialog.Builder box(String title) {
@@ -415,9 +425,10 @@ public final class VentryChatActions {
                 int provider = number(prefs, PROVIDER, 1, 0);
                 rows.add(provider == 0 ? tr("Перевести через Telegram", "Translate with Telegram")
                         : tr("Перевести в приложении…", "Translate in another app…"));
-                actions.add(() -> {
-                    if (number(prefs, PROVIDER, 1, 0) == provider) translate();
-                });
+                final var source = message.messageOwner;
+                final int edited = source.edit_date;
+                final String text = source.message;
+                actions.add(() -> translate(source, edited, text, provider));
             }
         }
         if (bridge.writable()) {
@@ -444,10 +455,15 @@ public final class VentryChatActions {
                 && message.messageOwner.message.length() <= 4096;
     }
 
-    private void translate() {
-        if (!valid() || !translatable()) return;
-        String text = message.messageOwner.message;
-        if (number(prefs, PROVIDER, 1, 0) == 0) {
+    private boolean sameTranslation(Object source, int edited, String text, int provider) {
+        return valid() && translatable() && message.messageOwner == source
+                && message.messageOwner.edit_date == edited && text.equals(message.messageOwner.message)
+                && number(prefs, PROVIDER, 1, 0) == provider;
+    }
+
+    private void translate(Object source, int edited, String text, int provider) {
+        if (!sameTranslation(source, edited, text, provider)) return;
+        if (provider == 0) {
             int target = number(prefs, LANGUAGE, LANGUAGES.length - 1, tr("ru", "en").equals("ru") ? 0 : 1);
             bridge.translate(LANGUAGES[target], text);
             return;
@@ -456,7 +472,7 @@ public final class VentryChatActions {
                 tr("Выбранное приложение получит текст этого сообщения. Оно может использовать интернет.",
                    "The app you choose will receive this message text and may use the internet."),
                 tr("Выбрать приложение", "Choose app"), () -> {
-                    if (!translatable() || !text.equals(message.messageOwner.message)) return;
+                    if (!sameTranslation(source, edited, text, provider)) return;
                     Intent process = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
                             .putExtra(Intent.EXTRA_PROCESS_TEXT, text).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
                     try {
@@ -639,8 +655,8 @@ public final class VentryChatActions {
         remove(builder, data, index, row.optString(0));
         editor(builder, form, () -> {
             if (!required(name) || !required(body)) return false;
-            if (save(data, index, new JSONArray().put(value(name)).put(value(body))) && bridge != null)
-                later(this::templates);
+            if (!save(data, index, new JSONArray().put(value(name)).put(value(body)))) return false;
+            if (bridge != null) later(this::templates);
             return true;
         });
     }
@@ -685,9 +701,8 @@ public final class VentryChatActions {
         remove(builder, data, index, row.optString(0));
         editor(builder, form, () -> {
             if (!required(title)) return false;
-            save(data, index, new JSONArray().put(value(title)).put(value(contains)).put(type.getSelectedItemPosition())
+            return save(data, index, new JSONArray().put(value(title)).put(value(contains)).put(type.getSelectedItemPosition())
                     .put(unread.isChecked()).put(sound.isChecked()));
-            return true;
         });
     }
 
@@ -789,9 +804,8 @@ public final class VentryChatActions {
         remove(builder, data, index, tr("Удалить закладку?", "Remove bookmark?"));
         editor(builder, form, () -> {
             if (!accessible(row)) return true;
-            save(data, index, new JSONArray().put(row.optLong(0)).put(row.optInt(1)).put(value(folder))
+            return save(data, index, new JSONArray().put(row.optLong(0)).put(row.optInt(1)).put(value(folder))
                     .put(value(tags)).put(row.optLong(4)).put(row.optLong(5)).put(row.optLong(6)));
-            return true;
         });
     }
 
@@ -889,12 +903,13 @@ public final class VentryChatActions {
     private void themes() {
         List<Long> peers = new ArrayList<>();
         List<String> names = new ArrayList<>();
+        Visibility snapshot = new Visibility(activity, account, owner);
         for (String key : prefs.getAll().keySet()) if (key.startsWith(COLOR)) {
             long did;
             try { did = Long.parseLong(key.substring(COLOR.length())); }
             catch (NumberFormatException invalid) { continue; }
-            int preset = theme(account, did);
-            String name = title(did);
+            int preset = number(prefs, key, VentryStudioData.NAMES.length, 0);
+            String name = title(did, snapshot);
             if (preset == 0 || name.isEmpty()) continue;
             names.add(name + "  ·  " + VentryStudioData.NAMES[preset - 1]);
             peers.add(did);

@@ -300,14 +300,69 @@ class Probe {
         self.assertIn('chat.scrollToMessageId(mid, 0, true, 0, true, 0)', SRC)
         self.assertIn('FLAG_SECURE', SRC)
 
+    def test_translation_rejects_replaced_or_edited_text_and_changed_consent(self):
+        actual = SRC[SRC.index('    private void menu()'):SRC.index('    private static int limit(')]
+        # Run the real callbacks with the menu and external sharing confirmation held apart.
+        java_probe('''
+class Probe {
+    static final int TYPE_TEXT = 1;
+    static class MessageObject { static int TYPE_TEXT = 1; }
+    static class Body {String message="a"; int edit_date=2; Object rich_message; List<Object> entities;}
+    static class Message {Body messageOwner=new Body(); boolean translated; int type=1; String messageText="a";}
+    static class TextUtils {
+        static boolean isEmpty(String s){return s==null||s.isEmpty();}
+        static boolean equals(String a, String b){return a.equals(b);}
+    }
+    static class Intent { static String ACTION_PROCESS_TEXT="", EXTRA_PROCESS_TEXT="", EXTRA_PROCESS_TEXT_READONLY="";
+        Intent(String key){} Intent setType(String s){return this;} Intent putExtra(String k,Object v){return this;}
+        static Intent createChooser(Intent i,String t){return i;} }
+    static class ActivityNotFoundException extends RuntimeException {}
+    static String[] LANGUAGES={"ru","en"};
+    int provider, sent; boolean live=true;
+    int prefs=0, PROVIDER=1, LANGUAGE=2;
+    Message message=new Message();
+    long peer;
+    Probe bridge=this, activity=this;
+    Runnable chooseTranslation, approve;
+    int number(int p,int key,int max,int fallback){return key==PROVIDER?provider:0;}
+    void mark(){} void templates(){} void bookmarks(){} void folders(){} void chooseTheme(long peer){}
+    boolean writable(){return false;} boolean valid(){return live;}
+    String tr(String a,String b){return a;} void toast(String text){}
+    void choose(String t,List<String> items,java.util.function.IntConsumer callback){chooseTranslation=()->callback.accept(1);}
+    void confirm(String a,String b,String c,Runnable next){approve=next;}
+    void translate(String lang,String text){sent++;}
+    void startActivity(Intent i){sent++;}
+    static class Spoiler {}
+''' + actual.replace('org.telegram.tgnet.TLRPC.TL_messageEntitySpoiler','Spoiler') + '''
+    public static void main(String[] args) {
+        for(int provider=0;provider<=1;provider++) for(int step=0;step<=provider;step++) for(int event=0;event<7;event++) {
+            Probe p=new Probe();p.provider=provider;p.menu();
+            if(step==1) p.chooseTranslation.run();
+            switch(event){
+                case 1 -> p.message.messageOwner=new Body();
+                case 2 -> p.message.messageOwner.edit_date++;
+                case 3 -> p.message.messageText=p.message.messageOwner.message="b";
+                case 4 -> p.provider=1-provider;
+                case 5 -> p.live=false;
+                case 6 -> p.message.messageOwner.entities=List.of(new Spoiler());
+            }
+            if(step==0) p.chooseTranslation.run();
+            if(p.approve!=null&&p.live) p.approve.run();
+            assert p.sent==(event==0 ? 1 : 0) : provider+" "+step+" "+event;
+        }
+    }
+}
+''')
+
     def test_translation_requires_explicit_choice(self):
         self.assertIn('TranslateAlert2.showAlert', actions.METHODS)
         self.assertIn('TL_messageEntitySpoiler', SRC)
         self.assertIn('message.messageOwner.message.length() <= 4096', SRC)
-        translation = SRC[SRC.index('    private void translate()'):SRC.index('    private static int limit(')]
+        translation = SRC[SRC.index('    private void translate('):SRC.index('    private static int limit(')]
         self.assertLess(translation.index('bridge.translate('), translation.index('confirm('))
         self.assertLess(translation.index('confirm('), translation.index('Intent.ACTION_PROCESS_TEXT'))
-        self.assertIn('!text.equals(message.messageOwner.message)', translation)
+        self.assertIn('text.equals(message.messageOwner.message)', SRC)
+        self.assertEqual(translation.count('!sameTranslation(source, edited, text, provider)'), 2)
         self.assertIn('Intent.EXTRA_PROCESS_TEXT_READONLY, true', translation)
         self.assertIn('Intent.createChooser(', translation)
         self.assertEqual(SRC.count('startActivity('), 1)

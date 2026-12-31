@@ -92,7 +92,7 @@ public final class CurrencyRates {
         dialog.setOnShowListener(ignored -> {
             android.widget.Button button = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
             button.setOnClickListener(v -> {
-                if (!dialogs.isOpen() || !valid.getAsBoolean()) { dialog.dismiss(); return; }
+                if (!dialogs.showing(dialog) || !valid.getAsBoolean()) { dialog.dismiss(); return; }
                 CurrencyAmounts.Amount amount = CurrencyAmounts.manual(input.getText().toString());
                 if (amount == null) {
                     input.setError(ru ? "Введите одну сумму, например 100 USD" : "Enter one amount, e.g. 100 USD");
@@ -170,8 +170,9 @@ public final class CurrencyRates {
             final CurrencySnapshot quote = loaded;
             final String result = detail;
             AndroidUtilities.runOnUIThread(() -> {
-                if (progress.isShowing() && !activity.isFinishing() && !activity.isDestroyed()) progress.dismiss();
-                if (!dialogs.isOpen() || cancelled.get() || activity.isFinishing() || activity.isDestroyed() || !valid.test(amount)) return;
+                if (!dialogs.showing(progress) || activity.isFinishing() || activity.isDestroyed()) return;
+                progress.dismiss();
+                if (cancelled.get() || !valid.test(amount)) return;
                 boolean fresh = quote != null && quote.current(nowSeconds());
                 if (!fresh) {
                     rows.subList(1, rows.size()).clear();

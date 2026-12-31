@@ -14,7 +14,6 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.SystemClock;
 import android.view.View;
-import android.view.WindowManager;
 import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -30,6 +29,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tlgen.TLGen_Chat;
 import org.telegram.tlgen.TLGen_Dialog;
@@ -123,6 +123,7 @@ public final class VentryVault {
         Activity host = page.getParentActivity();
         return host != null && !host.isFinishing() && !host.isDestroyed() && !page.isPaused() &&
                 page.content != null && page.accountValid() && UserConfig.selectedAccount == page.getCurrentAccount()
+                && !SharedConfig.appLocked && !SharedConfig.isWaitingForPasscodeEnter
                 && !MakuSettings.streamerMode(host, page.userId);
     }
 
@@ -285,8 +286,7 @@ public final class VentryVault {
     private void show(AlertDialog.Builder builder) {
         if (!valid()) { close(); return; }
         AlertDialog next = builder.create();
-        if (next.getWindow() == null) { close(); return; }
-        next.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (!VentryChatActions.protectDialog(next, prefs)) { close(); return; }
         AlertDialog previous = dialog;
         dialog = next;
         if (previous != null) previous.dismiss();
@@ -357,6 +357,7 @@ public final class VentryVault {
         args.putLong(did > 0 ? "user_id" : "chat_id", Math.abs(did));
         if (!MessagesController.getInstance(account).checkCanOpenChat(args, page)) return;
         ChatActivity target = new ChatActivity(args);
+        target.setCurrentAccount(account);
         close();
         grant = new VentryVaultPolicy.Grant<>(target, account, page.userId, did);
         if (!page.presentFragment(target)) lock();

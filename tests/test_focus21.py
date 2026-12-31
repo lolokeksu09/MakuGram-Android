@@ -175,7 +175,13 @@ STUBS = {
             abstract android.app.Dialog showDialog(android.app.Dialog d);
         }
         class Port120 {static long owner(int a) {return 1;}}
-        class MakuDialogs {static boolean isSecret(int a,long did){return false;}}
+        class VentryChatActions {
+            static class Visibility {
+                Visibility(Context c, int account, long owner){}
+                boolean visible(long did){return true;}
+            }
+            static boolean protectDialog(android.app.AlertDialog d,SharedPreferences p){return false;}
+        }
         class HiddenUsers {enum Mode {MASK,FULL}}
         class MakuSettings {
             static HiddenUsers activeHiddenUsers(Object c,long id,HiddenUsers.Mode m){return null;}

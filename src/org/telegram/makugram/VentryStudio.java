@@ -394,7 +394,7 @@ final class VentryStudio {
             options[i].setVisibility(visible ? View.VISIBLE : View.GONE);
         }
         String hint = scene == 0 && draft.density != 0
-                ? host.tr("В компактных строках видны имя и статус набора. Аватар до ", "Compact rows show names and typing. Avatars up to ")
+                ? host.tr("Под именем видно последнее сообщение или статус набора. Аватар до ", "Rows show the last message or typing status. Avatars up to ")
                         + (draft.density == 1 ? "44" : "40") + " dp."
                 : scene == 2 ? host.tr("Свой цвет профиля в Telegram имеет приоритет.", "Your Telegram profile color takes priority.")
                 : "";
@@ -518,7 +518,7 @@ final class VentryStudio {
         private final LinearLayout list = column(), chat = column();
         private final LinearLayout incoming = column(), outgoing = column();
         private final LinearLayout profile = column();
-        private final TextView[] avatars = new TextView[4], snippets = new TextView[2];
+        private final TextView[] avatars = new TextView[4];
         private final TextView profileName = text(host.tr("Мира", "Mira"), 19, true);
         private final TextView profileStatus = text(host.tr("в сети", "online"), 13, false);
         private final TextView input = text(host.tr("Сообщение", "Message"), 14, false);
@@ -730,7 +730,8 @@ final class VentryStudio {
             LinearLayout words = column();
             words.setPaddingRelative(dp(9), 0, dp(6), 0);
             TextView name = copy(who, 16, true, primary);
-            TextView detail = snippets[id] = copy(message, 14, false, id == 0 ? secondary : tinted);
+            TextView detail = copy(message, 14, false, id == 0 ? secondary : tinted);
+            detail.setTag("studio-snippet-" + id);
             detail.setPadding(0, dp(3), 0, 0);
             name.setMaxLines(1);
             detail.setMaxLines(1);
@@ -814,8 +815,7 @@ final class VentryStudio {
                 if (avatar.getLayoutParams().width != diameter)
                     avatar.setLayoutParams(new FrameLayout.LayoutParams(diameter, diameter, Gravity.CENTER));
             }
-            for (int i = 0; i < snippets.length; i++) {
-                snippets[i].setVisibility(draft.density == 0 ? VISIBLE : GONE);
+            for (int i = 0; i < 2; i++) {
                 LinearLayout row = (LinearLayout) ((View) avatars[i].getParent()).getParent();
                 int inset = dp(draft.density == 0 ? 7 : draft.density == 1 ? 4 : 2);
                 row.setPaddingRelative(dp(8), inset, dp(12), inset);

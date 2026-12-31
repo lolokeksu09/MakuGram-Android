@@ -87,6 +87,12 @@ public final class VentryStyle {
         VentryStyle selected = current;
         return selected != null && selected.black && selected.account == UserConfig.selectedAccount;
     }
+    /** AMOLED is also the dark finish of the Obsidian preset. No I/O while drawing. */
+    public static boolean darkChatRequested() {
+        VentryStyle s = current;
+        return s != null && (s.black || s.studio == 3) && s.account == UserConfig.selectedAccount;
+    }
+
     public static boolean chats(int account) {
         VentryStyle selected = current;
         return selected.account == account && selected.chats;

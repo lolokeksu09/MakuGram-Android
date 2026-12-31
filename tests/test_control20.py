@@ -25,7 +25,11 @@ class Control20(unittest.TestCase):
                 java = java.replace('System.currentTimeMillis()', 'Clock.now').replace('Calendar.getInstance()', 'Clock.calendar()')
                 (folder / (name + '.java')).write_text(java)
                 sources.append(name + '.java')
-            (folder / 'Probe.java').write_text(FIXTURE)
+            # Use the same visibility rules in the runtime test and in each peer picker.
+            tools = (SRC / 'VentryChatActions.java').read_text()
+            rules = tools[tools.index('    static final class Rules'):tools.index('    private static int number(')]
+            projection = tools[tools.index('    static final class Visibility'):tools.index('        private boolean protectedSource(')]
+            (folder / 'Probe.java').write_text(FIXTURE + '\nclass VentryChatActions {\n' + rules + projection + '}}')
             subprocess.run(['javac', '--release', '17', '-d', work, 'Probe.java', *sources], cwd=work, check=True)
             subprocess.run(['java', '-ea', '-cp', work, 'Probe'], check=True)
 
@@ -77,19 +81,33 @@ class Port120 {
     static boolean ghost(int a, String key){return VentryControl.owners[a].getBoolean(key,false);}
     static long owner(int a){return 35L+a;}
 }
-class HiddenStore {static SharedPreferences prefs(Object c,long id){return VentryControl.owners[(int)id-35];}}
+class HiddenStore {
+    static SharedPreferences prefs(Object c,long id){return VentryControl.owners[(int)id-35];}
+    static boolean hiddenUsersEnabled(Context c,long id,HiddenUsers.Mode m){return true;}
+    static HiddenUsers hiddenUsers(Context c,long id,HiddenUsers.Mode m){return new HiddenUsers();}
+}
 class DesktopOptions { static String TIMER_ACTIVE="v3GhostTimerActive"; }
-class ApplicationLoader { static Object applicationContext=new Object(); }
-class DialogObject {static boolean isUserDialog(long did){return did>0&&did<999999;}}
-class MakuDialogs { static boolean isSecret(int account,long did){return did==88;} }
+class Context {}
+class ApplicationLoader { static Context applicationContext=new Context(); }
+class DialogObject {
+    static boolean isUserDialog(long did){return did>0&&did<999999;}
+    static boolean isEncryptedDialog(long did){return did>=999999;}
+    static boolean isChatDialog(long did){return did<0;}
+}
+class UserObject { static long VERIFY=216, OAUTH=217; static boolean isService(long did){return did==218;} }
+class VentryVault {static Set<String> ids(SharedPreferences p){return p.getStringSet("vault",Set.of());}}
+class PrivacyPolicy {
+    static Set<Long> hiddenDialogs(String s){return s.isEmpty() ? Set.of() : Set.of(Long.parseLong(s));}
+}
+class MakuDialogs { static Set<String> secretIds(int a){return Set.of("88");} }
 class TLGen_User {boolean bot,deleted;}
 class MessagesController {
     static MessagesController getInstance(int a){return new MessagesController();}
     TLGen_User getUser(long did){ TLGen_User u=new TLGen_User();u.bot=did==99;return u; }
 }
-class HiddenUsers {enum Mode {MASK,FULL}}
+class HiddenUsers {enum Mode {MASK,FULL} static HiddenUsers empty(){return new HiddenUsers();}}
 class MakuSettings {
-    static HiddenUsers activeHiddenUsers(Object context,long id,HiddenUsers.Mode m){return new HiddenUsers();}
+    static SharedPreferences prefs(Context c,long id){return HiddenStore.prefs(c,id);}
     static boolean matchesHiddenPeer(HiddenUsers h,int a,long owner,long did){return did==77;}
 }
 public class Probe {
@@ -147,6 +165,20 @@ public class Probe {
         p.data.put("v20ReadExceptions",Set.of("42","77","88","99","-5","35","777000","1000000"));
         expect(!VentryGhost.blockRead(0,42));
         for(long deny:new long[]{77,88,99,-5,35,777000,1000000,43})expect(VentryGhost.blockRead(0,deny));
+        p.data.put("hiddenDialogIds","42");
+        expect(!VentryGhost.blockRead(0,42));
+        p.data.put("hideDialogsInSearch",true);
+        expect(VentryGhost.blockRead(0,42));
+        p.data.put("hiddenDialogIds","invalid");
+        expect(VentryGhost.blockRead(0,42));
+        p.data.remove("hideDialogsInSearch");
+        expect(!VentryGhost.blockRead(0,42));
+        p.data.put("vault",Set.of("42"));
+        expect(VentryGhost.blockRead(0,42));
+        p.data.remove("vault");
+        var visibility=new VentryChatActions.Visibility(ApplicationLoader.applicationContext,0,35);
+        for(long denied:new long[]{77,88,777000,216,217,218,1000000,0})expect(!visibility.visible(denied));
+        expect(visibility.visible(42)&&visibility.visible(-7));
         for(String key:List.of("streamerMode","v3GhostTimerActive","v3ProfileBaseline")){
             p.data.put(key,true);expect(VentryGhost.blockRead(0,42));p.data.remove(key);
         }

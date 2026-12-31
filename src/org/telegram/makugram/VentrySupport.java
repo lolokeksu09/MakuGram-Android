@@ -75,6 +75,9 @@ final class VentrySupport {
                 "Review the text before posting. People with repository access can read your report."), false);
         page.action(R.drawable.msg_openin, page.tr("Открыть GitHub Issues", "Open GitHub Issues"), page::openIssues);
         page.label(page.tr("История версий", "Version history"), true).setTag("support-history");
+        page.label(page.tr("3.0.4 · Читаемость", "3.0.4 · Readability"), true);
+        page.label(page.tr("В компактном списке снова видны последние сообщения. В ночном режиме AMOLED исправлены цвета постов и панелей. Обновлены конвертер валют и списки исключений.",
+                "Restored message previews in compact lists. Fixed post and panel colors in AMOLED night mode. Updated currency conversion and privacy exceptions."), false);
         page.label(page.tr("3.0 · Чаты и оформление", "3.0 · Chats and design"), true);
         page.label(page.tr("Умные папки, шаблоны, закладки и жесты. Предпросмотр профиля и собственный цвет темы. Группы настроек и восстановление по разделам.",
                 "Smart folders, replies, bookmarks and gestures. Profile preview and custom accent. Settings groups and selective restore."), false);

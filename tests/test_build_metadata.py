@@ -118,7 +118,7 @@ class MetadataTest(unittest.TestCase):
             badging = preview.replace("arm64-v8a", abi)
             verified = self.info(badging, mode=mode)
             self.assertEqual(verified["package"], "dev.ventry.gram.web")
-            self.assertEqual(verified["version_name"], "3.0")
+            self.assertEqual(verified["version_name"], "3.0.4")
             self.assertFalse(verified["debuggable"])
             with self.assertRaisesRegex(ValueError, "debuggable"):
                 self.info(badging + "application-debuggable\n",mode=mode)

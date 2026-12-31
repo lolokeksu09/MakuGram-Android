@@ -141,9 +141,18 @@ public final class VentryProfiles {
         return p.getBoolean(ACTIVE, false) ? p.getLong(UNTIL, 0) : 0;
     }
 
+    static boolean timerValid(SharedPreferences p) {
+        try {
+            if (!p.getBoolean(ACTIVE, false)) return true;
+            return end(p) > 0 && restoreMask(p) >= 0;
+        } catch (ClassCastException malformed) {
+            return false;
+        }
+    }
+
     public static long deadline(int account, long owner) {
         SharedPreferences p = current(account, owner);
-        try { return p == null ? 0 : end(p); }
+        try { return p == null || !timerValid(p) ? 0 : end(p); }
         catch (ClassCastException invalid) { return 0; }
     }
 
@@ -199,7 +208,7 @@ public final class VentryProfiles {
     static void ensureTimer(long owner, SharedPreferences p) {
         try {
             long until = end(p);
-            if (until <= 0) return;
+            if (until <= 0 || !timerValid(p)) return;
             Expiry job = scheduled.get(owner);
             if (job != null && job.until == until && until > System.currentTimeMillis()) return;
             if (posted.putIfAbsent(owner, true) != null) return;
@@ -245,6 +254,13 @@ public final class VentryProfiles {
         SharedPreferences p = current(account, owner);
         if (p == null) {
             host.label(host.tr("Выберите текущий аккаунт", "Select the current account"), false);
+            return;
+        }
+        if (!timerValid(p)) {
+            host.label(host.tr("Не удалось прочитать таймер. Настройки невидимки сохранены.",
+                    "The timer could not be read. Your Ghost settings are unchanged."), false);
+            host.button(host.tr("Сбросить таймер", "Reset timer"),
+                    () -> report(host, timer(account, owner, 0)));
             return;
         }
         boolean active = p.contains(BASE);

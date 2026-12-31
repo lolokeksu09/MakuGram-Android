@@ -23,8 +23,12 @@ public final class VentryGhost {
     private static final Object STATUS = new Object();
 
     private static boolean protectedMode(SharedPreferences p) {
-        return p.getBoolean("streamerMode", false) || p.getBoolean(DesktopOptions.TIMER_ACTIVE, false)
-                || p.contains("v3ProfileBaseline");
+        try {
+            return p.getBoolean("streamerMode", false) || p.getBoolean(DesktopOptions.TIMER_ACTIVE, false)
+                    || p.contains("v3ProfileBaseline");
+        } catch (ClassCastException malformed) {
+            return true;
+        }
     }
 
     private static Set<String> selected(SharedPreferences p) {
@@ -32,15 +36,13 @@ public final class VentryGhost {
     }
 
     private static boolean eligible(int account, long owner, long did) {
-        if (!DialogObject.isUserDialog(did) || did == owner || did == 777000L || did == 489000L || did == 489001L
-                || MakuDialogs.isSecret(account, did)) return false;
+        return eligible(account, owner, did, new VentryChatActions.Visibility(ApplicationLoader.applicationContext, account, owner));
+    }
+
+    private static boolean eligible(int account, long owner, long did, VentryChatActions.Visibility visibility) {
+        if (!DialogObject.isUserDialog(did) || did == owner || !visibility.visible(did)) return false;
         TLGen_User user = MessagesController.getInstance(account).getUser(did);
-        if (user == null || user.bot || user.deleted) return false;
-        for (HiddenUsers.Mode mode : HiddenUsers.Mode.values()) {
-            HiddenUsers hidden = MakuSettings.activeHiddenUsers(ApplicationLoader.applicationContext, owner, mode);
-            if (MakuSettings.matchesHiddenPeer(hidden, account, owner, did)) return false;
-        }
-        return true;
+        return user != null && !user.bot && !user.deleted;
     }
 
     /** Called both at enqueue and before transmission. Slots changing owners fail closed. */
@@ -106,10 +108,11 @@ public final class VentryGhost {
         ArrayList<Long> peers = new ArrayList<>();
         Set<String> existing = selected(p);
         Set<Long> known = new HashSet<>();
+        VentryChatActions.Visibility visibility = new VentryChatActions.Visibility(page.content.getContext(), account, page.userId);
         MessagesController controller = MessagesController.getInstance(account);
         for (int folder = 0; folder <= 1; folder++) {
             for (TLGen_Dialog row : controller.getDialogs(folder)) {
-                if (row == null || !known.add(row.id) || !eligible(account, page.userId, row.id)) continue;
+                if (row == null || !known.add(row.id) || !eligible(account, page.userId, row.id, visibility)) continue;
                 String name = DialogObject.getName(account, row.id);
                 if (name == null || name.isEmpty()) continue;
                 labels.add((existing.contains(Long.toString(row.id)) ? "✓  " : "") + name);
@@ -120,20 +123,25 @@ public final class VentryGhost {
             Toast.makeText(page.content.getContext(), page.tr("Нет подходящих личных чатов", "No eligible private chats"), Toast.LENGTH_SHORT).show();
             return;
         }
-        page.showDialog(new AlertDialog.Builder(page.getParentActivity()).setTitle(page.tr("Личные чаты", "Private chats"))
+        AlertDialog picker = new AlertDialog.Builder(page.getParentActivity()).setTitle(page.tr("Личные чаты", "Private chats"))
                 .setItems(labels.toArray(new String[0]), (dialog, index) -> {
                     long did = peers.get(index);
-                    if (!current(page, p) || protectedMode(p) || !eligible(account, page.userId, did)) return;
+                    if (!current(page, p) || protectedMode(p) || !existing.equals(selected(p))
+                            || !eligible(account, page.userId, did)) return;
                     if (existing.contains(Long.toString(did))) {
                         update(page, p, did, false);
                         return;
                     }
-                    page.showDialog(new AlertDialog.Builder(page.getParentActivity()).setTitle(labels.get(index))
+                    AlertDialog confirmation = new AlertDialog.Builder(page.getParentActivity()).setTitle(labels.get(index))
                             .setMessage(page.tr("Этот собеседник сможет видеть галочки прочтения даже при ручном включении невидимки.",
                                     "This person will see read receipts even when you turn on Ghost manually."))
                             .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(page.tr("Разрешить", "Allow"), (confirm, which) -> update(page, p, did, true)).create());
-                }).setNegativeButton(android.R.string.cancel, null).create());
+                            .setPositiveButton(page.tr("Разрешить", "Allow"), (confirm, which) -> {
+                                if (existing.equals(selected(p))) update(page, p, did, true);
+                            }).create();
+                    if (VentryChatActions.protectDialog(confirmation, p)) page.showDialog(confirmation);
+                }).setNegativeButton(android.R.string.cancel, null).create();
+        if (VentryChatActions.protectDialog(picker, p)) page.showDialog(picker);
     }
 
     static void render(MakuSettingsActivity page) {

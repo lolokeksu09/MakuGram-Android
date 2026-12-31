@@ -63,7 +63,7 @@ public final class CurrencyTargetsDialog {
                 .setPositiveButton(ru ? "Сохранить" : "Save", null)
                 .setNegativeButton(android.R.string.cancel, null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (!dialogs.isOpen() || !valid.getAsBoolean() || activity.isFinishing() || activity.isDestroyed()) { dialog.dismiss(); return; }
+            if (!dialogs.showing(dialog) || !valid.getAsBoolean() || activity.isFinishing() || activity.isDestroyed()) { dialog.dismiss(); return; }
             ArrayList<String> selected = new ArrayList<>();
             for (int i = 0; i < COMMON.length; i++) if (checks[i].isChecked()) selected.add(COMMON[i]);
             try {

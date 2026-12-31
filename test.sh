@@ -90,3 +90,6 @@ python3 tests/test_studio30.py
 python3 tests/test_chat_actions30.py
 python3 tests/test_personal30.py
 python3 tests/test_release30.py
+python3 tests/test_amoled.py
+python3 tests/test_compact_preview.py
+python3 tests/test_currency_source.py

@@ -27,6 +27,7 @@ public final class CurrencyUiCheck extends Activity {
     private CurrencyDialogs flow = new CurrencyDialogs();
     private List<String> saved;
     private boolean valid = true;
+    private final MessageObject live = new MessageObject();
     private int step, attempts;
     private static final String TAG = "MakuCurrencyCheck";
 
@@ -51,6 +52,16 @@ public final class CurrencyUiCheck extends Activity {
         check(!link.matches(msg, decorated), "same amount after edit");
         msg.message = display.toString();
         check(!link.matches(msg, CurrencyInlineSpan.strip(decorated)), "old layout");
+        msg.edit_date++;
+        check(!link.matches(msg, decorated), "revision with identical amount and text");
+        Spanned resumed = (Spanned) CurrencyInlineSpan.decorate(msg, display);
+        CurrencyInlineSpan fresh = resumed.getSpans(0, resumed.length(), CurrencyInlineSpan.class)[0];
+        check(fresh.matches(msg, resumed) && !link.matches(msg, resumed), "rebind on return");
+        msg.messageOwner = null;
+        check(!fresh.matches(msg, resumed), "owner detached");
+        msg.messageOwner = new MessageObject();
+        msg.messageOwner.edit_date = msg.edit_date;
+        check(!fresh.matches(msg, resumed), "owner replaced with same id, revision and amount");
     }
 
     @Override public void onCreate(Bundle state) {
@@ -104,6 +115,7 @@ public final class CurrencyUiCheck extends Activity {
                 CurrencyAmountsTest.main(new String[0]);
                 CurrencySnapshotTest.main(new String[0]);
                 Log.i(TAG, "PASS CurrencyAmountsTest CurrencySnapshotTest");
+                CurrencySourceCheck.main(new String[0]);
                 spans();
                 picker();
                 break;
@@ -192,6 +204,48 @@ public final class CurrencyUiCheck extends Activity {
                 check(initial.equals(List.of("USD", "RUB")), "calculator mutated settings");
                 flow.close();
                 Log.i(TAG, "PASS standalone calculator validation conversion and recalculation");
+                flow = new CurrencyDialogs();
+                CurrencySource revision = new CurrencySource(live);
+                AndroidUtilities.holdResult = true;
+                CurrencyRates.showAmount(this, CurrencyAmounts.find(live.message).get(0), initial,
+                        false, a -> revision.matches(live), () -> {}, flow);
+                live.edit_date++;
+                break;
+            case 15:
+                if (!AndroidUtilities.deliverResult()) return false;
+                break;
+            case 16:
+                if (!hasWindowFocus()) return false;
+                check(list == null, "previous revision reopened result");
+                AndroidUtilities.holdResult = true;
+                CurrencyRates.showAmount(this, CurrencyAmounts.find(live.message).get(0), initial,
+                        false, a -> valid, () -> {}, flow);
+                picker();
+                break;
+            case 17:
+                if (edit == null || !AndroidUtilities.deliverResult()) return false;
+                break;
+            case 18:
+                if (edit == null || save == null) return false;
+                check(list == null, "old result replaced newer picker");
+                flow.close();
+                flow = new CurrencyDialogs();
+                CurrencySource reopened = new CurrencySource(live);
+                CurrencyRates.showAmount(this, CurrencyAmounts.find(live.message).get(0), initial,
+                        false, a -> reopened.matches(live), () -> {}, flow);
+                break;
+            case 19:
+                if (list == null || list.getCount() != 2) return false;
+                check("8,000 RUB".equals(list.getItemAtPosition(1).toString()), "rebound amount");
+                live.deleted = true;
+                list.performItemClick(list.getChildAt(1), 1, 1);
+                break;
+            case 20:
+                if (!hasWindowFocus()) return false;
+                check("2,000 RUB".contentEquals(getSystemService(ClipboardManager.class)
+                        .getPrimaryClip().getItemAt(0).getText()), "deleted source modified clipboard");
+                flow.close();
+                Log.i(TAG, "PASS identical edit, new picker, return and deletion");
                 Log.i(TAG, "PASS spans picker cache copy cancellation");
                 finish();
                 return true;
@@ -204,7 +258,7 @@ public final class CurrencyUiCheck extends Activity {
         try {
             if (advance()) { step++; attempts = 0; }
             else if (++attempts > 60) throw new AssertionError("timeout");
-            if (step <= 14) ui.postDelayed(this::tick, step == 10 ? 1000 : 200);
+            if (step <= 20) ui.postDelayed(this::tick, step == 10 ? 1000 : 200);
         } catch (Throwable failure) {
             Log.e(TAG, "FAIL step " + step, failure);
             finish();

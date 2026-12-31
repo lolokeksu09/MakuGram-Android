@@ -250,6 +250,38 @@ public final class PrivacyCheck extends Instrumentation {
         return new File(context.getFilesDir(), "ventry-ui");
     }
 
+    // Exercise Telegram's native drawable, not the Studio sample. The test only runs on
+    // an isolated, network-disabled AVD. Do not persist the temporary Telegram theme.
+    private void checkAmoledMessages() {
+        Theme.ThemeInfo previous = Theme.getActiveTheme();
+        org.telegram.makugram.VentryStyle.activate(0);
+        Bitmap frame = Bitmap.createBitmap(640, 240, Bitmap.Config.ARGB_8888);
+        try {
+            Theme.applyTheme(Theme.getTheme("Dark Blue"), false, true);
+            check(Theme.ventryAmoledChat(), "night AMOLED active");
+            check(Theme.getColor(Theme.key_chat_messageTextIn) == 0xfff6f7fa, "light post text");
+            check(Theme.getColor(Theme.key_chat_topPanelBackground) == 0xff101116, "dark pin");
+            check(Theme.getColor(Theme.key_chat_messagePanelBackground) == 0xff101116, "dark composer");
+            check(Theme.ventryChatColor(Theme.key_actionBarDefault, true) == 0xff101116, "dark chat header");
+            for (boolean out : new boolean[]{false, true}) {
+                org.telegram.ui.ActionBar.MessageDrawable bubble = new org.telegram.ui.ActionBar.MessageDrawable(
+                        org.telegram.ui.ActionBar.MessageDrawable.TYPE_TEXT, out, false, null);
+                frame.eraseColor(0);
+                bubble.setBounds(0, 0, 640, 240);
+                bubble.setTop(0, 640, 240, false, false);
+                bubble.draw(new Canvas(frame));
+                int center = frame.getPixel(320, 120);
+                check(center == (out ? 0xff253454 : 0xff14161c), "unexpected bubble " + Integer.toHexString(center));
+            }
+            Theme.applyTheme(Theme.getTheme("Blue"), false, false);
+            check(!Theme.ventryAmoledChat(), "day palette preserved");
+            report.putString("amoled", "native incoming/outgoing pixels, text, pinned bar, header, composer and day restore");
+        } finally {
+            frame.recycle();
+            Theme.applyTheme(previous, false, previous.isDark());
+        }
+    }
+
     private void captureSettings() {
         File directory = captures();
         check(directory.mkdir() || directory.isDirectory(), "UI fixture directory");
@@ -293,6 +325,7 @@ public final class PrivacyCheck extends Instrumentation {
                     CheckBox enabled = page(0, OWNER, "DESIGN").findViewWithTag("v3Amoled");
                     check(enabled != null && enabled.isChecked(), "AMOLED switch reflects preferences");
                     capturePage(directory, "HOME", "-amoled");
+                    checkAmoledMessages();
                     checkSwitches("CLEAN", "v3CleanStories", "v3CleanCompose", "v3CleanArchive", "v3CleanSearch");
                     checkSwitches("PERFORMANCE", "v3Lite", "v3AutoPower", "v3HighRefresh");
                     checkSwitches("MESSAGES", "replyPrivatelyEnabled");
@@ -402,6 +435,20 @@ public final class PrivacyCheck extends Instrumentation {
         }
     }
 
+    private ScrollView compactStudio(boolean tight) throws Exception {
+        SharedPreferences p = settings();
+        check(!p.contains("compactChatList") && !p.contains("studioTight") && !p.contains("studioShape")
+                && !p.contains("v3Amoled"), "clean Studio fixture");
+        try {
+            p.edit().putBoolean("compactChatList", true).putInt("studioTight", tight ? 1 : 0)
+                    .putInt("studioShape", 2).putBoolean("v3Amoled", true).apply();
+            return settingsView(0, OWNER, "STUDIO", true, true);
+        } finally {
+            p.edit().remove("compactChatList").remove("studioTight").remove("studioShape").remove("v3Amoled").apply();
+            org.telegram.makugram.VentryStyle.activate(0);
+        }
+    }
+
     private void capturePage(File directory, String name, String suffix) throws Exception {
         boolean compact = "-compact".equals(suffix);
         ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix) || "-views".equals(suffix));
@@ -430,6 +477,8 @@ public final class PrivacyCheck extends Instrumentation {
             }
         }
         if ("STUDIO".equals(name)) {
+            boolean denseList = "-obsidian".equals(suffix), compactList = "-graphite".equals(suffix);
+            if (denseList || compactList) scroll = compactStudio(denseList);
             String[] variants = {"-graphite", "-midnight", "-obsidian", "-glacier", "-glass"};
             for (int i = 0; i < variants.length; i++) {
                 View preset = scroll.findViewWithTag("studio-preset-" + (i + 1));
@@ -438,6 +487,20 @@ public final class PrivacyCheck extends Instrumentation {
             }
             check(scroll.findViewWithTag("studio-preview") != null && scroll.findViewWithTag("studio-apply") != null,
                     "Studio must have a preview and an explicit apply action");
+            if (denseList || compactList) {
+                if (!Theme.isCurrentThemeDark()) check(scroll.findViewWithTag("studio-night").performClick(), "dark list");
+                layoutSettings(scroll, true);
+                check(scroll.findViewWithTag("studio-list").getVisibility() == View.VISIBLE, "list preview");
+                String[] expected = {"В семь у метро?", "Альбом из 6 фото"};
+                for (int i = 0; i < expected.length; i++) {
+                    TextView text = scroll.findViewWithTag("studio-snippet-" + i);
+                    check(text != null && text.getVisibility() == View.VISIBLE && text.getWidth() > 0
+                            && text.getHeight() > 0 && text.getLineCount() == 1
+                            && expected[i].contentEquals(text.getText()) && (text.getCurrentTextColor() >>> 24) == 255,
+                            "last message preview " + suffix + " at " + i);
+                }
+                report.putString(denseList ? "densePreview" : "compactPreview", "AMOLED, square avatars, both messages visible");
+            }
             if ("-midnight".equals(suffix) || "-glacier".equals(suffix)) {
                 check(scroll.findViewWithTag("studio-show-chat").performClick()
                         && scroll.findViewWithTag("studio-chat").getVisibility() == View.VISIBLE

@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Consistent AMOLED colors for the application theme and the chat's own provider."""
+from features120 import JAVA, once
+
+STYLE = 'org.telegram.makugram.VentryStyle'
+# Generate non-boxing lookups. Telegram assigns these keys at runtime.
+ROLES = {
+    '0xff14161c': 'chat_inBubble',
+    '0xff101116': 'chat_messagePanelBackground chat_topPanelBackground chat_compact_actionBackground',
+    '0xff253454': 'chat_outBubble chat_compact_outBackground',
+    '0xff304366': 'chat_inBubbleSelected chat_outBubbleSelected',
+    '0xfff6f7fa': '''chat_messageTextIn chat_messageTextOut chat_messagePanelText chat_inReplyMessageText
+        chat_outReplyMessageText chat_compact_outReplyText chat_compact_replyText chat_searchPanelText
+        chat_inAudioTitleText chat_outAudioTitleText chat_inFileNameText chat_outFileNameText
+        chat_compact_actionText chat_compact_actionIcon chat_compact_sideButtonIcon''',
+    '0xffbdc4d2': '''chat_messagePanelHint chat_messagePanelIcons chat_topPanelClose chat_topPanelMessage
+        chat_inTimeText chat_inTimeSelectedText chat_outTimeText chat_outTimeSelectedText
+        chat_outViews chat_outViewsSelected chat_inViews chat_inViewsSelected
+        chat_compact_inTimeText chat_compact_outTimeText chat_outMenu chat_inMenu chat_replyPanelClose
+        chat_inAudioDurationText chat_outAudioDurationText chat_messagePanelVoiceDuration''',
+    'accent': '''chat_messageLinkIn chat_messageLinkOut chat_inReplyNameText chat_outReplyNameText
+        chat_topPanelLine chat_topPanelTitle chat_replyPanelLine chat_replyPanelName
+        chat_inReplyLine chat_outReplyLine chat_inSiteNameText chat_outSiteNameText
+        chat_inForwardedNameText chat_outForwardedNameText chat_messagePanelCursor chat_messagePanelSend
+        chat_inReactionButtonText chat_inReactionButtonBackground chat_outReactionButtonText
+        chat_outReactionButtonBackground chat_outSentCheck chat_outSentCheckRead
+        chat_outSentCheckSelected chat_outSentCheckReadSelected chat_inInstant chat_outInstant
+        chat_inVoiceSeekbarFill chat_outVoiceSeekbarFill chat_inAudioSeekbarFill chat_outAudioSeekbarFill''',
+    '0xff0a1020': 'chat_inReactionButtonTextSelected chat_outReactionButtonTextSelected',
+    '0x00000000': 'chat_outBubbleGradient1 chat_outBubbleGradient2 chat_outBubbleGradient3 chat_outBubbleGradientAnimated',
+}
+# The glass toolbar, pinned banner and footer also read these general-purpose keys.
+# Scope these overrides to ChatActivity so other screens retain their own colors.
+PANELS = {
+    '0xff101116': 'windowBackgroundWhite actionBarDefault glass_targetMainTopPanel',
+    '0xfff6f7fa': 'windowBackgroundWhiteBlackText actionBarDefaultTitle actionBarDefaultIcon glass_defaultIcon glass_defaultText',
+    '0xffbdc4d2': 'windowBackgroundWhiteGrayText windowBackgroundWhiteGrayIcon actionBarDefaultSubtitle',
+    'accent': 'windowBackgroundWhiteBlueText windowBackgroundWhiteBlueIcon',
+}
+
+def colors(source):
+    entries = []
+    used = set()
+    for roles, table in [(ROLES, 'messages'), (PANELS, 'panels')]:
+        for color, names in roles.items():
+            for name in names.split():
+                key = 'key_' + name
+                if 'int ' + key + ' ' not in source or key in used:
+                    raise ValueError('Missing or repeated AMOLED key ' + key)
+                used.add(key)
+                entries.append(f'            {table}[{key}] = {color};')
+    return '''
+    // Class initialization is deferred until the first AMOLED chat. Never change currentColors.
+    private static final class VentryChatPalette {
+        static final int accent = 1;
+        static final int[] messages = new int[colorsCount], panels = new int[colorsCount];
+        static {
+            java.util.Arrays.fill(messages, UNCHANGED_CHAT_COLOR);
+            java.util.Arrays.fill(panels, UNCHANGED_CHAT_COLOR);
+''' + '\n'.join(entries) + '''
+        }
+    }
+
+    public static final int UNCHANGED_CHAT_COLOR = 2;
+
+    public static boolean ventryAmoledChat() {
+        return STYLE.darkChatRequested() && currentTheme != null && currentTheme.isDark();
+    }
+
+    public static int ventryChatColor(int key, boolean chatPanel) {
+        if (!ventryAmoledChat() || key < 0 || key >= colorsCount) return UNCHANGED_CHAT_COLOR;
+        int value = VentryChatPalette.messages[key];
+        if (value == UNCHANGED_CHAT_COLOR && chatPanel) value = VentryChatPalette.panels[key];
+        if (value == VentryChatPalette.accent) return STYLE.accent(org.telegram.messenger.UserConfig.selectedAccount, true);
+        return value;
+    }
+
+'''.replace('STYLE', STYLE)
+
+def theme(source):
+    mark = '    public static int getColor(int key, boolean[] isDefault, boolean ignoreAnimation) {'
+    source = once(source, mark, colors(source) + mark + '''
+        final int ventryChat = ventryChatColor(key, false);
+        if (ventryChat != UNCHANGED_CHAT_COLOR) {
+            if (isDefault != null) isDefault[0] = false;
+            return ventryChat;
+        }''')
+    return once(source, '    public static int getCurrentColor(int key) {\n        return currentColors.get(key);',
+        '''    public static int getCurrentColor(int key) {
+        final int ventryChat = ventryChatColor(key, false);
+        if (ventryChat != UNCHANGED_CHAT_COLOR) return ventryChat;
+        return currentColors.get(key);''')
+
+def chat(source):
+    source = once(source, '    public boolean onFragmentCreate() {', f'''    public boolean onFragmentCreate() {{
+        {STYLE}.activate(currentAccount);''')
+    # Resolve before a stale light per-chat table or intermediate animation color can win.
+    start = source.index('    public class ThemeDelegate implements Theme.ResourcesProvider')
+    prefix, delegate = source[:start], source[start:]
+    delegate = once(delegate, '            return currentColors != null && currentColors.size() > 0 ? isDark : Theme.isCurrentThemeDark();',
+        '''            if (Theme.ventryAmoledChat()) return true;
+            return currentColors != null && currentColors.size() > 0 ? isDark : Theme.isCurrentThemeDark();''')
+    for signature in ('getColor(int key)', 'getCurrentColor(int key, boolean ignoreAnimation)'):
+        mark = '        public int ' + signature + ' {'
+        delegate = once(delegate, mark, mark + '''
+            final int ventryChat = Theme.ventryChatColor(key, true);
+            if (ventryChat != Theme.UNCHANGED_CHAT_COLOR) return ventryChat;''')
+    return prefix + delegate
+
+def apply(root):
+    # Reload following a return from appearance settings, including a direct deep link.
+    activity = root / JAVA / 'ui/ChatActivity.java'
+    mark = '        org.telegram.makugram.VentryTools.rate(chatListView, currentAccount);'
+    activity.write_text(once(activity.read_text(encoding='utf-8'), mark, mark + f"""
+        {STYLE}.activate(currentAccount);
+        if (Theme.refreshVentryStyleIfChanged() && chatListView != null) {{
+            if (themeDelegate != null) themeDelegate.updateCompactResources();
+            chatListView.invalidateViews();
+        }}"""), encoding='utf-8')
+    for name, patch in [('ActionBar/Theme', theme), ('ChatActivity', chat)]:
+        path = root / JAVA / 'ui' / (name + '.java')
+        path.write_text(patch(path.read_text(encoding='utf-8')), encoding='utf-8')

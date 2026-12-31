@@ -52,6 +52,34 @@ def message(source):
                 'return ventryGap + base + (isCompactIn() && !pinnedTop && !compactAfterOwn ?')
 
 
+def compact_lines(source):
+    # Keep the name, lock, time, checks and badges on the same baseline. The
+    # compact row still has a full line available for the native message text.
+    source = once(source, '    private boolean ventryTight;', '''    private boolean ventryTight;
+    private int ventryHeaderShift() {
+        if (!makuCompactLayout) return 0;
+        return dp((useForceThreeLines || SharedConfig.useThreeLinesLayout ? 0 : 5) + (ventryTight ? 2 : 0));
+    }''')
+    source = once(source, 'if (makuCompactLayout) messageTop = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 36 : 34);',
+                  '''if (makuCompactLayout) {
+            messageTop = dp((useForceThreeLines || SharedConfig.useThreeLinesLayout ? 36 : 33) - (ventryTight ? 3 : 0));
+            int shift = ventryHeaderShift();
+            timeTop -= shift;
+            checkDrawTop -= shift;
+            for (int i = 0; i < thumbsCount; i++) thumbImage[i].setImageY(messageTop);
+        }''')
+    source = once(source, 'setDrawableBounds(Theme.dialogs_lockDrawable, nameLockLeft, nameLockTop);',
+                  'setDrawableBounds(Theme.dialogs_lockDrawable, nameLockLeft, nameLockTop - ventryHeaderShift());')
+    # The verified, premium, bot, mute and scam badges keep their native offsets.
+    for sizes, count in [('10 : 14', 1), ('12.5f : 15.5f', 3), ('13.5f : 16.5f', 1), ('12 : 15', 1)]:
+        symbol = f'dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? {sizes})'
+        source = repeated(source, symbol, symbol + ' - ventryHeaderShift()', count)
+    source = once(source, 'float muteY = dp(SharedConfig.useThreeLinesLayout ? 13.5f : 17.5f);',
+                  'float muteY = dp(SharedConfig.useThreeLinesLayout ? 13.5f : 17.5f) - ventryHeaderShift();')
+    return once(source, '                    canvas.translate(0, top);\n                }\n                for (int i = 0; i < thumbsCount; ++i) {',
+                '                    if (!makuCompactLayout) canvas.translate(0, top);\n                }\n                for (int i = 0; i < thumbsCount; ++i) {')
+
+
 def cell(source):
     source = repeated(source, STYLE + '.radius(currentAccount, 17)', STYLE + '.portraitRadius(currentAccount, 17)', 2)
     source = once(source, f'{COMPACT}.heightDp(useForceThreeLines || SharedConfig.useThreeLinesLayout)',
@@ -64,8 +92,7 @@ def cell(source):
     source = once(source, '        if (makuCompactLayout != compact) {', f'''        boolean tightNow = compact && {STYLE}.tight(currentAccount);
         if (makuCompactLayout != compact || tightNow != ventryTight) {{
             ventryTight = tightNow;''')
-    source = once(source, 'if (makuCompactLayout) messageTop = dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 36 : 34);',
-                  'if (makuCompactLayout) messageTop = dp((useForceThreeLines || SharedConfig.useThreeLinesLayout ? 36 : 34) - (ventryTight ? 3 : 0));')
+    source = compact_lines(source)
     source = once(source, '''            countTop -= dp(4);
             errorTop -= dp(4);
             pinTop -= dp(4);''','''            int rowShift = dp(ventryTight ? 8 : 4);

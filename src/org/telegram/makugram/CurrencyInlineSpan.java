@@ -12,21 +12,16 @@ import org.telegram.messenger.MessageObject;
 /** Presentation-only span, no URL or direct click action. ChatActivity revalidates the message. */
 public final class CurrencyInlineSpan extends ClickableSpan {
     private final CurrencyAmounts.Amount amount;
-    private final java.lang.ref.WeakReference<MessageObject> source;
-    private final int messageId;
-    private final String original;
+    private final CurrencySource source;
 
-    private CurrencyInlineSpan(MessageObject message, CurrencyAmounts.Amount amount) {
+    private CurrencyInlineSpan(CurrencySource source, CurrencyAmounts.Amount amount) {
         this.amount = amount;
-        source = new java.lang.ref.WeakReference<>(message);
-        messageId = message.getId();
-        original = message.messageOwner.message;
+        this.source = source;
     }
 
     public boolean matches(MessageObject message, CharSequence display) {
-        if (message == null || source.get() != message || message.getId() != messageId
-                || message.messageOwner == null || !original.equals(message.messageOwner.message)
-                || !(display instanceof Spanned) || !TextUtils.equals(original, display)) return false;
+        if (!source.matches(message) || !(display instanceof Spanned)
+                || !TextUtils.equals(message.messageOwner.message, display)) return false;
         Spanned spans = (Spanned) display;
         return spans.getSpanStart(this) == amount.start && spans.getSpanEnd(this) == amount.end;
     }
@@ -45,10 +40,11 @@ public final class CurrencyInlineSpan extends ClickableSpan {
     }
 
     public static CharSequence decorate(MessageObject message, CharSequence display) {
-        if (message == null || message.messageOwner == null || display == null
+        if (message == null || message.deleted || message.messageOwner == null || display == null
                 || !TextUtils.equals(display, message.messageOwner.message)) return display;
         java.util.List<CurrencyAmounts.Amount> amounts = MakuSettings.visibleCurrencyAmounts(message);
         if (amounts.isEmpty()) return display;
+        CurrencySource source = new CurrencySource(message);
         SpannableStringBuilder copy = null;
         for (CurrencyAmounts.Amount amount : amounts) {
             if (display instanceof Spanned) {
@@ -59,7 +55,7 @@ public final class CurrencyInlineSpan extends ClickableSpan {
                     continue;
             }
             if (copy == null) copy = new SpannableStringBuilder(display);
-            copy.setSpan(new CurrencyInlineSpan(message, amount), amount.start, amount.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            copy.setSpan(new CurrencyInlineSpan(source, amount), amount.start, amount.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return copy == null ? display : copy;
     }

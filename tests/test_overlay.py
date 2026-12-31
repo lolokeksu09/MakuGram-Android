@@ -687,11 +687,27 @@ class CurrencyPresentationOverlayTest(unittest.TestCase):
             body, = [new for _, new in CHANNEL_HEADER_REFRESH_REPLACEMENTS if "void " + method + "()" in new]
             self.assertIn("makuDismissCurrency();", body)
 
+    def test_currency_source_replacement_and_deletion(self):
+        from apply_overlay import CURRENCY_REPLACEMENTS
+        chat = "\n".join(new for _, new in CURRENCY_REPLACEMENTS)
+        self.assertIn("new org.telegram.makugram.CurrencySource(message)", chat)
+        self.assertIn("source.matches(message)", chat)
+        self.assertIn("makuCurrencyDialogs == dialogs", chat)
+        self.assertIn("loadIndex == 0 && makuCurrencyDialogs != null && makuCurrencyMessageId == mid", chat)
+        self.assertLess(chat.index("message.messageOwner == null"), chat.index("message.getDialogId()"))
+        self.assertIn("!makuCurrencyAmounts(message).isEmpty()", chat)
+        self.assertIn("!currencyMenuSource.matches(selectedObject)", chat)
+        self.assertIn("scrimPopupWindowItems != makuPopupItems", chat)
+        source = (pathlib.Path(__file__).resolve().parents[1] /
+                  "src/org/telegram/makugram/CurrencySource.java").read_text()
+        self.assertIn("Objects.equals(original, current.messageOwner.message)", source)
+        self.assertIn("current.messageOwner.edit_date == revision", source)
+
     def test_inline_click_revalidates_current_message(self):
         from apply_overlay import CURRENCY_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in CURRENCY_REPLACEMENTS), CURRENCY_REPLACEMENTS)
         for guard in ("CurrencyInlineSpan", "containsAmount(makuCurrencyAmounts(message), amount)",
-                      "java.util.Objects.equals(original, message.messageOwner.message)",
+                      "source.matches(message)",
                       "cell.getMessageObject() == messageObject", "message.translated",
                       "message.messageOwner.noforwards", "MakuSettings.saveCurrencyTargets"):
             self.assertIn(guard, result)

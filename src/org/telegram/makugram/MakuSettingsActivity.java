@@ -690,7 +690,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("disableReactionNotifications",false,"Скрыть индикаторы непросмотренных реакций","Hide unread reaction indicators");
                 CheckBox compact = toggle(tr("Компактный список чатов", "Compact chat list"), prefs.getBoolean("compactChatList", false));
                 persist(compact, "compactChatList");
-                label(tr("Перезапустите приложение для смены плотности.", "Restart the app to change density."), false);
+                label(tr("Плотность меняет размер строк и аватаров. Текст последнего сообщения остаётся видимым.", "Density changes row and avatar size. The last message preview stays visible."), false);
                 CheckBox reactionEffects = toggle(tr("Отключить анимации реакций", "Disable reaction animations"), prefs.getBoolean("disableReactionAnimations", false));
                 persist(reactionEffects, "disableReactionAnimations");
                 label(tr("Реакции будут отправляться как обычно. Некоторые особые эффекты останутся.", "Reactions still work. Some special effects may remain."), false);
@@ -1199,8 +1199,8 @@ public final class MakuSettingsActivity extends BaseFragment {
         styleOption(prefs, "v3ChatStyle", "Стиль списка чатов", "Chat list style", true);
         styleOption(prefs, "v21UnreadMark", "Полоска у непрочитанных чатов", "Mark unread chats at the edge", true);
         styleOption(prefs, "v3ProfileStyle", "Стиль профиля", "Profile style", true);
-        label(tr("В тёмной теме чёрный фон появится при следующем открытии экрана.",
-                "In dark mode, reopen the screen to see the black background."), false);
+        label(tr("В тёмной теме AMOLED затемняет фон, сообщения и панели чатов.",
+                "In dark mode, AMOLED darkens backgrounds, messages and chat panels."), false);
         button(tr("Скрыть элементы интерфейса", "Hide interface elements"), () -> open(Page.CLEAN));
     }
 

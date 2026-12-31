@@ -10,6 +10,11 @@ public final class CurrencyDialogs {
 
     public boolean isOpen() { return !closed; }
 
+    /** A dismissed progress dialog can still have queued work on the UI thread. */
+    boolean showing(Dialog dialog) {
+        return !closed && current == dialog && dialog.isShowing();
+    }
+
     void present(Dialog dialog) {
         if (closed) return;
         if (current != null && current.isShowing()) current.dismiss();

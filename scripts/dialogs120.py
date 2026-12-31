@@ -167,12 +167,51 @@ def _compact_adapter(source):
     return source
 
 
+def _compact_preview(source):
+    # A compact row has room for one preview line. Keep the original text paint,
+    # spoiler clipping and typing crossfade. Evaluate privacy when binding the
+    # layout, including reuse of a cell whose message did not change.
+    marker = '    public void buildLayout() {'
+    source = _replace(source, marker, '''    private boolean makuCompactPrivate;
+
+    private boolean makuProtectPreview() {
+        if (!makuCompactLayout) return false;
+        if (encryptedChat != null || makuMaskedDialogUser()
+                || org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)
+                || org.telegram.makugram.MakuDialogs.isSecret(currentAccount, currentDialogId)) return true;
+        return message != null && (message.isSecretMedia()
+                || org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), currentAccount, message)
+                || org.telegram.makugram.MakuSettings.isFullyHiddenIncomingMessage(getContext(), currentAccount, message)
+                || org.telegram.makugram.MakuSettings.hideOrdinaryHistoryMessage(getContext(), currentAccount, currentDialogId < 0, message));
+    }
+
+''' + marker + '''
+        if (!isDialogCell) makuCompactPrivate = false;''')
+    marker = '            boolean needUpdate = updateHelper.update();'
+    source = _replace(source, marker, marker + '''
+            boolean protectPreview = makuProtectPreview();
+            if (makuCompactPrivate != protectPreview) {
+                makuCompactPrivate = protectPreview;
+                needUpdate = true;
+            }''')
+    source = _replace(source, '            if (!makuCompactLayout && messageLayout != null) {',
+                      '            if (!makuCompactPrivate && messageLayout != null) {')
+    source = _replace(source, '            if (!makuCompactLayout && thumbsCount > 0 && updateHelper.typingProgres != 1f) {',
+                      '            if (!makuCompactPrivate && (!makuCompactLayout || !isForumCell()) && thumbsCount > 0 && updateHelper.typingProgres != 1f) {')
+    source = _replace(source, '                float typingAnimationOffset = dp(14);',
+                      '                float typingAnimationOffset = makuCompactLayout ? 0 : dp(14);')
+    source = _replace(source, 'if (!useForceThreeLines && !SharedConfig.useThreeLinesLayout || hasTags() || messageNameString != null) {',
+                      'if (makuCompactLayout || !useForceThreeLines && !SharedConfig.useThreeLinesLayout || hasTags() || messageNameString != null) {')
+    return _replace(source, 'messageWidth, messageNameString != null ? 1 : 2);',
+                    'messageWidth, makuCompactLayout || messageNameString != null ? 1 : 2);')
+
+
 def _cell(source):
     source = _replace(source, '''                && currentDialogFolderId == 0 && currentDialogCommunityId == 0
                 && !isTopic && !isForumCell() && !isTransitionSupport && !inPreviewMode
                 && !collapsed && !hasTags() && !insideCommunityList && !insideCommunityListNoDialog''',
         '''                && !isTopic && !isTransitionSupport && !inPreviewMode
-                && !collapsed && !insideCommunityListNoDialog''')
+                && !collapsed && !hasTags() && !insideCommunityListNoDialog''')
     source = _replace(source, '    private int computeHeight() {',
                       '    private int computeHeight() {\n        if (makuCompactLayout) return getCollapsedHeight();')
     # A collapsed preview must not leave the original forum button clickable.
@@ -180,16 +219,7 @@ def _cell(source):
                       'if (!makuCompactLayout && buttonLayout != null) {\n                canvas.save();')
     source = _replace(source, 'if (lastTopicMessageUnread && canvasButton != null && buttonLayout != null',
                       'if (!makuCompactLayout && lastTopicMessageUnread && canvasButton != null && buttonLayout != null')
-    # Reuse Telegram's typing layout and animated status without drawing message previews.
-    source = _replace(source, '            if (!makuCompactLayout && messageLayout != null) {',
-        '''            boolean makuTyping = makuCompactLayout && !hasTags() && typingLayout != null
-                    && updateHelper.typingProgres > 0 && !makuMaskedDialogUser()
-                    && !org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount);
-            if ((!makuCompactLayout || makuTyping) && messageLayout != null) {''')
-    source = _replace(source, '                float typingAnimationOffset = dp(14);',
-                      '                float typingAnimationOffset = makuCompactLayout ? 0 : dp(14);')
-    source = _replace(source, '                if (updateHelper.typingProgres != 1f) {\n                    canvas.save();',
-                      '                if (!makuCompactLayout && updateHelper.typingProgres != 1f) {\n                    canvas.save();')
+    source = _compact_preview(source)
     source = _replace(source, '        if (twoLinesForName) {\n            messageTop += dp(20);\n        }',
                       '''        if (twoLinesForName) {
             messageTop += dp(20);
