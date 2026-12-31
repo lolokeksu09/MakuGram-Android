@@ -34,6 +34,7 @@ on:
       - 'scripts/ventry_icon.py'
       - 'scripts/ventry_build.py'
       - 'scripts/avd37.sh'
+      - 'scripts/api37_image.sh'
       - 'scripts/runtime3.py'
       - 'scripts/visual3.py'
       - 'src/**'
