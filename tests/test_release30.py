@@ -32,8 +32,23 @@ class ReleaseSurface(unittest.TestCase):
                     'INSIGHTS': 'VentryInsights', 'DOWNLOADS': 'VentryDownloads', 'FOCUS': 'VentryFocus',
                     'CONTEXT': 'MakuSettingsActivity', 'UPDATES': 'MakuSettingsActivity',
                     'WORKSPACE': 'VentryChatActions'}
+        delegated = {
+            ('WORKSPACE', 'v32-feed'): 'VentryDiscovery',
+            ('WORKSPACE', 'v32-media'): 'VentryDiscovery',
+            ('GHOST', 'v32-ghost-peers'): 'VentryGhostPeers',
+            ('VAULT', 'v32-pin-policy'): 'VentryVault',
+        }
+        self.assertTrue(delegated.keys() <= set(targets))
+        settings = (SRC / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        self.assertIn('case WORKSPACE: VentryDiscovery.render(this); VentryChatActions.render(this);', settings)
+        self.assertIn('case VAULT: VentryVault.render(this);', settings)
+        self.assertIn('VentryGhost.render(this);', settings)
+        self.assertIn('VentryGhostPeers.render(page,p);', (SRC/'VentryGhost.java').read_text())
         for section, tag in targets:
-            source = (SRC / (bindings[section] + '.java')).read_text(encoding='utf-8')
+            renderer = delegated.get((section, tag)) or bindings[section]
+            source = (SRC / (renderer + '.java')).read_text(encoding='utf-8')
+            if (section, tag) in delegated:
+                self.assertIn('.setTag("' + tag + '")', source)
             if tag.startswith('studio-slider-'):
                 self.assertIn(tag[-1], '0123')
                 tag = 'studio-slider-'
