@@ -59,7 +59,7 @@ def _dialogs(text):
     text = _replace(text, marker, f'''
         final boolean makuPanel = makuMainUnreadScope() && searchString == null;
         if (makuPanel) {{
-            io.add(R.drawable.msg_customize, "MakuGram", () -> {CLASS}.panel(this,currentAccount));
+            io.add(R.drawable.msg_customize, "VentryGram", () -> {CLASS}.panel(this,currentAccount));
             io.add(R.drawable.msg_folders, {CLASS}.tr("Плитки чатов", "Chat grid"),
                     () -> {CLASS}.grid(this,currentAccount));
             io.addGap();

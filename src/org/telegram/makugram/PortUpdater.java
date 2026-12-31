@@ -37,7 +37,7 @@ public final class PortUpdater {
             HttpURLConnection c=(HttpURLConnection)url.openConnection();
             try{
                 c.setConnectTimeout(12000);c.setReadTimeout(30000);c.setInstanceFollowRedirects(false);
-                c.setRequestProperty("User-Agent","MakuGram-Android");
+                c.setRequestProperty("User-Agent","VentryGram-Android");
                 int code=c.getResponseCode();
                 if(code==404) return -1;
                 if(code==301 || code==302 || code==307 || code==308){
@@ -72,9 +72,10 @@ public final class PortUpdater {
                 for(int i=0;i<files.length();i++){
                     JSONObject f=files.getJSONObject(i);
                     String name=f.getString("name").toLowerCase(java.util.Locale.ROOT);
-                    if(!name.endsWith(".apk")||!name.contains("makugram")||f.getLong("size")>LIMIT)continue;
+                    if(!name.endsWith(".apk")||!(name.contains("ventrygram") || name.contains("makugram"))||f.getLong("size")>LIMIT)continue;
                     if(name.contains("x86")||name.contains("armeabi")||name.contains("arm64") && !Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))continue;
-                    file=f;break;
+                    if (name.contains("ventrygram")) { file=f; break; }
+                    if (file==null) file=f;
                 }
                 if(file==null){if(manual)notice(host,"Подходящего APK в релизе нет","No compatible APK in this release");return;}
                 String tag=rel.getString("tag_name");
@@ -88,7 +89,7 @@ public final class PortUpdater {
                 AndroidUtilities.runOnUIThread(()->{
                     if(!valid(p,user,host))return;
                     pref.edit().putString("updateSeen",tag).apply();
-                    p.showDialog(new AlertDialog.Builder(host).setTitle("MakuGram · "+tag)
+                    p.showDialog(new AlertDialog.Builder(host).setTitle("VentryGram · "+tag)
                             .setMessage(Port120.tr("Скачать и проверить обновление? ","Download and verify the update? ")+(size/1048576)+" MB")
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton(android.R.string.ok,(d,w)->{
@@ -174,7 +175,7 @@ public final class PortUpdater {
     private static void offer(BaseFragment p,long user,Activity host,File file,long version) {
         if(!valid(p,user,host)){file.delete();return;}
         boolean[] launched={false};
-        AlertDialog confirm=new AlertDialog.Builder(host).setTitle("MakuGram · "+version)
+        AlertDialog confirm=new AlertDialog.Builder(host).setTitle("VentryGram · "+version)
                 .setMessage(Port120.tr("Подпись совпадает. Открыть установщик Android?", "Signing key matches. Open Android installer?"))
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton(android.R.string.ok,(d,w)->{

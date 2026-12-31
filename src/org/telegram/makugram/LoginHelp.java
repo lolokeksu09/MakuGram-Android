@@ -70,9 +70,9 @@ public final class LoginHelp {
     private static void restartNotice(BaseFragment page) {
         Activity host=page.getParentActivity();
         if(host==null || page.isPaused())return;
-        page.showDialog(new AlertDialog.Builder(host).setTitle(tr("Перезапустите MakuGram","Restart MakuGram"))
-            .setMessage(tr("В сведениях о приложении нажмите «Остановить», затем откройте MakuGram снова. Данные очищать не нужно.",
-                        "Tap Force stop in App info, then open MakuGram again. Keep your app data."))
+        page.showDialog(new AlertDialog.Builder(host).setTitle(tr("Перезапустите VentryGram","Restart VentryGram"))
+            .setMessage(tr("В сведениях о приложении нажмите «Остановить», затем откройте VentryGram снова. Данные очищать не нужно.",
+                        "Tap Force stop in App info, then open VentryGram again. Keep your app data."))
             .setPositiveButton(tr("О приложении","App info"),(d,w)->{
                 try {host.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:"+host.getPackageName())));} catch(RuntimeException ignored){}

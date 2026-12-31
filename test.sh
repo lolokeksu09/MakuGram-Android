@@ -59,6 +59,7 @@ for name in PortPolicy ChannelToolsPolicy MakuDialogPolicy; do
     javac --release 17 -encoding UTF-8 -d "$work" "src/org/telegram/makugram/$name.java" "tests/org/telegram/makugram/${name}Test.java"
     java -cp "$work" "org.telegram.makugram.${name}Test"
 done
+python3 tests/test_ventry_icon.py
 python3 tests/test_media120.py
 python3 tests/test_dialogs120.py
 python3 tests/test_filter120.py

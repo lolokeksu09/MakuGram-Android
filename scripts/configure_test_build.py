@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 from apply_overlay import once
-from build_metadata import UPSTREAM
+from build_metadata import UPSTREAM, app_label_edits
 from google_repo_first import prioritize_google
 
 if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in ("arm64-v8a", "x86_64")):
@@ -88,11 +88,7 @@ for field in ("SAFETYNET_KEY", "GOOGLE_AUTH_CLIENT_ID"):
     if n != 1:
         raise SystemExit("Unexpected BuildVars configuration: " + field)
 pending[p] = s
-for path in (root / "TMessagesProj/src/main/res").glob("values*/strings.xml"):
-    content = path.read_text(encoding="utf-8")
-    changed = re.sub(r'(<string name="AppName">)[^<]*(</string>)', r'\g<1>MakuGram Test\g<2>', content)
-    if changed != content:
-        pending[path] = changed
+pending.update(app_label_edits(root))
 for path, content in pending.items():
     path.write_text(content, encoding="utf-8")
 # The JSON fixtures must not be used by either application or library plugin.

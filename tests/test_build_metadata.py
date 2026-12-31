@@ -6,9 +6,10 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
-from build_metadata import PREVIEW_PACKAGE, describe
+from build_metadata import PREVIEW_PACKAGE, app_label_edits, describe
 
 BADGING = ("package: name='dev.ventry.makugram.web' versionCode='74949' versionName='13.5.0' compileSdkVersion='36'\n"
+           "application-label:'VentryGram Test'\n"
            "application-debuggable\nnative-code: 'arm64-v8a'\n")
 CERT = "Signer #1 certificate SHA-256 digest: " + "A" * 64 + "\n"
 SHA = "b" * 40
@@ -76,12 +77,46 @@ class MetadataTest(unittest.TestCase):
         self.assertEqual(result["abis"], ["arm64-v8a", "x86_64"])
         self.assertFalse(result["update_eligible"])
 
+    def test_localized_labels_for_test_and_preview(self):
+        root = pathlib.Path(self.temp.name)
+        default = root / "TMessagesProj/src/main/res/values/strings.xml"
+        localized = default.parents[1] / "values-ru/strings.xml"
+        other = '<string name="AppNameDescription">Telegram</string>'
+        template = ('<resources><string name="AppName">{0}</string>'
+                    '<string name="AppNameBeta">{1}</string>'
+                    '<string name="AppNameDebug">{2}</string>' + other + '</resources>')
+        for path, name in ((default, "Telegram"), (localized, "Телеграм")):
+            path.parent.mkdir(parents=True)
+            path.write_text(template.format(name, name + " Beta", name + " Debug"))
+        with self.assertRaisesRegex(ValueError, "test application label"):
+            app_label_edits(root, preview=True)
+        for preview, label in ((False, "VentryGram Test"), (True, "VentryGram")):
+            pending = app_label_edits(root, preview=preview)
+            self.assertEqual(set(pending), {default, localized})
+            for path, content in pending.items():
+                self.assertEqual(content, template.format(label, label, label))
+                path.write_text(content)
+        default.write_text("<resources/>")
+        with self.assertRaisesRegex(ValueError, "default application labels"):
+            app_label_edits(root)
+
+    def test_reject_stale_or_mixed_brand(self):
+        for badging in (BADGING.replace("VentryGram Test", "VentryGram"),
+                        BADGING.replace("VentryGram Test", "MakuGram Test"),
+                        BADGING + "application-label-ru:'Telegram'\n"):
+            with self.assertRaisesRegex(ValueError, "application label"):
+                self.info(badging)
+        for old in ("dev.ventry.makugram.preview.web", "dev.ventry.makugram.preview135.web"):
+            with self.assertRaisesRegex(ValueError, "package"):
+                self.info(BADGING.replace("dev.ventry.makugram.web", old), mode="preview-test")
+
     def test_preview_is_not_a_standard_candidate(self):
-        preview = BADGING.replace("dev.ventry.makugram.web", "dev.ventry.makugram.preview135.web")
+        preview = BADGING.replace("dev.ventry.makugram.web", "dev.ventry.ventrygram.web")
+        preview = preview.replace("VentryGram Test", "VentryGram")
         for mode, abi in (("preview-test","arm64-v8a"),("preview-emulator","x86_64")):
             badging = preview.replace("arm64-v8a", abi)
             verified = self.info(badging, mode=mode)
-            self.assertEqual(verified["package"], "dev.ventry.makugram.preview135.web")
+            self.assertEqual(verified["package"], "dev.ventry.ventrygram.web")
             self.assertFalse(verified["update_eligible"])
             for other in ("apk", "personal-test", "emulator-test",
                           "preview-test" if mode == "preview-emulator" else "preview-emulator"):

@@ -132,7 +132,7 @@ class StartupContractTest(unittest.TestCase):
         self.component = alt + "/org.telegram.ui.LaunchActivity"
         self.foreground = "topResumedActivity=ActivityRecord{abc u0 " + self.component + " t1}"
         self.ui = ('<hierarchy><node package="' + alt + '"/></hierarchy>').encode()
-        packages = {smoke.PACKAGE: "", "dev.ventry.makugram": "package:" + alt}
+        packages = {smoke.PACKAGE: "", "dev.ventry.": "package:" + alt}
 
         def shell(*args):
             if args[:3] == ("pm", "list", "packages"):
@@ -148,7 +148,7 @@ class StartupContractTest(unittest.TestCase):
             packages[smoke.PACKAGE] = main
             with self.assertRaisesRegex(RuntimeError, "simultaneous"):
                 smoke.main(self.directory, preview=True)
-            packages["dev.ventry.makugram"] += "\n" + main
+            packages["dev.ventry."] += "\n" + main
             smoke.main(self.directory, preview=True)
             boot.assert_called_with(alt)
 

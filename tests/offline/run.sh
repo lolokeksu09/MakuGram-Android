@@ -59,3 +59,22 @@ grep -Fq 'INSTRUMENTATION_RESULT: liveLocation=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: emoji=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: editor=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: shapes=' "$work/status"
+# Only the four offline fragments drawn by PrivacyCheck. Never capture the device screen.
+mkdir "$work/ventry-ui"
+for page in home ghost about credits; do
+  "${device[@]}" exec-out run-as dev.ventry.makugram.web cat "files/ventry-ui/$page.png" > "$work/ventry-ui/$page.png"
+done
+python3 - "$work/ventry-ui" <<'PY'
+import struct, sys
+from pathlib import Path
+for image in Path(sys.argv[1]).glob('*.png'):
+    data = image.read_bytes()
+    if not data.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR') or not data.endswith(b'IEND\xaeB\x60\x82'):
+        raise SystemExit('Missing or truncated screenshot: ' + image.name)
+    width, height = struct.unpack('>II', data[16:24])
+    if width != 1080 or height == 0:
+        raise SystemExit('Unexpected screenshot size: ' + image.name)
+    print(image.name, width, height)
+PY
+mkdir "$GITHUB_WORKSPACE/ventry-ui"
+cp "$work/ventry-ui/"*.png "$GITHUB_WORKSPACE/ventry-ui/"

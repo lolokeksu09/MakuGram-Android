@@ -3,12 +3,25 @@ package org.telegram.makugram;
 
 /** Normalized pan and zoom survive orientation changes without stretching the image. */
 final class LiveCrop {
+    private static final String SHARE = "/ventrygram_wallpaper ";
+    private static final String LEGACY_SHARE = "/makugram_wallpaper ";
     int zoom, x, y, dim;
     LiveCrop(int zoom, int x, int y, int dim) {
         this.zoom = zoom; this.x = x; this.y = y; this.dim = dim;
     }
 
     String encode(String name) { return name + "|" + zoom + "|" + x + "|" + y + "|" + dim; }
+    static String caption(String raw) {
+        return SHARE + raw.substring(raw.indexOf('|') + 1);
+    }
+
+    static LiveCrop parseCaption(String name, String caption) {
+        if (caption == null) return null;
+        String prefix = caption.startsWith(SHARE) ? SHARE : LEGACY_SHARE;
+        if (!caption.startsWith(prefix)) return null;
+        return parse(name + "|" + caption.substring(prefix.length()).trim());
+    }
+
     static LiveCrop parse(String raw) {
         if (raw == null || raw.length() > 60) return null;
         String[] parts = raw.split("\\|", -1);

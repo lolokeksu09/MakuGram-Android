@@ -14,6 +14,16 @@ public final class LiveCropTest {
                         String key=crop.encode(name);
                         if (!key.equals(LiveCrop.parse(key).encode(name))) throw new AssertionError();
                     }
+        String media = "12345678-9abc-4def-8456-789abcdef012.gif";
+        String raw = new LiveCrop(80, 5, 65, 50).encode(media);
+        String caption = LiveCrop.caption(raw);
+        if (!caption.equals("/ventrygram_wallpaper 80|5|65|50")) throw new AssertionError(caption);
+        for (String valid : new String[]{caption, "/makugram_wallpaper 80|5|65|50"}) {
+            if (!raw.equals(LiveCrop.parseCaption(media, valid).encode(media))) throw new AssertionError();
+        }
+        for (String invalid : new String[]{null, "80|5|65|50", "/ventrygram_wallpaper 80|5|65|76"}) {
+            if (LiveCrop.parseCaption(media, invalid) != null) throw new AssertionError();
+        }
         for (String invalid : new String[]{null, "", "../x|1|1|1|1", "12345678-9abc-4def-8456-789abcdef012.mp4|1|1|1|99"}) {
             if (LiveCrop.parse(invalid) != null) throw new AssertionError();
         }

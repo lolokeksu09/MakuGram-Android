@@ -247,7 +247,7 @@ public final class QuoteCreator {
                 .setNegativeButton(tr("Сохранить","Save"),(d,w) -> {
                     if (!item.valid(chat)) return;
                     Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/png")
-                            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"MakuGram.png");
+                            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"VentryGram.png");
                     pending.put(chat,item);
                     try { chat.startActivityForResult(create,SAVE); }
                     catch (RuntimeException e) { pending.remove(chat); fail(host); }

@@ -29,6 +29,21 @@ class LocalFolders(unittest.TestCase):
         self.assertEqual(source.count('confirmRemoval('), 2)  # declaration and unlocked command
         self.assertEqual(source.count('saveMembers(folder, null)'), 1)
 
+    def test_panel_after_desktop_shortcut_patch(self):
+        import desktop121
+        source = desktop121.panel(self.dialogs)
+        panel = source[source.index('private void side()'):source.index('private boolean streaming()')]
+        self.assertIn('Port120.applyGhost(account,owner,prefs', panel)
+        self.assertIn('shortcut(list, "streamerMode"', panel)
+        self.assertIn('if (getChildCount() == start) return start;', source)
+        self.assertIn('if (!streaming()) {', panel)
+        self.assertLess(panel.index('if (!streaming()) {'), panel.index('favorites(key)'))
+        self.assertLess(panel.index('if (name.isEmpty()) continue;'), panel.index('avatar(did, 38)'))
+        self.assertIn('showMenu(list, false);', panel)
+        self.assertIn('showMenu(list, true);', source)
+        self.assertIn('R.drawable.ventry_mark', source)
+        self.assertNotIn('MakuGram', source)
+
     def test_streamer_shortcut(self):
         method = self.dialogs[self.dialogs.index('    private void shortcut('):self.dialogs.index('    private void side()')]
         fixture = """

@@ -9,6 +9,9 @@ class OverlayTest(unittest.TestCase):
     def test_hooks(self):
         result = patch_settings(self.fixture())
         self.assertIn('SettingCell.Factory.of(19001,', result)
+        self.assertIn('R.drawable.ventry_glyph', result)
+        self.assertIn('"VentryGram"', result)
+        self.assertNotIn('MakuGram', result)
         self.assertIn('case 19001:', result)
         self.assertIn('getUserConfig().getClientUserId()', result)
         self.assertIn('presentSettingFragment(maku)', result)
@@ -1108,7 +1111,15 @@ class AboutPageSourceTest(unittest.TestCase):
                     'https://github.com/lolokeksu09/MakuGram-Android/releases',
                     'https://github.com/lolokeksu09/MakuGram-Android/actions/workflows/android-debug.yml'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('button(tr('), 9)
+        self.assertEqual(about.count('button(tr('), 12)
+        general, credits = about.split('private void showCredits()', 1)
+        self.assertIn('open(Page.CREDITS)', general)
+        self.assertNotIn('MakuGram', general.replace('lolokeksu09/MakuGram-Android/', ''))
+        self.assertIn('Mark Adderly', credits)
+        self.assertIn('MakuGram Desktop 1.2.1', credits)
+        self.assertIn('https://www.gnu.org/licenses/gpl-3.0.html', credits)
+        self.assertIn('https://github.com/TelegramMessenger/Telegram-Android', credits)
+        self.assertIn('page != Page.CREDITS', credits)
         self.assertIn('PortUpdater.pick(this)', about)
         self.assertIn('compatible signing identity', about)
         self.assertIn('Do not uninstall the existing client', about)
@@ -1504,6 +1515,12 @@ class SettingsHomeSearchTest(unittest.TestCase):
         source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
         self.assertEqual(home.count('category(tr('), 17)
+        self.assertNotIn('MakuGram', home)
+        import re
+        pages = re.findall(r'category\(tr\(.*?Page\.(\w+),', home)
+        aliases = (root / 'src/org/telegram/makugram/SettingsCategorySearch.java').read_text(encoding='utf-8')
+        self.assertEqual(len(set(pages)), 17)
+        self.assertEqual(set(pages), set(re.findall(r'case "(\w+)": return', aliases)))
         self.assertIn('categorySearch.setSaveEnabled(false)', home)
         self.assertIn('categorySearch.addTextChangedListener', home)
         self.assertIn('ACCESSIBILITY_LIVE_REGION_POLITE', home)

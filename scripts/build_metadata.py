@@ -7,7 +7,9 @@ import re
 import sys
 
 PACKAGE = "dev.ventry.makugram.web"
-PREVIEW_PACKAGE = "dev.ventry.makugram.preview135.web"
+PREVIEW_PACKAGE = "dev.ventry.ventrygram.web"
+TEST_LABEL = "VentryGram Test"
+PREVIEW_LABEL = "VentryGram"
 MODES = {
     "apk": (PACKAGE, None),
     "personal-test": (PACKAGE, "arm64-v8a"),
@@ -17,6 +19,28 @@ MODES = {
 }
 UPSTREAM = "6121048fa20114a8a44534ffad0758a5587be63d"
 UPSTREAM_VERSION = "13.5.0"
+
+
+def app_label_edits(root, preview=False):
+    """Prepare label changes for every locale without reformatting Telegram's XML."""
+    resources = root / "TMessagesProj/src/main/res"
+    label = PREVIEW_LABEL if preview else TEST_LABEL
+    pattern = re.compile(r'<string name="(AppName(?:Beta|Debug)?)">([^<]*)</string>')
+    pending = {}
+    for path in resources.glob("values*/strings.xml"):
+        content = path.read_text(encoding="utf-8")
+        entries = pattern.findall(content)
+        if preview and any(value != TEST_LABEL for _, value in entries):
+            raise ValueError(f"Unexpected test application label in {path}")
+        if path.parent.name == "values":
+            names = [name for name, _ in entries]
+            if names.count("AppName") != 1 or names.count("AppNameBeta") != 1:
+                raise ValueError("Unexpected default application labels")
+        if entries:
+            pending[path] = pattern.sub(r'<string name="\1">' + label + '</string>', content)
+    if resources / "values/strings.xml" not in pending:
+        raise ValueError("Missing default application labels")
+    return pending
 
 
 def single(pattern, text, label):
@@ -41,6 +65,11 @@ def describe(apk, badging, certs, overlay, mode, run_id, attempt):
         raise ValueError("Unexpected package or version code")
     if name != UPSTREAM_VERSION:
         raise ValueError("Unexpected Telegram version name")
+    expected_label = PREVIEW_LABEL if package == PREVIEW_PACKAGE else TEST_LABEL
+    label = single(r"^application-label:'([^'\r\n]+)'\r?$", badging, "application label")
+    localized = re.findall(r"^application-label-[^:\r\n]+:([^\r\n]*)", badging, re.MULTILINE)
+    if label != expected_label or any(value != f"'{label}'" for value in localized):
+        raise ValueError("Unexpected application label")
     if not re.search(r"^application-debuggable\r?$", badging, re.MULTILINE):
         raise ValueError("Expected a debug candidate")
     signer = single(r"^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\r?$",

@@ -7,7 +7,11 @@ import android.content.ClipData;
 import android.view.DragEvent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -19,6 +23,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.*;
+import androidx.core.graphics.ColorUtils;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -33,6 +38,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tlgen.*;
@@ -343,12 +349,115 @@ public final class MakuDialogs {
         return s;
     }
 
+    // Keep platform dialogs outside the quick menu on their native theme.
+    private static final class PanelList extends LinearLayout {
+        final int background = Theme.getColor(Theme.key_windowBackgroundWhite);
+        final int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        final int accent;
+
+        PanelList(Activity host) {
+            super(host);
+            int solid = background | 0xff000000;
+            int cobalt = ColorUtils.calculateLuminance(solid) < .24 ? 0xff99b7ff : 0xff2856ca;
+            accent = ColorUtils.calculateContrast(cobalt, solid) >= 4.5 ? cobalt : text;
+            setOrientation(VERTICAL);
+            setPadding(dp(8), 0, dp(8), dp(12));
+        }
+
+        Drawable ripple() {
+            return new RippleDrawable(ColorStateList.valueOf((accent & 0x00ffffff) | 0x20000000),
+                    null, new ColorDrawable(Color.WHITE));
+        }
+
+        int section(int start, String label) {
+            if (getChildCount() == start) return start;
+            TextView title = new TextView(getContext());
+            title.setText(label);
+            title.setTextColor(accent);
+            title.setTextSize(14);
+            title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            title.setPaddingRelative(dp(12), dp(start == 0 ? 6 : 16), dp(12), dp(4));
+            if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            addView(title, start);
+            return getChildCount();
+        }
+
+        void icon(LinearLayout bar, int id, String label, Runnable action) {
+            ImageButton button = new ImageButton(getContext());
+            button.setImageResource(id);
+            button.setColorFilter(accent);
+            button.setBackground(ripple());
+            button.setContentDescription(label);
+            if (android.os.Build.VERSION.SDK_INT >= 26) button.setTooltipText(label);
+            button.setOnClickListener(v -> action.run());
+            bar.addView(button, dp(48), dp(48));
+        }
+    }
+
+    private void showMenu(PanelList list, boolean editing) {
+        LinearLayout frame = new LinearLayout(host);
+        frame.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setCornerRadius(dp(22));
+        surface.setColor(list.background);
+        frame.setBackground(surface);
+        frame.setClipToOutline(true);
+        LinearLayout bar = new LinearLayout(host);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPaddingRelative(dp(18), dp(8), dp(6), dp(8));
+        ImageView mark = new ImageView(host);
+        mark.setImageResource(R.drawable.ventry_mark);
+        bar.addView(mark, dp(32), dp(32));
+        TextView header = new TextView(host);
+        header.setText(editing ? tr("Настройка меню", "Edit menu") : "VentryGram");
+        header.setTextColor(list.text);
+        header.setTextSize(19);
+        header.setMaxLines(2);
+        header.setEllipsize(TextUtils.TruncateAt.END);
+        header.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        header.setPaddingRelative(dp(10), 0, 0, 0);
+        bar.addView(header, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!editing) {
+            list.icon(bar, R.drawable.msg_customize, tr("Изменить меню", "Edit menu"), () -> {
+                if (!valid()) return;
+                parent.dismissCurrentDialog();
+                customize();
+            });
+        }
+        list.icon(bar, R.drawable.ic_close_white, tr("Закрыть", "Close"), parent::dismissCurrentDialog);
+        frame.addView(bar);
+        frame.addView(scroll(list));
+        AlertDialog d = show(new AlertDialog.Builder(host).setView(frame));
+        if (!d.isShowing() || d.getWindow() == null) return;
+        d.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        d.getWindow().setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        int width = host.getWindow().getDecorView().getWidth();
+        if (width > dp(24)) d.getWindow().setLayout(Math.min(dp(384), width - dp(24)), -2);
+    }
+
     private void command(LinearLayout l, String label, Runnable action) {
+        command(l, 0, label, action);
+    }
+
+    private void command(LinearLayout l, int icon, String label, Runnable action) {
         Button b = new Button(host, null, android.R.attr.borderlessButtonStyle);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setMinHeight(dp(48));
         b.setAllCaps(false);
         b.setText(label);
+        if (l instanceof PanelList panel) {
+            b.setSingleLine(false);
+            b.setTextSize(16);
+            b.setTextColor(panel.text);
+            b.setBackground(panel.ripple());
+            b.setMinHeight(dp(52));
+            b.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
+            Drawable glyph = host.getDrawable(icon == 0 ? R.drawable.msg_stories_stealth2 : icon).mutate();
+            glyph.setBounds(0, 0, dp(24), dp(24));
+            glyph.setTint(panel.accent);
+            b.setCompoundDrawablesRelative(glyph, null, null, null);
+            b.setCompoundDrawablePadding(dp(16));
+        }
         b.setOnClickListener(v -> {
             if (!valid()) return;
             parent.dismissCurrentDialog();
@@ -371,28 +480,39 @@ public final class MakuDialogs {
     }
 
     private void customize() {
-        LinearLayout list = stack();
+        PanelList list = new PanelList(host);
         defaultGridOption(list);
         check(list, "archiveShortcut", tr("Архив над чатами", "Archive above chats"));
+        int start = list.section(0, tr("Список чатов", "Chat list"));
         check(list, "quickSwitch", tr("Смена аккаунта", "Switch account"));
         check(list, "panelProfile", tr("Мой профиль", "My profile"));
         check(list, "panelAddAccount", tr("Добавить аккаунт", "Add account"));
-        check(list, "panelSettings", tr("Настройки MakuGram", "MakuGram settings"));
+        check(list, "panelSettings", tr("Настройки VentryGram", "VentryGram settings"));
         check(list, "panelProxy", tr("Прокси", "Proxy"));
         check(list, "panelRecent", tr("Недавно прочитанные", "Recently read"));
         check(list, "panelChats", tr("Любимые чаты", "Favorite chats"));
         check(list, "panelChannels", tr("Любимые каналы", "Favorite channels"));
         check(list, "streamerShortcut", tr("Переключатель стримера", "Streamer shortcut"));
         check(list, "ghostShortcut", tr("Переключатель невидимки", "Ghost shortcut"));
+        check(list, "newChannel", tr("Создать канал", "Create channel"));
+        start = list.section(start, tr("Быстрый доступ", "Quick access"));
         check(list, "nativeNight", tr("Ночной режим", "Night mode"));
         check(list, "nativeContacts", tr("Контакты", "Contacts"));
         check(list, "nativeCalls", tr("Звонки", "Calls"));
         check(list, "nativeNewGroup", tr("Создать группу", "Create group"));
-        check(list, "newChannel", tr("Создать канал", "Create channel"));
         check(list, "nativeSaved", tr("Избранное", "Saved Messages"));
         check(list, "nativeWallet", tr("Кошелёк", "Wallet"));
-        show(box(tr("Меню чатов и панель MakuGram", "Chat menu and MakuGram panel"))
-            .setView(scroll(list)).setNegativeButton(android.R.string.ok, null));
+        list.section(start, tr("Меню Telegram", "Telegram menu"));
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (list.getChildAt(i) instanceof CheckBox box) {
+                box.setTextColor(list.text);
+                box.setTextSize(16);
+                box.setButtonTintList(ColorStateList.valueOf(list.accent));
+                box.setBackground(list.ripple());
+                box.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
+            }
+        }
+        showMenu(list, true);
     }
 
     private void shortcut(LinearLayout list, String key, String title) {
@@ -421,15 +541,15 @@ public final class MakuDialogs {
     }
 
     private void side() {
-        LinearLayout list = stack();
-        if (option(account, "panelProfile") && !streaming()) command(list, tr("Мой профиль", "My profile"), () -> {
+        PanelList list = new PanelList(host);
+        if (option(account, "panelProfile") && !streaming()) command(list, R.drawable.msg_openprofile, tr("Мой профиль", "My profile"), () -> {
             if (!visible()) return;
             Bundle args = new Bundle();
             args.putLong("user_id", owner);
             args.putBoolean("my_profile", true);
             parent.presentFragment(new org.telegram.ui.ProfileActivity(args));
         });
-        if (option(account, "panelAddAccount") && !streaming()) command(list, tr("Добавить аккаунт", "Add account"), () -> {
+        if (option(account, "panelAddAccount") && !streaming()) command(list, R.drawable.msg_add, tr("Добавить аккаунт", "Add account"), () -> {
             if (!visible()) return;
             if (UserConfig.getActivatedAccountsCount() < UserConfig.getMaxAccountCount()) {
                 for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
@@ -440,19 +560,22 @@ public final class MakuDialogs {
             }
             say(tr("Достигнут лимит аккаунтов", "Account limit reached"));
         });
-        if (option(account, "panelSettings")) command(list, tr("Настройки MakuGram", "MakuGram settings"),
+        if (option(account, "quickSwitch")) command(list, R.drawable.msg_limit_accounts, tr("Сменить аккаунт", "Switch account"), () -> quick(parent, account));
+        int start = list.section(0, tr("Аккаунт", "Account"));
+        if (option(account, "panelSettings")) command(list, R.drawable.msg_settings, tr("Настройки VentryGram", "VentryGram settings"),
                 () -> parent.presentFragment(new MakuSettingsActivity(account, owner, this::refresh)));
-        if (option(account, "panelProxy")) command(list, tr("Прокси", "Proxy"),
+        if (option(account, "panelProxy")) command(list, R.drawable.outline_shield_plain_24, tr("Прокси", "Proxy"),
                 () -> parent.presentFragment(new org.telegram.ui.ProxyListActivity()));
-        if (option(account, "quickSwitch")) command(list, tr("Сменить аккаунт", "Switch account"), () -> quick(parent, account));
         if (option(account, "ghostShortcut")) shortcut(list, "ghostMode", tr("Режим невидимки", "Ghost mode"));
         if (option(account, "streamerShortcut")) shortcut(list, "streamerMode", tr("Режим стримера", "Streamer mode"));
-        if (option(account, "newChannel")) command(list, tr("Создать канал", "Create channel"),
+        start = list.section(start, tr("Управление", "Controls"));
+        if (option(account, "newChannel")) command(list, R.drawable.msg_channel_create, tr("Создать канал", "Create channel"),
                 () -> parent.presentFragment(new org.telegram.ui.ChannelCreateActivity(new Bundle())));
-        if (option(account, "panelRecent")) command(list, tr("Недавно прочитанные", "Recently read"),
+        if (option(account, "panelRecent")) command(list, R.drawable.msg_recent, tr("Недавно прочитанные", "Recently read"),
                 () -> RecentReads.show(parent, account));
-        command(list, tr("Секретные папки", "Secret folders"), this::folderList);
-        command(list, tr("Любимые чаты и каналы", "Favorites"), this::favoriteMenu);
+        command(list, R.drawable.outline_header_lock_24, tr("Секретные папки", "Secret folders"), this::folderList);
+        command(list, R.drawable.msg_fave, tr("Любимые чаты и каналы", "Favorites"), this::favoriteMenu);
+        start = list.section(start, tr("Чаты и каналы", "Chats and channels"));
         if (!streaming()) {
             for (String key : new String[]{CHATS, CHANNELS}) {
                 if (!option(account, key.equals(CHATS) ? "panelChats" : "panelChannels")) continue;
@@ -462,21 +585,26 @@ public final class MakuDialogs {
                     LinearLayout row = new LinearLayout(host);
                     row.setGravity(Gravity.CENTER_VERTICAL);
                     row.setMinimumHeight(dp(54));
+                    row.setPaddingRelative(dp(6), 0, dp(12), 0);
+                    row.setBackground(list.ripple());
+                    row.setFocusable(true);
                     row.addView(avatar(did, 38), dp(38), dp(38));
                     TextView text = new TextView(host);
                     text.setPaddingRelative(dp(12), 0, 0, 0);
                     text.setText(name);
+                    text.setTextSize(16);
+                    text.setTextColor(list.text);
                     text.setSingleLine(true);
                     text.setEllipsize(TextUtils.TruncateAt.END);
                     row.addView(text);
                     row.setOnClickListener(v -> open(did, null));
                     list.addView(row);
                 }
+                start = list.section(start, key.equals(CHATS)
+                        ? tr("Любимые чаты", "Favorite chats") : tr("Любимые каналы", "Favorite channels"));
             }
         }
-        command(list, tr("Изменить меню", "Edit menu"), this::customize);
-        AlertDialog d = show(box("MakuGram").setView(scroll(list)));
-        if (d.getWindow() != null) d.getWindow().setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        showMenu(list, false);
     }
 
     private boolean streaming() {
@@ -762,7 +890,7 @@ public final class MakuDialogs {
                 if (!valid()) return false;
                 if (pinned.contains(id) && android.os.Build.VERSION.SDK_INT >= 24) {
                     dragging[0] = id;
-                    if (v.startDragAndDrop(ClipData.newPlainText("MakuGram", ""), new View.DragShadowBuilder(v),
+                    if (v.startDragAndDrop(ClipData.newPlainText("VentryGram", ""), new View.DragShadowBuilder(v),
                             dragging,0)) return true;
                     dragging[0] = 0;
                 }

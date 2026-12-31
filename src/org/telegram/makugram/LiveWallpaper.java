@@ -215,7 +215,7 @@ public final class LiveWallpaper {
             actions.add(() -> {
                 if (peer != 0 && saved(peer) == null)
                     load(() -> new FileInputStream(file(raw)), () -> raw.equals(active()),
-                            "/makugram_wallpaper " + raw.substring(raw.indexOf('|')+1));
+                            LiveCrop.caption(raw));
                 else edit(file(raw), LiveCrop.parse(raw), false, () -> raw.equals(active()));
             });
             labels.add(tr("Поделиться обоями", "Share wallpaper"));
@@ -449,10 +449,7 @@ public final class LiveWallpaper {
                 progress.dismiss();
                 if (!allowed) { if (imported != null) imported.delete(); return; }
                 if (imported == null) { error(); return; }
-                LiveCrop crop = null;
-                if (caption != null && caption.startsWith("/makugram_wallpaper ")) {
-                    crop = LiveCrop.parse(imported.getName()+"|"+caption.substring("/makugram_wallpaper ".length()).trim());
-                }
+                LiveCrop crop = LiveCrop.parseCaption(imported.getName(), caption);
                 edit(imported, crop == null ? new LiveCrop(0,50,50,30) : crop, true, valid);
             });
         });
@@ -554,7 +551,7 @@ public final class LiveWallpaper {
         File[] files = dir.listFiles();
         if (files != null) for (File old : files)
             if (old.lastModified() < System.currentTimeMillis()-86400000L) old.delete();
-        return new File(dir,"MakuGram-"+UUID.randomUUID()+suffix);
+        return new File(dir,"VentryGram-"+UUID.randomUUID()+suffix);
     }
 
     static void share(Activity host, File file, String type, String caption) {
@@ -562,7 +559,7 @@ public final class LiveWallpaper {
             Uri uri = FileProvider.getUriForFile(host,host.getPackageName()+".provider",file);
             Intent send = new Intent(Intent.ACTION_SEND).setType(type);
             send.putExtra(Intent.EXTRA_STREAM,uri);
-            send.setClipData(ClipData.newRawUri("MakuGram",uri));
+            send.setClipData(ClipData.newRawUri("VentryGram",uri));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             if (caption != null) send.putExtra(Intent.EXTRA_TEXT,caption);
             host.startActivity(Intent.createChooser(send,tr("Поделиться","Share")));
@@ -585,7 +582,7 @@ public final class LiveWallpaper {
                         } catch (IOException e) { target.delete(); MAIN.post(this::error); return; }
                         MAIN.post(() -> {
                             if (!current() || parent.isPaused() || !raw.equals(active())) { target.delete(); return; }
-                            share(host,target,gif ? "image/gif" : "video/mp4","/makugram_wallpaper "+raw.substring(raw.indexOf('|')+1));
+                            share(host,target,gif ? "image/gif" : "video/mp4",LiveCrop.caption(raw));
                         });
                     });
                 }).create());

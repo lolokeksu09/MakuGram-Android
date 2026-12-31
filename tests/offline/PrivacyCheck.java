@@ -4,6 +4,8 @@ package dev.ventry.makugram.offlinetest;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Path;
 import android.graphics.PathMeasure;
 import android.media.MediaExtractor;
@@ -81,6 +83,7 @@ public final class PrivacyCheck extends Instrumentation {
                     UserConfig.getInstance(i).setCurrentUser(u);
                 }
                 checkCategories();
+                captureSettings();
                 checkGhost();
                 checkShapes();
                 requireOffline();
@@ -117,6 +120,10 @@ public final class PrivacyCheck extends Instrumentation {
 
     // Construct the real native fragment without navigating through login or attaching a chat.
     private LinearLayout page(int slot, long owner, String name) throws Exception {
+        return (LinearLayout) page(slot, owner, name, false).getChildAt(0);
+    }
+
+    private ScrollView page(int slot, long owner, String name, boolean captureRussian) throws Exception {
         Class<?> type = Class.forName(MakuSettingsActivity.class.getName() + "$Page");
         Constructor<MakuSettingsActivity> ctor = MakuSettingsActivity.class
                 .getDeclaredConstructor(int.class, long.class, Runnable.class, type);
@@ -124,14 +131,40 @@ public final class PrivacyCheck extends Instrumentation {
         Field value = type.getDeclaredField(name);
         value.setAccessible(true);
         MakuSettingsActivity fragment = ctor.newInstance(slot, owner, null, value.get(null));
+        if (captureRussian) {
+            Field ru = MakuSettingsActivity.class.getDeclaredField("ru");
+            ru.setAccessible(true);
+            ru.setBoolean(fragment, true);
+        }
         Field bar = BaseFragment.class.getDeclaredField("actionBar");
         bar.setAccessible(true);
         bar.set(fragment, fragment.createActionBar(context));
         ScrollView scroll = (ScrollView) fragment.createView(context);
         scroll.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
-        scroll.layout(0, 0, 1080, 1920);
-        return (LinearLayout) scroll.getChildAt(0);
+                captureRussian ? View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                        : View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
+        scroll.layout(0, 0, scroll.getMeasuredWidth(), scroll.getMeasuredHeight());
+        return scroll;
+    }
+
+    // Draw only the newly constructed fixture, without the device screen, status bar or notifications.
+    private void captureSettings() throws Exception {
+        File directory = new File(context.getFilesDir(), "ventry-ui");
+        check(directory.mkdir() || directory.isDirectory(), "UI fixture directory");
+        for (String name : new String[]{"HOME", "GHOST", "ABOUT", "CREDITS"}) {
+            ScrollView scroll = page(0, OWNER, name, true);
+            check(scroll.getHeight() >= scroll.getChildAt(0).getHeight() && scroll.getHeight() > 0,
+                    "clipped settings page " + name);
+            scroll.jumpDrawablesToCurrentState();
+            Bitmap bitmap = Bitmap.createBitmap(scroll.getWidth(), scroll.getHeight(), Bitmap.Config.ARGB_8888);
+            File png = new File(directory, name.toLowerCase(java.util.Locale.ROOT) + ".png");
+            try (FileOutputStream stream = new FileOutputStream(png)) {
+                scroll.draw(new Canvas(bitmap));
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream), "PNG " + name);
+            } finally {
+                bitmap.recycle();
+            }
+        }
     }
 
     private static <T extends View> ArrayList<T> rows(ViewGroup parent, Class<T> type) {
@@ -146,17 +179,36 @@ public final class PrivacyCheck extends Instrumentation {
         ArrayList<LinearLayout> categories = rows(home, LinearLayout.class);
         check(categories.size() == 17, "category count");
         for (View row : categories) check(row.isClickable() && row.getHeight() > 0, "category row");
-        EditText search = rows(home, EditText.class).get(0);
-        boolean russian = categories.get(14).getTag().toString().contains("невидимки");
-        search.setText(russian ? "НЕВИДИМКИ" : "GHOST");
-        for (int i = 0; i < categories.size(); i++)
-            check((categories.get(i).getVisibility() == View.VISIBLE) == (i == 14), "filter " + i);
+        EditText search = (EditText) home.findViewWithTag("section-search");
+        check(search != null && !search.isSaveEnabled(), "transient category query");
+        for (String query : new String[]{"НЕВИДИМКИ", "GHOST", "инкогнито online", "ghjxntybt"}) {
+            search.setText(query);
+            for (int i = 0; i < categories.size(); i++)
+                check((categories.get(i).getVisibility() == View.VISIBLE) == (i == 0), "filter " + i + " " + query);
+        }
         search.setText("zzzz_unmatched");
         for (View row : categories) check(row.getVisibility() == View.GONE, "no match");
-        search.setText("");
+        check(home.findViewWithTag("clear-search").performClick() && search.length() == 0, "clear search");
         for (View row : categories) check(row.getVisibility() == View.VISIBLE, "reset");
+        search.setText("валюты");
+        View messages = categories.get(4);
+        check(messages.getVisibility() == View.VISIBLE && messages.performLongClick(), "pin while searching");
+        check(rows(home, LinearLayout.class).get(0) == messages && search.length() > 0, "retain query and move");
+        LinearLayout again = page(0, OWNER, "HOME");
+        check(rows(again, LinearLayout.class).size() == 17, "never duplicate");
+        check(rows(again, LinearLayout.class).get(0).getTag().equals(messages.getTag()), "pin saved");
+        check(rows(page(1, OWNER + 1, "HOME"), LinearLayout.class).get(0).getTag()
+                .equals(categories.get(0).getTag()), "private to current account");
+        search.setText("");
+        for (int i = 5; i <= 8; i++) check(categories.get(i).performLongClick(), "pin " + i);
+        ArrayList<LinearLayout> capped = rows(home, LinearLayout.class);
+        check(capped.get(3) == categories.get(7) && capped.get(4) == categories.get(0), "four pin limit");
+        for (int i = 4; i <= 7; i++) check(categories.get(i).performLongClick(), "unpin " + i);
+        check(rows(home, LinearLayout.class).equals(categories), "restore original order");
+        check(rows(page(0, OWNER, "HOME"), LinearLayout.class).get(0).getTag().equals(categories.get(0).getTag()),
+                "unpin saved");
         check(rows(page(0, OTHER, "GHOST"), CheckBox.class).isEmpty(), "wrong owner");
-        report.putString("settings", "17 category rows, filter, empty result, reset, invalid owner");
+        report.putString("settings", "17 category rows, RU/EN, layout, clear, pins, limit, restore, account isolation");
     }
 
     private ArrayList<CheckBox> ghost(int slot) throws Exception {

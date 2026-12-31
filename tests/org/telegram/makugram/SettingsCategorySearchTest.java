@@ -15,6 +15,15 @@ public final class SettingsCategorySearchTest {
         check(SettingsCategorySearch.matches("Media", "   "));
         check(SettingsCategorySearch.matches("Media", null));
         check(!SettingsCategorySearch.matches(null, "media"));
+        String ghost = SettingsCategorySearch.aliases("GHOST");
+        check(SettingsCategorySearch.matches(ghost, "ИНКОГНИТО ghost"));
+        check(SettingsCategorySearch.matches(ghost, "ghjxntybt"));
+        check(SettingsCategorySearch.matches(ghost, "прщые"));
+        check(!SettingsCategorySearch.matches(ghost, "голосом"));
+        check(SettingsCategorySearch.matches("Счёт", "счет"));
+        check(SettingsCategorySearch.matches(SettingsCategorySearch.aliases("MESSAGES"), "без-автора валют"));
+        check(SettingsCategorySearch.matches(SettingsCategorySearch.aliases("ABOUT"), "apk обнов"));
+        check(SettingsCategorySearch.aliases("UNKNOWN").isEmpty());
         System.out.println("SettingsCategorySearchTest passed");
     }
 }

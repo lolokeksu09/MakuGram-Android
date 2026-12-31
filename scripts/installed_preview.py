@@ -35,7 +35,7 @@ def fetch(data, path):
 
 
 def installed():
-    return set(shell('pm', 'list', 'packages', 'dev.ventry.makugram').splitlines())
+    return set(shell('pm', 'list', 'packages', 'dev.ventry.').splitlines())
 
 
 def test(pair, paths):

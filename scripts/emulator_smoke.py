@@ -49,7 +49,7 @@ def boot_ready(package=PACKAGE):
     # pm path returns exit 1 for an absent package. Listing packages is a
     # successful read even when the filter has no matches; match exactly.
     if "package:" + package in shell("pm", "list", "packages", package).splitlines():
-        raise RuntimeError("Target already has MakuGram installed")
+        raise RuntimeError("Target already has VentryGram installed")
     print("Emulator preflight PASS: fresh API 35 x86_64 device, package manager ready.")
 
 
@@ -96,7 +96,7 @@ def main(directory, preview=False):
     if re.search(r"Process:\s*" + re.escape(package) + r"(?:[:,\s]|$)", crashes) or package + " >>>" in crashes:
         raise RuntimeError("App crash detected")
     if preview:
-        installed = shell("pm", "list", "packages", "dev.ventry.makugram").splitlines()
+        installed = shell("pm", "list", "packages", "dev.ventry.").splitlines()
         if not {"package:" + PACKAGE, "package:" + PREVIEW_PACKAGE} <= set(installed):
             raise RuntimeError("Missing simultaneous installation")
         print("Side-by-side PASS:", PACKAGE, PREVIEW_PACKAGE)
