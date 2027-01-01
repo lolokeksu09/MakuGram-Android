@@ -1,4 +1,4 @@
-# Историческая матрица переноса MakuGram Desktop
+# Историческая матрица переноса настроек
 
 Таблица фиксирует ранний этап разработки. Статус проверок VentryGram хранится в [журнале приёмки](feature-state.json). [Полный журнал портирования](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/PORT_MATRIX.md) доступен в истории Git.
 

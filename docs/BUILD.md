@@ -57,3 +57,14 @@ python3 scripts/owner_api.py "$PREVIEW_APK" "$OWNER_APK" --sha256 "$PREVIEW_SHA2
 | Производительность | Сравнить запуск через `am start -W`, память, `gfxinfo` и число кадров за пять секунд без действий. На одном телефоне проверить прокрутку при 60 и 120 Гц и расход заряда при одинаковых условиях. |
 
 [Критерии приёмки](../quality/FEATURE_PORTS.md) · [Прежние сценарии для версий 3.1–3.5](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/BUILD.md)
+
+## Структура проекта
+
+| Каталог | Назначение |
+| --- | --- |
+| [src](../src) и [resources](../resources) | Код Android, настройки и графика |
+| [scripts](../scripts) | Интеграция с Telegram, сборка и проверка пакетов |
+| [tests](../tests) | Тесты Python, JVM и [проверки Android](../tests/offline) |
+| [quality](../quality/README.md) | Критерии приёмки и журнал проверок |
+
+[Исходные проекты и лицензии](ATTRIBUTION.md) · [Материалы VentryGram](brand/README.md)

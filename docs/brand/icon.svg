@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108" role="img" aria-labelledby="title">
+  <title id="title">VentryGram</title>
+  <path fill="#2045DD" d="M31 4 H77 Q104 4 104 31 V77 Q104 104 77 104 H31 Q4 104 4 77 V31 Q4 4 31 4 Z"/>
+  <g transform="translate(54 54) scale(1.27) translate(-54 -54)">
+    <path fill="#79D9FF" d="M29 40 Q27 40 28 42 L48 74 Q50 77 54 77 L60 65 L46 44 Q43 40 37 40 Z"/>
+    <path fill="#469CFF" d="M46 44 L60 65 L54 77 Q50 77 48 74 L43 66 Q52 54 46 44 Z"/>
+    <path fill="#FFFFFF" d="M47 72.4 Q50 74 51.5 68 L62.5 42 Q66.5 34 74.5 34 H78 Q80 34 79 36 L60 73 Q58 77 54 77 Q50 77 47 72.4 Z"/>
+  </g>
+</svg>

@@ -1,49 +1,38 @@
-# VentryGram 3.6 для Android
-
-VentryGram — неофициальный клиент Ventry Lab на основе Telegram Android 13.5.0. В нём можно собирать посты каналов в общую ленту, переводить сообщения прямо в чате и настраивать оформление отдельных диалогов.
-
-[Настройки](docs/SETTINGS.md) · [Изменения](CHANGELOG.md) · [Сборка и тесты](docs/BUILD.md) · [Конфиденциальность](docs/PRIVACY.md) · [Границы защиты](docs/PROTECTION.md)
-
-<p>
-  <img src="docs/screens/intro-01.png" width="31%" alt="Первый запуск VentryGram">
-  <img src="docs/screens/studio-midnight.png" width="31%" alt="Оформление диалога в Ventry Studio">
-  <img src="docs/screens/insights-hours.png" width="31%" alt="Статистика активности по часам">
+<p align="center">
+  <img src="docs/brand/cover.jpg" width="100%" alt="VentryGram для Android">
 </p>
 
-Снимки VentryGram 3.6 на эмуляторе Android 17 с тестовыми данными.
+<p align="center">
+  <a href="CHANGELOG.md"><strong>Что нового в 3.6</strong></a>　·　<a href="docs/SETTINGS.md">Настройки</a>　·　<a href="docs/PRIVACY.md">Конфиденциальность</a>
+</p>
 
-## Установка и обновление
+**VentryGram** — независимый клиент Telegram для Android от Ventry Lab. Соберите каналы в ленты по интересам, переводите сообщения прямо в переписке и оформляйте каждый чат по-своему.
 
-Откройте `VentryGram-3.6-arm64.apk` в системном установщике Android. Если приложение уже установлено, выберите «Обновить». При несовместимой подписи остановите установку и проверьте источник APK. Не удаляйте приложение и его данные.
+<p align="center">
+  <img src="docs/screens/home-compact.png" width="28%" alt="Главное меню VentryGram с поиском и быстрыми действиями">
+  <img src="docs/screens/studio-midnight.png" width="32%" alt="Настройка цветов и формы сообщений в Ventry Studio">
+  <img src="docs/screens/insights-week.png" width="33%" alt="Статистика активности за неделю на тестовых данных">
+</p>
 
-Пакет владельца — `dev.ventry.gram.web`. Для обновления нужен APK с прежней подписью. Промежуточный пакет CI подписывается временным ключом. Файл с 4PDA можно выбрать в разделе «Настройки → VentryGram → Система → О приложении → Обновить из файла». Поиск выпусков на GitHub работает отдельно.
+## Возможности
 
-## Для разработчиков
+- **Ленты каналов.** Читайте публикации нескольких каналов по времени и переходите к оригиналу одним нажатием.
+- **Перевод в чате.** Смотрите перевод под сообщением и возвращайтесь к оригиналу повторным нажатием.
+- **Ventry Studio.** Подбирайте цвета, форму сообщений и фон. Оцените результат в предпросмотре перед сохранением.
+- **Фокус.** Задавайте тихие часы по дням недели и выбирайте, какие чаты могут вас побеспокоить.
+- **Ventry Vault.** Закрывайте доступ к выбранным чатам и при желании добавьте отдельный PIN.
 
-Репозиторий содержит изменения VentryGram. Скрипт [prepare.sh](prepare.sh) загружает зафиксированную ревизию Telegram Android в отдельный каталог и применяет к ней изменения. Перед запуском подготовьте [окружение](docs/BUILD.md).
+## <img src="docs/brand/icon.svg" width="26" alt=""> Установка и обновление
 
-```sh
-bash test.sh
-bash prepare.sh ../telegram-ventrygram
-```
+Откройте `VentryGram-3.6-arm64.apk` и следуйте подсказкам Android. Если приложение уже установлено, выберите «Обновить». При ошибке подписи не удаляйте приложение и его данные. Проверьте источник файла.
 
-| Каталог | Назначение |
-| --- | --- |
-| [src](src/org/telegram/makugram) и [resources](resources) | Код Android, настройки и графика |
-| [scripts](scripts) | Интеграция с Telegram, сборка и проверка пакетов |
-| [tests](tests) | Тесты Python, JVM и [проверки Android](tests/offline) |
-| [quality](quality/README.md) | Критерии приёмки и журнал проверок |
-| [docs](docs) | Инструкции, конфиденциальность и снимки интерфейса |
+Для обновления из приложения откройте **Настройки → VentryGram → Система → О приложении → Обновить из файла**.
 
-## Источники и лицензия
+<p align="center">
+  <a href="docs/brand/"><img src="docs/brand/splash.svg" width="94" alt="Заставка VentryGram"></a><br>
+  <strong>Ventry Lab</strong>
+</p>
 
-Оригинальный автор MakuGram Desktop — Mark Adderly. Благодарим pon4ikisdonut (MakuGramR) и участников Telegram за вклад в исходные проекты. VentryGram представляет собой независимую Android-адаптацию. Условия лицензирования и исходное авторство сохранены.
-
-- [MakuGram Desktop 1.2.1](https://github.com/MarkAdderly/MakuGram/tree/fac5116004d05239311e5272d5779544205feacc) — текущий ориентир.
-- [MakuGram 1.1.0](https://github.com/MarkAdderly/MakuGram/tree/v1.1.0), commit `d66b02157f6402bb1da3c80b4f3efbfac9e0ed11` — оригинальные авторы и GPLv3 с исключением OpenSSL.
-- [Telegram Android 13.5.0](https://github.com/TelegramMessenger/Telegram-Android/tree/6121048fa20114a8a44534ffad0758a5587be63d) — базовый commit `6121048fa20114a8a44534ffad0758a5587be63d`.
-- [MakuGram settings](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/settings_makugram.cpp), [filter](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_filter.cpp), [settings logic](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_settings.cpp).
-- [Android SettingsActivity](https://github.com/TelegramMessenger/Telegram-Android/blob/6121048fa20114a8a44534ffad0758a5587be63d/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java), blob `9bd4995bf576ccb9da500d4574d13836de1cda0c`.
-- [Android build instructions](https://github.com/TelegramMessenger/Telegram-Android/blob/6121048fa20114a8a44534ffad0758a5587be63d/README.md).
-
-Код overlay — [GPL-3.0-only](LICENSE). Лицензии и уведомления upstream сохраняются. Перед любым распространением APK необходимо обеспечить предоставление полного соответствующего исходного кода и соблюдение лицензий, включая зависимости. Права на бренд и графику проверяются отдельно. Не использовать оригинальный логотип Telegram для публичного продукта.
+<p align="center">
+  <a href="docs/PROTECTION.md">Защита данных</a> · <a href="docs/BUILD.md">Сборка</a> · <a href="LICENSE.txt">GPL-3.0</a> · <a href="docs/ATTRIBUTION.md">Авторы</a>
+</p>

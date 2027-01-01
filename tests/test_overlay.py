@@ -1140,9 +1140,15 @@ class AboutPageSourceTest(unittest.TestCase):
         for token in ('makugram', 'adderly', 'youtube.com', 't.me/', 'boosty.to', 'makuadarii'):
             self.assertNotIn(token, about.replace('lolokeksu09/MakuGram-Android', '').lower())
         self.assertIn('GNU GPL v3', credits)
-        readme = (pathlib.Path(__file__).resolve().parents[1] / 'README.md').read_text(encoding='utf-8')
-        for token in ('Mark Adderly', 'pon4ikisdonut', 'MakuGram Desktop 1.2.1', 'Telegram Android 13.5.0'):
-            self.assertIn(token, readme)
+        root = pathlib.Path(__file__).resolve().parents[1]
+        readme = (root / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('VentryGram', readme)
+        self.assertNotIn('makugram', readme.casefold())
+        self.assertIn('href="docs/ATTRIBUTION.md"', readme)
+        notice = (root / 'docs/ATTRIBUTION.md').read_text(encoding='utf-8')
+        for token in ('Mark Adderly', 'pon4ikisdonut', 'MakuGram Desktop 1.2.1', 'Telegram Android 13.5.0',
+                      'fac5116004d05239311e5272d5779544205feacc', '6121048fa20114a8a44534ffad0758a5587be63d'):
+            self.assertIn(token, notice)
         self.assertIn('page != Page.CREDITS', credits)
         self.assertIn('PortUpdater.pick(this)', about)
         for token in ('/actions/workflows/', 'Test builds', 'Тестовые сборки', 'A CI build',

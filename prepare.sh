@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+# VentryGram uses a fixed Telegram Android revision so the integration checks are reproducible.
 rev=6121048fa20114a8a44534ffad0758a5587be63d
 [[ $# == 1 ]] || { echo 'Usage: ./prepare.sh /path/to/new-checkout' >&2; exit 2; }
 checkout=$1

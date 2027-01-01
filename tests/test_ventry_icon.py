@@ -62,6 +62,23 @@ class TestVentryIcon(unittest.TestCase):
                 self.assertIn('#FFFFFF', colors)
                 self.assertIn('#79D9FF', colors)
 
+    def test_repository_art_matches_android_vectors(self):
+        root = Path(__file__).resolve().parents[1]
+        readme = (root / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('docs/brand/cover.jpg', readme)
+        cover = (root / 'docs/brand/cover.jpg').read_bytes()
+        self.assertTrue(cover.startswith(b'\xff\xd8') and cover.endswith(b'\xff\xd9'))
+        self.assertLess(len(cover), 1_000_000)
+        for name, background, scale in [('icon', icon.TILE, 1.27), ('splash', icon.SPLASH_DISC, 0.86)]:
+            link = f'docs/brand/{name}.svg'
+            self.assertIn(link, readme)
+            svg = ET.parse(root / link).getroot()
+            self.assertEqual(svg.get('viewBox'), '0 0 108 108')
+            self.assertEqual([(p.get('fill'), p.get('d')) for p in svg.findall('.//{*}path')],
+                             [(icon.COBALT, background), *icon.WINGS])
+            self.assertTrue(any(g.get('transform') == f'translate(54 54) scale({scale}) translate(-54 -54)'
+                                for g in svg.findall('.//{*}g')))
+
     def test_upstream_drift_is_rejected_before_writing(self):
         with patch.object(icon.subprocess, 'check_output', return_value=b'changed'):
             with self.assertRaisesRegex(ValueError, 'upstream mismatch'):

@@ -1392,6 +1392,6 @@ def main():
     import ventry_icon
     updates, additions = ventry_icon.plan(checkout, updates, additions)
     apply_write_plan(updates, additions)
-    print('Applied MakuGram settings row, account-scoped settings and settings header phone hiding, and copy peer ID in profile menu')
+    print('Applied VentryGram sources, resources and interface changes to Telegram Android.')
 
 if __name__ == '__main__': main()
