@@ -55,7 +55,7 @@ class DeleteEvent {
 
     def test_price_in_a_sentence(self):
         exercise('PriceText', '''
-import org.telegram.makugram.CurrencyAmounts;
+import org.telegram.ventrygram.CurrencyAmounts;
 import java.util.*;
 class PriceText {
     static void amount(String phrase, String selected, String expected) {
@@ -80,7 +80,7 @@ class PriceText {
         assert CurrencyAmounts.findVisible("$20 к оплате",List.of(new CurrencyAmounts.Range(2,3))).isEmpty();
     }
 }
-''', ROOT / 'src/org/telegram/makugram/CurrencyAmounts.java')
+''', ROOT / 'src/org/telegram/ventrygram/CurrencyAmounts.java')
 
 
 if __name__ == '__main__':

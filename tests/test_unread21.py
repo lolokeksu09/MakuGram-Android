@@ -23,10 +23,10 @@ class UnreadTest(unittest.TestCase):
             path = Path(work) / 'Probe.java'
             path.write_text(JAVA.replace('/* DRAW */', code))
             subprocess.run(['javac', '--release', '17', '-d', work, path], check=True)
-            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.Probe'], check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.Probe'], check=True)
 
 JAVA = """
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 class VentryStyle {static boolean unreadMark(int account){return account==1;}}
 class LocaleController {static boolean isRTL;}
 class Theme {

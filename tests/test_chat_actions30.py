@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import chat_actions30 as actions
 
-SRC = (ROOT / 'src/org/telegram/makugram/VentryChatActions.java').read_text(encoding='utf-8')
+SRC = (ROOT / 'src/org/telegram/ventrygram/VentryChatActions.java').read_text(encoding='utf-8')
 
 CHAT_ANCHORS = (
     '            addToPolls(messageObject, old);',
@@ -38,8 +38,8 @@ CHAT_ANCHORS = (
 )
 CHAT = '\n'.join(CHAT_ANCHORS) + '\n'
 
-CONTROLLER = '''                org.telegram.makugram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);
-        org.telegram.makugram.RecentReads.clear(logoutOwner);
+CONTROLLER = '''                org.telegram.ventrygram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);
+        org.telegram.ventrygram.RecentReads.clear(logoutOwner);
 '''
 
 PROBE = r'''
@@ -171,7 +171,7 @@ class ChatActionsTest(unittest.TestCase):
         getUserConfig().clearConfig();
     }''')
         body = actions.controller(text).split('public void performLogout(int type)')[1]
-        body = body.replace('org.telegram.makugram.', '')
+        body = body.replace('org.telegram.ventrygram.', '')
         revoke = revoke_session('getUserConfig().clearConfig();\n    controller.performLogout(0);',
                                 'getUserConfig()', 'controller', '    ')
         push = revoke_session('config.clearConfig();\n    messages.performLogout(0);',
@@ -333,7 +333,7 @@ class Probe {
                       '!DialogObject.isEncryptedDialog(did)', 'owner <= 0', 'account == UserConfig.selectedAccount',
                       '!visibility.hidden(m.getFromChatId())', 'streamerMode(c, owner)', 'm.isSecretMedia()',
                       'SharedConfig.isWaitingForPasscodeEnter', 'SharedConfig.appLocked', 'm.isRestrictedMessage',
-                      'visibility.safeForward(m)', '!MakuSettings.hideReplyPreview', 'source.saved_from_peer',
+                      'visibility.safeForward(m)', '!VentrySettings.hideReplyPreview', 'source.saved_from_peer',
                       'm.hasMediaSpoilers()', '!m.isEphemeral()', '!m.messageOwner.noforwards',
                       'm.canForwardMessage()', '!mc.isPeerNoForwards(did)', 'Port120.owner(account) == owner'):
             self.assertIn(guard, SRC)

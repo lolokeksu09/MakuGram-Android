@@ -24,7 +24,7 @@ VentryGram — независимый Android-клиент, который ис�
 
 VentryGram is an unofficial Telegram API client. Telegram processes account and messaging data. Studio shares appearance settings only. Focus changes the local interface and notification sounds. Insights is off by default and stores daily time and chat-view totals on this device. Stop or clear it in Insights. Vault and read exceptions store dialog identifiers locally. Android verifies device credentials. Vault does not protect other clients, cached files or exports. Update checks contact GitHub. Keep reports free of private data.
 
-## Новые возможности 3.0
+## Сообщения, статистика и загрузки
 
 Шаблоны содержат введённый вручную текст. Закладки сохраняют идентификаторы диалога, сообщения и собственные метки. Умные папки и индивидуальные темы работают в текущем аккаунте. Не сохраняйте пароли или коды авторизации в названиях и шаблонах.
 
@@ -34,7 +34,7 @@ VentryGram is an unofficial Telegram API client. Telegram processes account and 
 
 Для анализа загрузок клиент читает локальные файлы с ограничением в 256 файлов и 512 МБ. Проверка не удаляет файлы и не отправляет их содержимое в сеть.
 
-### English summary for 3.0
+### Messages and downloads
 
 Templates store user-entered text. Bookmarks store chat and message references and labels. On-demand translation shares text with Telegram or, after confirmation, a selected app. Support reports are copied only upon approval. Three personal presets and two opt-in automatic snapshots are stored locally. Insights can retain hourly totals for 30 days. Focus can silence alerts with exceptions. File analysis is local and does not delete files.
 
@@ -44,13 +44,13 @@ Templates store user-entered text. Bookmarks store chat and message references a
 
 Ограничение «Только Wi-Fi» проверяется при возобновлении загрузок из раздела VentryGram. Настройки автоматической загрузки самого Telegram задаются отдельно.
 
-## Инструменты версии 3.1
+## Инструменты чатов
 
 История правок выключена по умолчанию. После включения она запоминает в оперативной памяти до пяти предыдущих вариантов текста для каждого из 40 сообщений открытого чата. При закрытии чата записи очищаются. Получить более ранние правки с сервера нельзя. История и выбор защиты экрана недавних приложений не входят в перенос настроек.
 
 Для напоминания открывается календарь устройства. Перед сохранением проверьте содержимое и выбранный календарь. Поиск передаёт запрос в штатный поиск Telegram. Менеджер подписок учитывает загруженные каналы основного списка и архива, включая отключённые уведомления. Изменения звука и архива применяются после подтверждения.
 
-## Лента, галерея, перевод и защита в 3.2
+## Лента, галерея, перевод и защита
 
 При пустом списке каналов или по нажатию «Загрузить ещё» приложение запрашивает следующую часть списка чатов и архива через обычный механизм Telegram. До нажатия «Сохранить» название новой ленты и выбор каналов остаются в открытом окне.
 
@@ -60,7 +60,7 @@ Templates store user-entered text. Bookmarks store chat and message references a
 
 PIN для Vault дополняет системную проверку Android. Выберите от 6 до 12 цифр и запомните код. Восстановление PIN не предусмотрено. Проверочное значение и настройки отдельных чатов Ghost не входят в перенос оформления. Если правило чата включено, оно продолжает действовать при отключении общего режима. Другие активные сеансы могут отправлять отметки независимо от этого устройства.
 
-## Подборки, статистика и копии в 3.3
+## Подборки, статистика и копии
 
 Имена лент и выбор каналов привязаны к текущему аккаунту. В экспорт настроек они не входят. Удаление подборки не отменяет подписки. Статистика личного чата рассчитывается по запросу из последних загруженных записей этого чата. Отдельная база сообщений и журнал собеседников не создаются.
 
@@ -70,13 +70,13 @@ PIN для Vault дополняет системную проверку Android.
 
 Лимит кеша общий для аккаунтов. После подтверждения применяется штатная политика Telegram. Старые файлы могут покинуть локальный кеш. Сохраните нужные файлы отдельно, если оригинал может стать недоступен. Увеличение лимита не восстанавливает уже удалённые файлы.
 
-## Сетевые сервисы и напоминания в 3.6
+## Сетевые сервисы и напоминания
 
 - При конвертации с пустым или устаревшим кешем клиент запрашивает общую таблицу курсов по адресу `https://open.er-api.com/v6/latest/USD`. Сервис ExchangeRate-API видит IP-адрес и технические данные соединения. Сумма, текст сообщения, выбранная валюта и ID аккаунта в запрос не включаются.
 - В сборке без Firebase для уведомлений используется фоновое соединение Telegram. Управление доступно в разделе «Уведомления и фокус» для каждого аккаунта. Ограничения Android в режиме сна могут задержать доставку. Приложение не снимает системные ограничения самостоятельно.
 - Новые напоминания передают календарю время, нейтральное название и случайную локальную ссылку. Номера чата и сообщения остаются в настройках владельца. Ссылка не переносится на другие устройства. После выхода из аккаунта или очистки данных она перестаёт работать. Срок ссылки истекает через 30 дней после исходно выбранной даты, даже если позже вы измените событие в календаре. Редактор может не сообщить об отмене, поэтому запись может остаться до следующей очистки. При создании напоминания удаляются просроченные ссылки. Лимит составляет 256 на аккаунт. Старые события календаря не изменяются.
 - Встроенная карта запрашивает изображение у Telegram только после согласия на экране карты. Запрос включает центр видимого участка, масштаб и размер изображения. При отсутствии сети доступны координаты. Отправка точки собеседнику выполняется отдельно.
 
-## Network features and calendar in 3.6
+## Network features and calendar
 
 Conversion requests a generic USD rate table from ExchangeRate-API when needed. The service sees network metadata, including the IP address. No amount, message text, selected currency or account ID is sent. The build without Firebase uses a per-account Telegram background connection subject to Android power limits. New calendar events contain a random local link, time and a generic title. The link needs the original signed-in account on this device and stops working after logout or 30 days after the initial reminder date. Expired references are removed on the next creation. A canceled editor may leave a reference until cleanup. Each account can store 256 entries. Existing events are unchanged. The map requests an image from Telegram after confirmation on the map screen. The request includes the center coordinates, zoom and size of the visible area. Sending a location to a chat is a separate action.

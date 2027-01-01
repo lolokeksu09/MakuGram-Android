@@ -5,18 +5,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-J = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+J = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class Ventry35(unittest.TestCase):
     def run_java(self, files, body):
         with tempfile.TemporaryDirectory() as work:
             probe = Path(work) / 'Probe.java'
-            probe.write_text('package org.telegram.makugram; import java.util.*; class Probe {'
+            probe.write_text('package org.telegram.ventrygram; import java.util.*; class Probe {'
                              'public static void main(String[] args) {' + body + '}}')
             subprocess.run(['javac', '--release', '17', '-d', work, probe,
                             *(J / (f+'.java') for f in files.split())], check=True)
-            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.Probe'], check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.Probe'], check=True)
 
     def test_long_typos_and_exact_priority(self):
         self.run_java('SettingsCategorySearch VentrySearch', """
@@ -171,7 +171,7 @@ class Ventry35(unittest.TestCase):
                  long peer;
                  boolean containsUsernames(){return false;}
               }
-              static class MakuSettings {
+              static class VentrySettings {
                  static boolean stream,broken;
                  static HiddenUsers mask=new HiddenUsers(), full=new HiddenUsers();
                  static boolean maskAccount(Context c,int a,int b){return stream;}
@@ -190,19 +190,19 @@ class Ventry35(unittest.TestCase):
               public static void main(String[] args) {
                 Context c=new Context();
                 assert copyAllowed(c,0,-439,45);
-                MakuSettings.mask.peer=45;
+                VentrySettings.mask.peer=45;
                 assert !copyAllowed(c,0,-439,45);
                 assert !copyAllowed(c,0,45,17);
                 assert copyAllowed(c,0,-439,17);
-                MakuSettings.full.peer=17;
+                VentrySettings.full.peer=17;
                 assert !copyAllowed(c,0,-439,17);
                 assert !copyAllowed(c,1,777000,25);
                 assert !copyAllowed(c,1,-1,489001);
                 assert !copyAllowed(c,0,-439,0);
                 assert !copyAllowed(c,2,10,10);
-                MakuSettings.stream=true;
+                VentrySettings.stream=true;
                 assert !copyAllowed(c,1,-439,62);
-                MakuSettings.stream=false; MakuSettings.broken=true;
+                VentrySettings.stream=false; VentrySettings.broken=true;
                 assert !copyAllowed(c,0,-439,62);
               }
             }""")

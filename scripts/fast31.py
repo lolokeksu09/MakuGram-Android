@@ -1,7 +1,7 @@
 """Limit dialog thumbnail work and keep optional warmup out of the first frame."""
 from features120 import JAVA, once
 
-TOOLS = 'org.telegram.makugram.VentryTools'
+TOOLS = 'org.telegram.ventrygram.VentryTools'
 
 def dialogs(source):
     avatar = 'avatarImage.setForUserOrChat(user, avatarDrawable, null, true, VectorAvatarThumbDrawable.TYPE_SMALL, false);'

@@ -16,9 +16,9 @@ class VisualTest(unittest.TestCase):
     def run_java(self, source):
         with tempfile.TemporaryDirectory() as output:
             test = pathlib.Path(output) / 'Check.java'
-            test.write_text('package org.telegram.makugram;\n' + source, encoding='utf-8')
+            test.write_text('package org.telegram.ventrygram;\n' + source, encoding='utf-8')
             subprocess.run(['javac', '--release', '17', '-d', output, test], check=True)
-            subprocess.run(['java', '-ea', '-cp', output, 'org.telegram.makugram.Check'], check=True)
+            subprocess.run(['java', '-ea', '-cp', output, 'org.telegram.ventrygram.Check'], check=True)
 
     def test_black_leaves_non_background_and_alpha_intact(self):
         source = '''class VentryStyle {static boolean on; static boolean activeBlack(){return on;}}
@@ -98,7 +98,7 @@ class Check extends Parent {
     boolean stories() {
         onlySelfStories=true;
         final boolean newVisibility;
-        if (org.telegram.makugram.MakuSettings.disableStories(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {
+        if (org.telegram.ventrygram.VentrySettings.disableStories(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {
             newVisibility=false;
         } else newVisibility=true;
         return onlySelfStories || newVisibility;
@@ -125,7 +125,7 @@ class Check extends Parent {
         result = visual3.search(visual3.dialogs(source))
         hooked = runtime3.patch(result, 'DialogsActivity')
         self.assertLess(hooked.index('VentryStyle.activate('), hooked.index('VentryTools.rate('))
-        self.run_java(result.replace('org.telegram.makugram.MakuSettings.disableStories(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId())', 'disabled'))
+        self.run_java(result.replace('org.telegram.ventrygram.VentrySettings.disableStories(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId())', 'disabled'))
 
     def test_cell_enables_only_pinned_draws(self):
         source = '''    private boolean makuCompactLayout;

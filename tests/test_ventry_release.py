@@ -4,7 +4,7 @@ import tempfile
 import subprocess
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class VentryReleaseTest(unittest.TestCase):
@@ -14,7 +14,7 @@ class VentryReleaseTest(unittest.TestCase):
             probe.write_text(PROBE, encoding='utf-8')
             subprocess.run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', work,
                             str(SRC / 'VentryRelease.java'), str(probe)], check=True)
-            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.Probe'], check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.Probe'], check=True)
 
     def test_checks_before_install_prompt(self):
         updater = (SRC / 'PortUpdater.java').read_text(encoding='utf-8')
@@ -31,19 +31,39 @@ class VentryReleaseTest(unittest.TestCase):
 
 
 PROBE = r"""
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 public class Probe {
     public static void main(String[] args) {
         assert VentryRelease.PACKAGE.equals("dev.ventry.gram.web");
         for (String tag : new String[]{null, "", "3", "3.", "3.1.", "v01.0", "1.00", "1.0.00", "1.0.0.0", "3.1.0-debug", "3.1.0+build",
-                "v03.1.2", "3.00.0", "33.0.0 ", "v3.0.0.apk", "v9999999999.1.1"}) {
+                "v03.1.2", "3.00.0", "33.0.0 ", "v3.0.0.apk", "v9999999999.1.1", "1.0vv", "v1.0v", "1.0V", "1.00v", "0.9v",
+                "01.0v", "1.v", "1.1v-beta", "1.0v.apk", "1.0v ", "1.0v\n"}) {
             assert !VentryRelease.newer("3.0.0", tag);
             assert !VentryRelease.newer(tag, "3.0.0");
         }
-        assert VentryRelease.VERSION.equals("3.6");
+        assert VentryRelease.VERSION.equals("1.0v");
+        assert VentryRelease.version("1.0v").equals("1.0v");
+        assert VentryRelease.newer("1.0", "1.0v");
+        assert VentryRelease.newer("3.6", "1.0v");
+        assert VentryRelease.newer("1.0v", "1.0.1v");
+        assert VentryRelease.newer("1.9v", "1.10v");
+        assert VentryRelease.newer("1.0.9v", "1.1v");
+        assert VentryRelease.newer("3.0v", "3.0.1v");
+        assert !VentryRelease.newer("1.0v", "1.0.0v");
+        assert !VentryRelease.newer("1.0v", "v9.9");
+        assert !VentryRelease.candidate("1.0v", "1.0v", null);
+        assert !VentryRelease.candidate("1.0v", "1.1v", "v1.1");
+        assert !VentryRelease.candidate("1.1v", "1.0v", null);
+        assert VentryRelease.candidate("1.0v", "1.1v", "1.1v");
+        String app = "VentryGram-1.0v-arm64.apk";
+        String link = "https://github.com/lolokeksu09/VentryGram/releases/download/1.0v/" + app;
+        assert VentryRelease.asset("1.0v", app, link, true);
+        assert !VentryRelease.asset("v1.0", app, link, true);
+        assert !VentryRelease.asset("1.0v", app, link, false);
+        assert !VentryRelease.asset("1.0v", app, link.replace("/1.0v/", "/v1.0/"), true);
         assert VentryRelease.candidate("2.1", "3.0", "v3.0");
-        for (String from : new String[]{"2.1", "3.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.1", "3.2", "3.3", "3.4", "3.5"}) {
-            assert VentryRelease.candidate(from, VentryRelease.VERSION, "v3.6");
+        for (String from : new String[]{"2.1", "3.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.1", "3.2", "3.3", "3.4", "3.5", "3.6"}) {
+            assert VentryRelease.candidate(from, VentryRelease.VERSION, "1.0v");
             assert !VentryRelease.candidate(VentryRelease.VERSION, from, null);
         }
         assert !VentryRelease.candidate("3.0", VentryRelease.VERSION, "v3.0.1");

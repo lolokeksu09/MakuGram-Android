@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class Control20(unittest.TestCase):
@@ -99,14 +99,14 @@ class VentryVault {static Set<String> ids(SharedPreferences p){return p.getStrin
 class PrivacyPolicy {
     static Set<Long> hiddenDialogs(String s){return s.isEmpty() ? Set.of() : Set.of(Long.parseLong(s));}
 }
-class MakuDialogs { static Set<String> secretIds(int a){return Set.of("88");} }
+class VentryDialogs { static Set<String> secretIds(int a){return Set.of("88");} }
 class TLGen_User {boolean bot,deleted;}
 class MessagesController {
     static MessagesController getInstance(int a){return new MessagesController();}
     TLGen_User getUser(long did){ TLGen_User u=new TLGen_User();u.bot=did==99;return u; }
 }
 class HiddenUsers {enum Mode {MASK,FULL} static HiddenUsers empty(){return new HiddenUsers();}}
-class MakuSettings {
+class VentrySettings {
     static SharedPreferences prefs(Context c,long id){return HiddenStore.prefs(c,id);}
     static boolean matchesHiddenPeer(HiddenUsers h,int a,long owner,long did){return did==77;}
 }

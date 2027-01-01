@@ -4,8 +4,8 @@ import re
 from pathlib import Path
 
 JAVA = Path("TMessagesProj/src/main/java/org/telegram")
-D = 'org.telegram.makugram.MakuDialogs.'
-S = 'org.telegram.makugram.MakuSettings.'
+D = 'org.telegram.ventrygram.VentryDialogs.'
+S = 'org.telegram.ventrygram.VentrySettings.'
 
 
 def replace(text, old, new, count=1):
@@ -23,17 +23,17 @@ def chat(text):
     anchor = '    public boolean onFragmentCreate() {\n        if (arguments.getBoolean("from_news", false)) {'
     text = replace(text, anchor, '''    public boolean onFragmentCreate() {
         final long makuChatId = arguments.getLong("chat_id", 0);
-        if (!org.telegram.makugram.MakuDialogs.allowOpen(this, currentAccount,
+        if (!org.telegram.ventrygram.VentryDialogs.allowOpen(this, currentAccount,
                 makuChatId != 0 ? -makuChatId : arguments.getLong("user_id", 0))) return false;
         if (arguments.getBoolean("from_news", false)) {''')
     anchor = '        flagSecure = new FlagSecureReason(getParentActivity().getWindow(), () ->'
     text = replace(text, anchor, anchor + '\n            ' + D + 'isSecret(currentAccount, dialog_id) ||')
     anchor = '    public void onResume() {\n        super.onResume();'
     return replace(text, anchor, anchor + '''
-        if (!org.telegram.makugram.MakuDialogs.canStay(this, currentAccount, dialog_id)) {
+        if (!org.telegram.ventrygram.VentryDialogs.canStay(this, currentAccount, dialog_id)) {
             if (fragmentView != null) fragmentView.setVisibility(View.INVISIBLE);
             AndroidUtilities.runOnUIThread(() -> {
-                if (!isPaused() && !org.telegram.makugram.MakuDialogs.canStay(this, currentAccount, dialog_id))
+                if (!isPaused() && !org.telegram.ventrygram.VentryDialogs.canStay(this, currentAccount, dialog_id))
                     finishFragment(false);
             });
             return;
@@ -77,7 +77,7 @@ def dialog_search(text):
                   '    private boolean filter(Object obj) {\n        {')
     text = replace(text, '    private static java.util.List<TLGen_TopPeer> makuHints(int account) {',
                    '    public static java.util.List<TLGen_TopPeer> makuHints(int account) {')
-    return replace(text, '        return !org.telegram.makugram.MakuSettings.rejectSearch(mContext, currentAccount, msg);',
+    return replace(text, '        return !org.telegram.ventrygram.VentrySettings.rejectSearch(mContext, currentAccount, msg);',
                    '        return msg != null && !' + D + 'isSecret(currentAccount, msg.getDialogId())\n                && !' +
                    S + 'rejectSearch(mContext, currentAccount, msg);')
 
@@ -96,7 +96,7 @@ def search_helper(text):
 def local_search(text):
     anchor = '            final ArrayList<TLGen_Contact> contactsCopy = new ArrayList<>(ContactsController.getInstance(currentAccount).contacts);'
     return replace(text, anchor, anchor + '''
-            final java.util.Set<String> makuPrivate = org.telegram.makugram.MakuDialogs.secretIds(currentAccount);
+            final java.util.Set<String> makuPrivate = org.telegram.ventrygram.VentryDialogs.secretIds(currentAccount);
             if (!makuPrivate.isEmpty()) contactsCopy.removeIf(c -> makuPrivate.contains(Long.toString(c.user_id)));''')
 
 
@@ -110,7 +110,7 @@ def contacts(text):
     text = replace(text, anchor, anchor + '''
     private ArrayList<TLGen_Contact> makuContacts(ArrayList<TLGen_Contact> rows) {
         if (rows == null || rows.isEmpty()) return rows;
-        java.util.Set<String> privateIds = org.telegram.makugram.MakuDialogs.secretIds(currentAccount);
+        java.util.Set<String> privateIds = org.telegram.ventrygram.VentryDialogs.secretIds(currentAccount);
         if (privateIds.isEmpty()) return rows;
         ArrayList<TLGen_Contact> visible = new ArrayList<>(rows);
         visible.removeIf(c -> privateIds.contains(Long.toString(c.user_id)));
@@ -126,14 +126,14 @@ def share(text):
     text = replace(text, 'if (recentSearchObject.object instanceof TLGen_Chat && !ChatObject.canWriteToChat((TLGen_Chat) recentSearchObject.object)) {',
                    'if (' + D + 'isSecret(currentAccount, recentSearchObject.did) || recentSearchObject.object instanceof TLGen_Chat && !ChatObject.canWriteToChat((TLGen_Chat) recentSearchObject.object)) {')
     text = replace(text, '                dialogs.add(dialog);\n                dialogsMap.put(dialog.id, dialog);\n            }\n            ArrayList<TLGen_Dialog> archivedDialogs',
-                   '''                if (!org.telegram.makugram.MakuDialogs.isSecret(currentAccount, dialog.id)) {
+                   '''                if (!org.telegram.ventrygram.VentryDialogs.isSecret(currentAccount, dialog.id)) {
                     dialogs.add(dialog);
                     dialogsMap.put(dialog.id, dialog);
                 }
             }
             ArrayList<TLGen_Dialog> archivedDialogs''')
     text = replace(text, '                TLGen_Dialog dialog = allDialogs.get(a);', '''                TLGen_Dialog dialog = allDialogs.get(a);
-                if (dialog != null && org.telegram.makugram.MakuDialogs.isSecret(currentAccount, dialog.id)) continue;''')
+                if (dialog != null && org.telegram.ventrygram.VentryDialogs.isSecret(currentAccount, dialog.id)) continue;''')
     text = replace(text, '                boolean becomeEmpty = !searchResult.isEmpty() && result.isEmpty();',
                    '                result.removeIf(r -> r instanceof DialogSearchResult && ' + D +
                    'isSecret(currentAccount, ((DialogSearchResult)r).dialog.id));\n                boolean becomeEmpty = !searchResult.isEmpty() && result.isEmpty();')
@@ -163,7 +163,7 @@ def image_receiver(text):
         raise ValueError('Recheck avatar masking on background draw paths')
     anchor = '    public boolean draw(Canvas canvas) {'
     return replace(text, anchor, anchor + '''
-        if (makuPeerAvatar && isVisible && org.telegram.makugram.StreamerAvatar.draw(canvas, currentAccount, this)) return true;''')
+        if (makuPeerAvatar && isVisible && org.telegram.ventrygram.StreamerAvatar.draw(canvas, currentAccount, this)) return true;''')
 
 
 def settings(text):
@@ -177,7 +177,7 @@ def contact_card(text):
     # Mode 2 is non-interactive and concealed for drawing and accessibility alike.
     anchor = '    private int makuAlbumMode() {\n        MessageObject m = currentMessageObject;'
     text = replace(text, anchor, anchor + '''
-        if (m != null && m.type == MessageObject.TYPE_CONTACT && org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), m.currentAccount)) return 2;''')
+        if (m != null && m.type == MessageObject.TYPE_CONTACT && org.telegram.ventrygram.VentrySettings.streamerForAccount(getContext(), m.currentAccount)) return 2;''')
     anchor = '    private boolean makuContentConcealed() {\n        MessageObject m = currentMessageObject;'
     return replace(text, anchor, anchor + '\n        if (m != null && m.type == MessageObject.TYPE_CONTACT && makuAlbumMode() == 2) return true;')
 
@@ -186,8 +186,8 @@ def notifications(text):
     # Legacy popup replies can be requested after the original notification has been replaced.
     marker = '    public boolean hasMessagesToReply() {'
     text = replace(text, marker, '''    private boolean makuSuppressPopups() {
-        return org.telegram.makugram.Port120.muted()
-                || org.telegram.makugram.MakuSettings.maskAccount(ApplicationLoader.applicationContext, UserConfig.selectedAccount, currentAccount);
+        return org.telegram.ventrygram.Port120.muted()
+                || org.telegram.ventrygram.VentrySettings.maskAccount(ApplicationLoader.applicationContext, UserConfig.selectedAccount, currentAccount);
     }
 
     private void makuFilterPopups(ArrayList<MessageObject> list) {
@@ -195,7 +195,7 @@ def notifications(text):
             list.clear();
             return;
         }
-        list.removeIf(org.telegram.makugram.MakuSettings.notificationFilter(currentAccount));
+        list.removeIf(org.telegram.ventrygram.VentrySettings.notificationFilter(currentAccount));
     }
 
 ''' + marker + '''
@@ -222,7 +222,7 @@ PATCHES = {
     'ui/Adapters/SearchAdapter': local_search, 'ui/Adapters/SearchAdapterHelper': search_helper,
     'ui/Components/ShareAlert': share, 'messenger/ImageReceiver': image_receiver,
     'messenger/NotificationsController': notifications,
-    'makugram/MakuSettingsActivity': settings, 'ui/Cells/ChatMessageCell': contact_card,
+    'ventrygram/VentrySettingsActivity': settings, 'ui/Cells/ChatMessageCell': contact_card,
 }
 
 
@@ -231,8 +231,8 @@ def apply(root):
     for file, patch in PATCHES.items():
         path = Path(root) / JAVA / (file + '.java')
         before = path.read_text(encoding='utf-8')
-        if '// MakuGram privacy 1.2.1' in before:
+        if '// VentryGram privacy overlay' in before:
             raise ValueError('Privacy overlay already applied to ' + file)
-        changes[path] = patch(before) + '\n// MakuGram privacy 1.2.1\n'
+        changes[path] = patch(before) + '\n// VentryGram privacy overlay\n'
     for path, contents in changes.items():
         path.write_text(contents, encoding='utf-8')

@@ -11,26 +11,26 @@ SEND = '            native_sendRequest(currentAccount, buffer.address, flags, da
 def transport(s):
     # A preference might change between queuing a presence update and serializing it.
     s=once(s,SERIALIZE,'''            if (object instanceof org.telegram.tlgen.TLMethod_account_updateStatus
-                    && org.telegram.makugram.Port120.ghost(currentAccount, "ghostHideOnline")) {
+                    && org.telegram.ventrygram.Port120.ghost(currentAccount, "ghostHideOnline")) {
                 ((org.telegram.tlgen.TLMethod_account_updateStatus)object).offline = true;
             }
             final boolean makuOutgoing = object instanceof TLRPC.TL_messages_sendMessage
                     || object instanceof TLRPC.TL_messages_sendMedia
                     || object instanceof TLMethod_messages_sendMultiMedia
                     || object instanceof TLMethod_messages_forwardMessages;
-            final long makuSender = makuOutgoing && org.telegram.makugram.Port120.ghost(currentAccount,"ghostHideOnline")
+            final long makuSender = makuOutgoing && org.telegram.ventrygram.Port120.ghost(currentAccount,"ghostHideOnline")
                     ? getUserConfig().getClientUserId() : 0L;
 ''' + SERIALIZE)
-    s=once(s,REPLY,REPLY.replace('                        if (onComplete != null)', '''                        if (makuSender > 0) org.telegram.makugram.Port120.makuAfterSend(currentAccount,makuSender);
+    s=once(s,REPLY,REPLY.replace('                        if (onComplete != null)', '''                        if (makuSender > 0) org.telegram.ventrygram.Port120.makuAfterSend(currentAccount,makuSender);
                         if (onComplete != null)'''))
     return once(s,SEND,SEND+'''
-            if (makuSender > 0) org.telegram.makugram.Port120.makuAfterSend(currentAccount,makuSender);''')
+            if (makuSender > 0) org.telegram.ventrygram.Port120.makuAfterSend(currentAccount,makuSender);''')
 
 
 def controller(s):
     a='public boolean newsFeedAllowed() {'
     s=once(s,a,a+'''
-        if (org.telegram.makugram.Port120.flag(currentAccount,"disableNewsFeed",false)) return false;''')
+        if (org.telegram.ventrygram.Port120.flag(currentAccount,"disableNewsFeed",false)) return false;''')
     a='    private int statusRequest;'
     s=once(s,a,'''    public void makuPresenceChanged(long owner) {
         Utilities.stageQueue.postRunnable(() -> {
@@ -40,14 +40,14 @@ def controller(s):
             statusSettingState=0;
             lastStatusUpdateTime=0;
             offlineSent=false;
-            if (org.telegram.makugram.Port120.ghost(currentAccount,"ghostHideOnline"))
-                org.telegram.makugram.Port120.makuAfterSend(currentAccount,owner);
+            if (org.telegram.ventrygram.Port120.ghost(currentAccount,"ghostHideOnline"))
+                org.telegram.ventrygram.Port120.makuAfterSend(currentAccount,owner);
         });
     }
 
 ''' + a)
-    return once(s, 'org.telegram.makugram.Port120.flag(currentAccount,"increaseMessageSelectLimit",true)',
-                'org.telegram.makugram.MakuSettings.increaseMessageSelectLimit(ApplicationLoader.applicationContext,getUserConfig().getClientUserId())')
+    return once(s, 'org.telegram.ventrygram.Port120.flag(currentAccount,"increaseMessageSelectLimit",true)',
+                'org.telegram.ventrygram.VentrySettings.increaseMessageSelectLimit(ApplicationLoader.applicationContext,getUserConfig().getClientUserId())')
 
 
 def panel(s):
@@ -72,6 +72,6 @@ def panel(s):
 
 def apply(root):
     for name,fn in [('messenger/MessagesController',controller),('tgnet/ConnectionsManager',transport),
-                    ('makugram/MakuDialogs',panel)]:
+                    ('ventrygram/VentryDialogs',panel)]:
         path=root/JAVA/(name+'.java')
         path.write_text(fn(path.read_text(encoding="utf-8")),encoding="utf-8")

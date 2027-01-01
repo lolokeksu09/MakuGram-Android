@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / "src/org/telegram/makugram"
+SRC = Path(__file__).resolve().parents[1] / "src/org/telegram/ventrygram"
 
 
 class GhostChanges(unittest.TestCase):

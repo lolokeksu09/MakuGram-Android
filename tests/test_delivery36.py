@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-J = ROOT / 'src/org/telegram/makugram'
+J = ROOT / 'src/org/telegram/ventrygram'
 sys.path.insert(0,str(ROOT/'scripts'))
 import delivery36
 
@@ -45,7 +45,7 @@ class Delivery36(unittest.TestCase):
         method=text[text.index('    static long[] decode('):text.index('    public static long[] resolve')]
         with tempfile.TemporaryDirectory() as td:
             src=Path(td)/'Probe.java'
-            src.write_text('package org.telegram.makugram; final class Probe {\n'+method+"""
+            src.write_text('package org.telegram.ventrygram; final class Probe {\n'+method+"""
 public static void main(String[] args) {
     long[] result=decode("-878930/2341/110",109);
     assert result[0]==-878930 && result[1]==2341;
@@ -65,7 +65,7 @@ public static void main(String[] args) {
 }
 """)
             subprocess.run(['javac','--release','17','-d',td,J/'VentryProjection.java',src],check=True)
-            subprocess.run(['java','-ea','-cp',td,'org.telegram.makugram.Probe'],check=True)
+            subprocess.run(['java','-ea','-cp',td,'org.telegram.ventrygram.Probe'],check=True)
 
 if __name__ == '__main__':
     unittest.main()

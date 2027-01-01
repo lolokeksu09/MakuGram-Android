@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-J = ROOT / 'src/org/telegram/makugram'
+J = ROOT / 'src/org/telegram/ventrygram'
 sys.path.insert(0, str(ROOT / 'scripts'))
 import runtime3
 
@@ -15,7 +15,7 @@ class RuntimeTest(unittest.TestCase):
     def test_metrics_policy(self):
         with tempfile.TemporaryDirectory() as output:
             test = pathlib.Path(output) / 'Check.java'
-            test.write_text('''package org.telegram.makugram;
+            test.write_text('''package org.telegram.ventrygram;
 import java.util.Map;
 public class Check {
   public static void main(String[] args) {
@@ -62,7 +62,7 @@ public class Check {
   }
 }''', encoding='utf-8')
             subprocess.run(['javac', '--release', '17', '-d', output, J / 'VentryMetrics.java', test], check=True)
-            subprocess.run(['java', '-ea', '-cp', output, 'org.telegram.makugram.Check'], check=True)
+            subprocess.run(['java', '-ea', '-cp', output, 'org.telegram.ventrygram.Check'], check=True)
 
     def test_rate_anchors(self):
         base = '    public void onResume() {\n        super.onResume();\n    }'
@@ -80,9 +80,9 @@ public class Check {
 
     def test_no_download_storage_or_privacy_override(self):
         code = (J / 'VentryDownloads.java').read_text(encoding='utf-8')
-        for guard in ('host.accountValid()', 'MakuSettings.streamerForAccount', 'MakuDialogs.isSecret',
-                      'm.isSecretMedia()', 'm.isEphemeral()', 'MakuSettings.shouldConcealMessage',
-                      'MakuSettings.hideOrdinaryHistoryMessage', 'if (!valid(m)) return;',
+        for guard in ('host.accountValid()', 'VentrySettings.streamerForAccount', 'VentryDialogs.isSecret',
+                      'm.isSecretMedia()', 'm.isEphemeral()', 'VentrySettings.shouldConcealMessage',
+                      'VentrySettings.hideOrdinaryHistoryMessage', 'if (!valid(m)) return;',
                       'checkCanOpenChat(args, host)', 'loader.cancelLoadFile(m.getDocument())',
                       'controller.swapLoadingPriority', 'controller.updateFilesLoadingPriority'):
             self.assertIn(guard, code)
@@ -95,7 +95,7 @@ public class Check {
                        'getWindowVisibility() != VISIBLE', 'Build.VERSION.SDK_INT < 35',
                        'originalRates.remove(view)', 'View.REQUESTED_FRAME_RATE_CATEGORY_HIGH'):
             self.assertIn(marker, tools)
-        self.assertIn('VentryTools.lite(context, userId)', (J / 'MakuSettings.java').read_text(encoding='utf-8'))
+        self.assertIn('VentryTools.lite(context, userId)', (J / 'VentrySettings.java').read_text(encoding='utf-8'))
         self.assertIn('VentryTools.lite(chat.getCurrentAccount())', (J / 'LiveWallpaper.java').read_text(encoding='utf-8'))
         self.assertIn('view.monitorPower(editor.account)', (J / 'LiveWallpaper.java').read_text(encoding='utf-8'))
         player = (J / 'LiveBackdrop.java').read_text(encoding='utf-8')

@@ -15,7 +15,7 @@ class Privacy121(unittest.TestCase):
     def run_java(self, name, java):
         with tempfile.TemporaryDirectory() as work:
             source = Path(work) / (name + '.java')
-            source.write_text(java.replace('org.telegram.makugram.', ''), encoding='utf-8')
+            source.write_text(java.replace('org.telegram.ventrygram.', ''), encoding='utf-8')
             subprocess.run(['javac', '-d', work, str(source)], check=True)
             subprocess.run(['java', '-cp', work, name], check=True)
 
@@ -26,7 +26,7 @@ class Screen {
 }
 class Activity extends Screen {
     static class Args {long chat, user; boolean getBoolean(String key,boolean fallback){return "from_news".equals(key);} long getLong(String key,int fallback){return "chat_id".equals(key)?chat:user;}}
-    static class MakuDialogs {
+    static class VentryDialogs {
         static boolean granted;
         static boolean isSecret(int account,long did){return account==0 && (did==17 || did==-18);}
         static boolean canStay(Activity a,int account,long did){return !isSecret(account,did)||granted;}
@@ -68,9 +68,9 @@ class Activity extends Screen {
         if(a.onFragmentCreate() || a.started!=0 || a.joinForNews)throw new AssertionError();
         a.arguments.chat=18; a.arguments.user=7;
         if(a.onFragmentCreate() || a.started!=0)throw new AssertionError();
-        MakuDialogs.granted=true;
+        VentryDialogs.granted=true;
         if(!a.onFragmentCreate() || !a.joinForNews || !a.flagSecure.state)throw new AssertionError();
-        a.onResume(); MakuDialogs.granted=false; a.onResume();
+        a.onResume(); VentryDialogs.granted=false; a.onResume();
         if(a.resumed!=1 || !a.finished || a.fragmentView.state!=4)throw new AssertionError();
         Activity b=new Activity(); b.currentAccount=1; b.arguments.chat=18;
         if(!b.onFragmentCreate() || b.flagSecure.state)throw new AssertionError();
@@ -84,17 +84,17 @@ class Activity extends Screen {
 import java.util.*;
 class Notices {
     int currentAccount;
-    static class MakuDialogs {static Set<String> secretIds(int a){return Collections.singleton("-17");}}
+    static class VentryDialogs {static Set<String> secretIds(int a){return Collections.singleton("-17");}}
     static class Port120 {static boolean mute; static boolean muted(){return mute;}}
     static class UserConfig {static int selectedAccount=1;}
-    static class MakuSettings {
+    static class VentrySettings {
         static boolean hidden,active;
         static boolean maskAccount(Object c,int a,int b){
             if(a!=1 || b!=0) throw new AssertionError();
             return hidden || active;
         }
         static java.util.function.Predicate<MessageObject> notificationFilter(int account){
-            return m -> MakuDialogs.secretIds(account).contains(Long.toString(m.did)) || m.did==202;
+            return m -> VentryDialogs.secretIds(account).contains(Long.toString(m.did)) || m.did==202;
         }
     }
     static class ApplicationLoader {static Object applicationContext;}
@@ -118,14 +118,14 @@ class Notices {
         Notices n=new Notices();
         n.reply(rows()); n.push(rows());
         if(n.popupMessages.size()!=1 || n.popupReplyMessages.get(0).did!=13 || n.hasMessagesToReply())throw new AssertionError();
-        MakuSettings.hidden=true; n.showNotifications(); n.reply(rows()); n.push(rows());
+        VentrySettings.hidden=true; n.showNotifications(); n.reply(rows()); n.push(rows());
         if(!n.popupMessages.isEmpty()||!n.popupReplyMessages.isEmpty())throw new AssertionError();
         for(boolean a:new boolean[]{false,true})for(boolean b:new boolean[]{false,true}){
-            MakuSettings.active=a;MakuSettings.hidden=b;
+            VentrySettings.active=a;VentrySettings.hidden=b;
             if(n.makuSuppressPopups()!=(a||b))throw new AssertionError();
         }
-        MakuSettings.active=false;
-        MakuSettings.hidden=false; Port120.mute=true;n.push(rows());
+        VentrySettings.active=false;
+        VentrySettings.hidden=false; Port120.mute=true;n.push(rows());
         if(!n.popupMessages.isEmpty())throw new AssertionError();
     }
 }
@@ -133,15 +133,15 @@ class Notices {
         self.run_java('Notices', result)
 
     def test_folder_changes_and_account_switch_revoke_access(self):
-        src = (ROOT / 'src/org/telegram/makugram/MakuDialogs.java').read_text(encoding='utf-8')
+        src = (ROOT / 'src/org/telegram/ventrygram/VentryDialogs.java').read_text(encoding='utf-8')
         self.assertIn('grants.get(page)',src)
-        self.assertIn('grants.put(target, new MakuDialogPolicy.Access(owner, did,',src)
+        self.assertIn('grants.put(target, new VentryDialogPolicy.Access(owner, did,',src)
         self.assertIn('self.pin(folder, false, () -> self.open(did, folder, message))',src)
         self.assertIn('public static void switched(int previous, int next) {\n        lockFolders();',src)
         self.assertIn('pin(folders.get(index), false, () -> confirmDisable(',src)
         self.assertEqual(src.count('updateFolders(false)'),1)
         self.assertIn('p.contains(FOLDERS) || p.contains(SECRET)',src)
-        self.assertIn('MakuDialogPolicy.folderCandidate(',src)
+        self.assertIn('VentryDialogPolicy.folderCandidate(',src)
         self.assertIn('change.putStringSet("localPeers120." + folder, new HashSet<>(members(existing)))',src)
         self.assertNotIn('putString("localPin120." + folder, code',src)
         self.assertIn('lockFolders()',privacy121.launch('    protected void onPause() {\n        super.onPause();'))
@@ -159,7 +159,7 @@ class Receiver {
     static class ImageLocation {}
     static class ApplicationLoader {static Object applicationContext;}
     static class TLGen_User {} static class TLGen_Chat {}
-    static class MakuSettings {
+    static class VentrySettings {
         static boolean streamerForAccount(Object c,int a){return a==0;}
     }
     static class StreamerAvatar {

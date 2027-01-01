@@ -46,8 +46,8 @@ POLICY = '''
                 || item.messageOwner == null || item.deleted || item.getId() <= 0) return false;
         try {
             long did = item.getDialogId();
-            return did != 0 && !org.telegram.makugram.MakuDialogs.isSecret(ventryAccount, did)
-                    && !org.telegram.makugram.MakuSettings.rejectSearch(getContext(), ventryAccount, item);
+            return did != 0 && !org.telegram.ventrygram.VentryDialogs.isSecret(ventryAccount, did)
+                    && !org.telegram.ventrygram.VentrySettings.rejectSearch(getContext(), ventryAccount, item);
         } catch (RuntimeException invalidState) {
             return false;
         }
@@ -67,10 +67,10 @@ POLICY = '''
         if (!ventryCurrent(requestIndex)) return false;
         try {
             long did = tip instanceof TLGen_User user ? user.id : tip instanceof TLGen_Chat chat ? -chat.id : 0;
-            return did != 0 && !org.telegram.makugram.MakuDialogs.isSecret(ventryAccount, did)
-                    && !org.telegram.makugram.MakuSettings.hiddenDialogs(getContext(), ventryOwner).contains(did)
+            return did != 0 && !org.telegram.ventrygram.VentryDialogs.isSecret(ventryAccount, did)
+                    && !org.telegram.ventrygram.VentrySettings.hiddenDialogs(getContext(), ventryOwner).contains(did)
                     && (!(tip instanceof TLGen_User user) ||
-                        !org.telegram.makugram.MakuSettings.isFullyHiddenUser(getContext(), ventryAccount, user));
+                        !org.telegram.ventrygram.VentrySettings.isFullyHiddenUser(getContext(), ventryAccount, user));
         } catch (RuntimeException invalidState) {
             return false;
         }
@@ -83,7 +83,7 @@ LIFETIME = '''
     private int ventryToken;
     private boolean ventryResume;
     private android.widget.Button ventryNext;
-    private final org.telegram.makugram.HiddenStore.Watch ventryWatch = new org.telegram.makugram.HiddenStore.Watch();
+    private final org.telegram.ventrygram.HiddenStore.Watch ventryWatch = new org.telegram.ventrygram.HiddenStore.Watch();
 
     private void ventryStop() {
         requestIndex++;

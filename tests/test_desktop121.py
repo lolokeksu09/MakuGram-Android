@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
-J=ROOT/'src/org/telegram/makugram'
+J=ROOT/'src/org/telegram/ventrygram'
 sys.path.insert(0,str(ROOT/'scripts'))
 import desktop121 as overlay
 
@@ -27,7 +27,7 @@ public interface SharedPreferences {
 }'''
             (base/'SharedPreferences.java').write_text(stub)
             (base/'DesktopOptions.java').write_text(source)
-            (base/'Exercise.java').write_text('''package org.telegram.makugram;
+            (base/'Exercise.java').write_text('''package org.telegram.ventrygram;
 import java.util.*;
 import android.content.SharedPreferences;
 public class Exercise implements SharedPreferences,SharedPreferences.Editor {
@@ -106,7 +106,7 @@ public class Exercise implements SharedPreferences,SharedPreferences.Editor {
     }
 }''')
             subprocess.run(['javac','-d',d,*map(str,base.glob('*.java'))],check=True)
-            subprocess.run(['java','-ea','-cp',d,'org.telegram.makugram.Exercise'],check=True)
+            subprocess.run(['java','-ea','-cp',d,'org.telegram.ventrygram.Exercise'],check=True)
 
     def test_online_only_around_deliberate_outbound_requests(self):
         fixture='\n'.join([overlay.SERIALIZE,overlay.REPLY,overlay.SEND])

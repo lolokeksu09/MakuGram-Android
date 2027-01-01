@@ -17,7 +17,7 @@ def reminder(s):
     anchor = 'String accountUserID = data.getQueryParameter("account_user_id");'
     return once(s, anchor, anchor + '''
                                         if (data.getQueryParameterNames().contains("ventry_ref")) {
-                                            long[] target = org.telegram.makugram.VentryReminder.resolve(this, intentAccount[0], data);
+                                            long[] target = org.telegram.ventrygram.VentryReminder.resolve(this, intentAccount[0], data);
                                             if (target == null) {
                                                 intent.setAction(null);
                                                 return true;
@@ -35,13 +35,13 @@ def connection(s):
     if body.count('getGlobalNotificationsSettings()') != 1 or body.count('getMainSettings(UserConfig.selectedAccount)') != 1:
         raise ValueError('Unexpected push connection policy')
     return once(s, body, '''    public boolean isPushConnectionEnabled() {
-        return org.telegram.makugram.VentryDelivery.enabled(currentAccount);''')
+        return org.telegram.ventrygram.VentryDelivery.enabled(currentAccount);''')
 
 def settings(s):
     old = 'preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get())'
     if s.count(old) != 2:
         raise ValueError('Unexpected connection settings readers')
-    return s.replace(old, 'org.telegram.makugram.VentryDelivery.enabled(currentAccount)')
+    return s.replace(old, 'org.telegram.ventrygram.VentryDelivery.enabled(currentAccount)')
 
 def plan(root, checkout, updates, additions):
     patches = {
@@ -49,12 +49,12 @@ def plan(root, checkout, updates, additions):
         'tgnet/ConnectionsManager.java': connection,
         'ui/NotificationsSettingsActivity.java': settings,
         'messenger/ApplicationLoader.java': lambda s: once(s, 'return new GoogleMapsProvider();',
-            'return new org.telegram.makugram.VentryMapProvider();'),
+            'return new org.telegram.ventrygram.VentryMapProvider();'),
         'ui/LocationActivity.java': lambda s: once(s, 'mapTypeButton.setContentDescription(getString(R.string.AccDescrMoreOptions));',
             'mapTypeButton.setVisibility(android.view.View.GONE); // Single built-in map style'),
         'ui/Components/ChatAttachAlertLocationLayout.java': lambda s: once(s, 'mapTypeButton.setClickable(true);',
             'mapTypeButton.setVisibility(android.view.View.GONE); // Single built-in map style'),
-        'makugram/VentrySource.java': lambda s: once(s, '"port/026-forward-without-author"', '"'+revision(root)+'"')
+        'ventrygram/VentrySource.java': lambda s: once(s, '"port/026-forward-without-author"', '"'+revision(root)+'"')
     }
     def convert(item):
         path, data = item

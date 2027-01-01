@@ -25,11 +25,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.telegram.makugram.MakuSettings;
-import org.telegram.makugram.MakuSettingsActivity;
-import org.telegram.makugram.Port120;
-import org.telegram.makugram.VentryBackupData;
-import org.telegram.makugram.VentryProfiles;
+import org.telegram.ventrygram.VentrySettings;
+import org.telegram.ventrygram.VentrySettingsActivity;
+import org.telegram.ventrygram.Port120;
+import org.telegram.ventrygram.VentryBackupData;
+import org.telegram.ventrygram.VentryProfiles;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -177,15 +177,15 @@ public final class PrivacyCheck extends Instrumentation {
     };
 
     private ScrollView settingsView(int slot, long owner, String name, Boolean russian, boolean dark) throws Exception {
-        Class<?> type = Class.forName(MakuSettingsActivity.class.getName() + "$Page");
-        Constructor<MakuSettingsActivity> ctor = MakuSettingsActivity.class
+        Class<?> type = Class.forName(VentrySettingsActivity.class.getName() + "$Page");
+        Constructor<VentrySettingsActivity> ctor = VentrySettingsActivity.class
                 .getDeclaredConstructor(int.class, long.class, Runnable.class, type);
         ctor.setAccessible(true);
         Field value = type.getDeclaredField(name);
         value.setAccessible(true);
-        MakuSettingsActivity fragment = ctor.newInstance(slot, owner, null, value.get(null));
+        VentrySettingsActivity fragment = ctor.newInstance(slot, owner, null, value.get(null));
         if (russian != null) {
-            Field ru = MakuSettingsActivity.class.getDeclaredField("ru");
+            Field ru = VentrySettingsActivity.class.getDeclaredField("ru");
             ru.setAccessible(true);
             ru.setBoolean(fragment, russian);
         }
@@ -193,7 +193,7 @@ public final class PrivacyCheck extends Instrumentation {
         return createSettingsView(fragment, name);
     }
 
-    private ScrollView createSettingsView(MakuSettingsActivity fragment, String name) throws Exception {
+    private ScrollView createSettingsView(VentrySettingsActivity fragment, String name) throws Exception {
         Field bar = BaseFragment.class.getDeclaredField("actionBar");
         bar.setAccessible(true);
         ActionBar actionBar = fragment.createActionBar(context);
@@ -261,7 +261,7 @@ public final class PrivacyCheck extends Instrumentation {
     // an isolated, network-disabled AVD. Do not persist the temporary Telegram theme.
     private void checkAmoledMessages() {
         Theme.ThemeInfo previous = Theme.getActiveTheme();
-        org.telegram.makugram.VentryStyle.activate(0);
+        org.telegram.ventrygram.VentryStyle.activate(0);
         Bitmap frame = Bitmap.createBitmap(640, 240, Bitmap.Config.ARGB_8888);
         try {
             Theme.applyTheme(Theme.getTheme("Dark Blue"), false, true);
@@ -474,7 +474,7 @@ public final class PrivacyCheck extends Instrumentation {
             p.edit().remove("compactChatList").remove("studioTight").remove("studioShape").remove("v3Amoled")
                     .remove("studioPreviewSize").remove("studioNavTint").remove("studioRowGap")
                     .remove("studioNavOrder").remove("studioNavIcons").apply();
-            org.telegram.makugram.VentryStyle.activate(0);
+            org.telegram.ventrygram.VentryStyle.activate(0);
         }
     }
 
@@ -486,7 +486,7 @@ public final class PrivacyCheck extends Instrumentation {
             return settingsView(0, OWNER, "STUDIO", true, true);
         } finally {
             p.edit().remove("studioInTint").remove("studioOutTint").apply();
-            org.telegram.makugram.VentryStyle.activate(0);
+            org.telegram.ventrygram.VentryStyle.activate(0);
         }
     }
 
@@ -565,9 +565,11 @@ public final class PrivacyCheck extends Instrumentation {
             check(scroll.findViewWithTag("update-local").isClickable(), "local update control");
         }
         if ("HISTORY".equals(name)) {
-            check(scroll.findViewWithTag("v36-version") != null && scroll.findViewWithTag("v35-version") != null && scroll.findViewWithTag("v34-version") != null, "current release notes");
-            check(scroll.findViewWithTag("support-history") != null && scroll.findViewWithTag("v33-version") != null
-                    && scroll.findViewWithTag("v32-version") != null, "version notes");
+            TextView current = scroll.findViewWithTag("support-history");
+            check(current != null && "VentryGram 1.0v".contentEquals(current.getText()), "current version");
+            check(scroll.findViewWithTag("history-links").isClickable(), "current feature links");
+            for (String legacy : new String[]{"v36-version", "v35-version", "v34-version", "v33-version", "v32-version"})
+                check(scroll.findViewWithTag(legacy) == null, "previous release not displayed");
         }
         if ("FEEDS".equals(name)) {
             check(scroll.findViewWithTag("v32-feed").isClickable() && scroll.findViewWithTag("v31-subscriptions").isClickable()
@@ -817,17 +819,17 @@ public final class PrivacyCheck extends Instrumentation {
         SharedPreferences b = MessagesController.getNotificationsSettings(1);
         check(!a.contains("pushConnection") && !b.contains("pushConnection"), "need fresh notification state");
         try {
-            check(org.telegram.makugram.VentryDelivery.enabled(0) && org.telegram.makugram.VentryDelivery.enabled(1),
+            check(org.telegram.ventrygram.VentryDelivery.enabled(0) && org.telegram.ventrygram.VentryDelivery.enabled(1),
                     "direct delivery without Firebase");
             a.edit().putBoolean("pushConnection", false).apply();
-            check(!org.telegram.makugram.VentryDelivery.enabled(0) && org.telegram.makugram.VentryDelivery.enabled(1),
+            check(!org.telegram.ventrygram.VentryDelivery.enabled(0) && org.telegram.ventrygram.VentryDelivery.enabled(1),
                     "background preference belongs to account");
             CheckBox off = page(0, OWNER, "NOTICES").findViewWithTag("v36-background-connection");
             check(off != null && !off.isChecked(), "delivery state reflected");
         } finally {
             a.edit().remove("pushConnection").apply();
         }
-        Class<?> reminders = org.telegram.makugram.VentryReminder.class;
+        Class<?> reminders = org.telegram.ventrygram.VentryReminder.class;
         Method create = reminders.getDeclaredMethod("create",Context.class,int.class,long.class,long.class,int.class,long.class);
         create.setAccessible(true);
         Method discard = reminders.getDeclaredMethod("discard",Context.class,long.class,String.class);
@@ -836,18 +838,18 @@ public final class PrivacyCheck extends Instrumentation {
         check(url != null && url.matches("tg://openmessage[?]ventry_ref=[a-f0-9-]{36}"), "local calendar link");
         android.net.Uri uri = android.net.Uri.parse(url);
         try {
-            long[] target = org.telegram.makugram.VentryReminder.resolve(context,0,uri);
+            long[] target = org.telegram.ventrygram.VentryReminder.resolve(context,0,uri);
             check(target != null && target[0]==1987L && target[1]==91L, "original account can resolve");
-            check(org.telegram.makugram.VentryReminder.resolve(context,1,uri)==null, "other account rejected");
-            check(org.telegram.makugram.VentryReminder.resolve(context,0,uri.buildUpon().appendQueryParameter("chat_id","42").build())==null,
+            check(org.telegram.ventrygram.VentryReminder.resolve(context,1,uri)==null, "other account rejected");
+            check(org.telegram.ventrygram.VentryReminder.resolve(context,0,uri.buildUpon().appendQueryParameter("chat_id","42").build())==null,
                     "ambiguous calendar entry rejected");
         } finally {
             discard.invoke(null,context,OWNER,url);
         }
-        check(org.telegram.makugram.VentryReminder.resolve(context,0,uri)==null, "expired reference rejected");
+        check(org.telegram.ventrygram.VentryReminder.resolve(context,0,uri)==null, "expired reference rejected");
 
         org.telegram.messenger.IMapsProvider provider = ApplicationLoader.getMapsProvider();
-        check(provider instanceof org.telegram.makugram.VentryMapProvider, "keyless provider");
+        check(provider instanceof org.telegram.ventrygram.VentryMapProvider, "keyless provider");
         org.telegram.messenger.IMapsProvider.IMapView fixture = provider.onCreateMapView(context);
         try {
             fixture.onCreate(null);
@@ -887,18 +889,18 @@ public final class PrivacyCheck extends Instrumentation {
                     .putInt("v30Work.color.1987",1).putInt("v30Work.tints.1987",0x32).apply();
             TextView conflicts = page(0, OWNER, "PERFORMANCE").findViewWithTag("check-options");
             check(conflicts != null && conflicts.isClickable() && conflicts.getText().toString().endsWith("1"), "power conflict");
-            int local = org.telegram.makugram.VentryChatActions.theme(0,1987L);
-            check(local == 0x321 && org.telegram.makugram.VentryChatActions.theme(1,1987L) == 0, "local tones");
+            int local = org.telegram.ventrygram.VentryChatActions.theme(0,1987L);
+            check(local == 0x321 && org.telegram.ventrygram.VentryChatActions.theme(1,1987L) == 0, "local tones");
             for (boolean night : new boolean[]{true,false}) {
-                int a = org.telegram.makugram.VentryChatActions.paint(local,Theme.key_chat_inBubble,0xff121212,night);
-                int b = org.telegram.makugram.VentryChatActions.paint(local,Theme.key_chat_outBubble,0xff121212,night);
-                check(a!=b && a!=org.telegram.makugram.VentryChatActions.paint(1,Theme.key_chat_inBubble,0xff121212,night),
+                int a = org.telegram.ventrygram.VentryChatActions.paint(local,Theme.key_chat_inBubble,0xff121212,night);
+                int b = org.telegram.ventrygram.VentryChatActions.paint(local,Theme.key_chat_outBubble,0xff121212,night);
+                check(a!=b && a!=org.telegram.ventrygram.VentryChatActions.paint(1,Theme.key_chat_inBubble,0xff121212,night),
                         "independent chat tones");
             }
             // Worst-case dark selection in the Graphite palette, with teal bubbles.
-            int selected = org.telegram.makugram.VentryChatActions.paint(0x551,Theme.key_chat_inBubbleSelected,-1,true);
+            int selected = org.telegram.ventrygram.VentryChatActions.paint(0x551,Theme.key_chat_inBubbleSelected,-1,true);
             for (int key : new int[]{Theme.key_chat_messageTextIn,Theme.key_chat_inTimeText,Theme.key_chat_messageLinkIn}) {
-                int foreground = org.telegram.makugram.VentryChatActions.paint(0x551,key,-1,true);
+                int foreground = org.telegram.ventrygram.VentryChatActions.paint(0x551,key,-1,true);
                 check((android.graphics.Color.luminance(foreground) + .05)
                         / (android.graphics.Color.luminance(selected) + .05) >= 4.5, "selected chat contrast");
             }
@@ -911,9 +913,9 @@ public final class PrivacyCheck extends Instrumentation {
             check(!(boolean)checkCopy.invoke(null,context,0,-998L,1987L)
                     && !(boolean)checkCopy.invoke(null,context,0,-998L,1988L), "reject stale notification copy");
             p.edit().putBoolean("streamerMode",true).apply();
-            check(MakuSettings.maskAccount(context,0,1) && MakuSettings.maskAccount(context,1,0)
+            check(VentrySettings.maskAccount(context,0,1) && VentrySettings.maskAccount(context,1,0)
                     && !(boolean)checkCopy.invoke(null,context,1,-998L,2001L)
-                    && org.telegram.makugram.VentryChatActions.theme(0,1987L)==0, "streamer switches");
+                    && org.telegram.ventrygram.VentryChatActions.theme(0,1987L)==0, "streamer switches");
         } finally {
             SharedPreferences.Editor restore=p.edit();
             for(String key:keys) {
@@ -925,7 +927,7 @@ public final class PrivacyCheck extends Instrumentation {
             }
             restore.apply();
         }
-        check(!MakuSettings.maskAccount(context,0,1) && !MakuSettings.maskAccount(context,1,0), "unmask on return");
+        check(!VentrySettings.maskAccount(context,0,1) && !VentrySettings.maskAccount(context,1,0), "unmask on return");
         report.putString("settings35","folds, typo, profile conflict, local bubble colors, two mask lists, streamer and stale copy");
     }
 
@@ -977,14 +979,14 @@ public final class PrivacyCheck extends Instrumentation {
 
     // Simulate the teardown/rebuild used after Telegram passcode unlock. No device lock or real account.
     private void checkRebuiltSettings(SharedPreferences p) throws Exception {
-        MakuSettingsActivity home = new MakuSettingsActivity(0, OWNER, null);
+        VentrySettingsActivity home = new VentrySettingsActivity(0, OWNER, null);
         ScrollView root = createSettingsView(home,"HOME");
         ((EditText) root.findViewWithTag("section-search")).setText("курсы");
         home.clearViews();
         root = createSettingsView(home,"HOME");
         check("курсы".contentEquals(((EditText) root.findViewWithTag("section-search")).getText()),
                 "Search query after rebuild");
-        MakuSettingsActivity legacy = MakuSettingsActivity.forSection(0, OWNER, null, "LEGACY_HIDDEN_DIALOGS");
+        VentrySettingsActivity legacy = VentrySettingsActivity.forSection(0, OWNER, null, "LEGACY_HIDDEN_DIALOGS");
         ScrollView filter = createSettingsView(legacy,"LEGACY_HIDDEN_DIALOGS");
         boolean stored = p.getBoolean("hideDialogsInSearch",false);
         filter.findViewWithTag("hideDialogsInSearch").performClick();
@@ -994,7 +996,7 @@ public final class PrivacyCheck extends Instrumentation {
         check(((CheckBox)filter.findViewWithTag("hideDialogsInSearch")).isChecked()!=stored &&
                 "-112".contentEquals(((EditText)filter.findViewWithTag("dialog-ids-draft")).getText())
                 && p.getBoolean("hideDialogsInSearch",false)==stored, "Legacy filter draft after rebuild");
-        MakuSettingsActivity messages = MakuSettingsActivity.forSection(0, OWNER, null, "MESSAGES");
+        VentrySettingsActivity messages = VentrySettingsActivity.forSection(0, OWNER, null, "MESSAGES");
         ScrollView first = createSettingsView(messages, "MESSAGES");
         ((EditText) first.findViewWithTag("currency-draft")).setText("EUR,USD");
         first.findViewWithTag("section-tab-messages-2").performClick();
@@ -1014,7 +1016,7 @@ public final class PrivacyCheck extends Instrumentation {
                     && !"EUR,USD".contentEquals(((EditText) other.findViewWithTag("currency-draft")).getText()),
                     "draft escaped its fragment or account");
         }
-        MakuSettingsActivity studio = MakuSettingsActivity.forSection(0, OWNER, null, "STUDIO");
+        VentrySettingsActivity studio = VentrySettingsActivity.forSection(0, OWNER, null, "STUDIO");
         ScrollView preview = createSettingsView(studio, "STUDIO");
         String preset = preview.findViewWithTag("studio-preset-1").isSelected() ? "studio-preset-2" : "studio-preset-1";
         preview.findViewWithTag("studio-show-theme").performClick();
@@ -1026,10 +1028,10 @@ public final class PrivacyCheck extends Instrumentation {
         preview.findViewWithTag("studio-reset").performClick();
         check(!preview.findViewWithTag(preset).isSelected() && !preview.findViewWithTag("studio-reset").isEnabled(),
                 "Studio revert returns to the saved theme");
-        Field jump = MakuSettingsActivity.class.getDeclaredField("jumpTag");
+        Field jump = VentrySettingsActivity.class.getDeclaredField("jumpTag");
         jump.setAccessible(true);
         for (String tag : new String[]{"menuHide23", "hideMenuReport"}) {
-            MakuSettingsActivity menu = MakuSettingsActivity.forSection(0, OWNER, null, "CONTEXT");
+            VentrySettingsActivity menu = VentrySettingsActivity.forSection(0, OWNER, null, "CONTEXT");
             jump.set(menu, tag);
             ScrollView form = createSettingsView(menu, "CONTEXT");
             CheckBox message = form.findViewWithTag("menuHide23"), chat = form.findViewWithTag("hideMenuReport");
@@ -1165,12 +1167,12 @@ public final class PrivacyCheck extends Instrumentation {
         verify(ghost(0), 0, 1);
         check(VentryProfiles.apply(0, OWNER, "private"), "apply private");
         verify(ghost(0), 0, 15);
-        check(!MakuSettings.streamerMode(context, OWNER), "private alone");
-        check(VentryProfiles.apply(0, OWNER, "streamer") && MakuSettings.streamerMode(context, OWNER)
-                && !MakuSettings.streamerMode(context, OTHER), "streamer isolated");
+        check(!VentrySettings.streamerMode(context, OWNER), "private alone");
+        check(VentryProfiles.apply(0, OWNER, "streamer") && VentrySettings.streamerMode(context, OWNER)
+                && !VentrySettings.streamerMode(context, OTHER), "streamer isolated");
         verify(ghost(0), 0, 15);
         verify(ghost(1), 1, 0);
-        check(VentryProfiles.apply(0, OWNER, "normal") && !MakuSettings.streamerMode(context, OWNER), "normal");
+        check(VentryProfiles.apply(0, OWNER, "normal") && !VentrySettings.streamerMode(context, OWNER), "normal");
         verify(ghost(0), 0, 1);
         check(VentryProfiles.timer(0, OWNER, 15) && VentryProfiles.deadline(0, OWNER) > System.currentTimeMillis(),
                 "15 minute timer");
@@ -1184,7 +1186,7 @@ public final class PrivacyCheck extends Instrumentation {
         capturePage(captures(), "PROFILES", "-timed");
         // Simulate reopening after the saved deadline without changing the device clock.
         settings().edit().putLong("v3GhostUntil", System.currentTimeMillis() - 1000).apply();
-        MakuSettings.streamerMode(context, OWNER);
+        VentrySettings.streamerMode(context, OWNER);
     }
 
     private void checkBackup(SharedPreferences prefs) throws Exception {
@@ -1267,8 +1269,8 @@ public final class PrivacyCheck extends Instrumentation {
         settings().edit().putStringSet("v32GhostRead", java.util.Collections.singleton(Long.toString(OTHER))).apply();
         try {
             checkState("Частично");
-            check(org.telegram.makugram.VentryGhostPeers.read(0, OTHER)
-                    && !org.telegram.makugram.VentryGhostPeers.read(1, OTHER), "per-chat account isolation");
+            check(org.telegram.ventrygram.VentryGhostPeers.read(0, OTHER)
+                    && !org.telegram.ventrygram.VentryGhostPeers.read(1, OTHER), "per-chat account isolation");
         } finally {
             settings().edit().remove("v32GhostRead").apply();
         }
@@ -1304,11 +1306,11 @@ public final class PrivacyCheck extends Instrumentation {
         verify(boxes, 0, 0);
         boxes.get(5).performClick();
         verify(ghost(0), 0, 0);
-        check(MakuSettings.hideTypingStatus(context, OWNER), "typing only");
+        check(VentrySettings.hideTypingStatus(context, OWNER), "typing only");
         checkState("Частично");
         MessagesController mc = MessagesController.getInstance(0);
         check(!mc.sendTyping(OTHER + 2, 0, 0, 0) && mc.sendTyping(OTHER + 2, 0, 1, 0), "typing vs recording");
-        check(!MakuSettings.hideTypingStatus(context, OTHER), "typing isolated");
+        check(!VentrySettings.hideTypingStatus(context, OTHER), "typing isolated");
         report.putString("ghost", "16 combinations, reopen, shortcut, typing only, two synthetic profiles");
         for (int i : new int[]{1, 2, 3, 4, 0}) {
             String name = i == 0 ? "ghostMode" : FLAGS[i - 1];
@@ -1321,14 +1323,14 @@ public final class PrivacyCheck extends Instrumentation {
             verify(boxes, 0, mask);
             boxes.get(i).performClick();
             verify(boxes, 0, 0);
-            check(MakuSettings.hideTypingStatus(context, OWNER) && boxes.get(5).isChecked()
+            check(VentrySettings.hideTypingStatus(context, OWNER) && boxes.get(5).isChecked()
                     && ghost(0).get(5).isChecked(), "typing lost after " + name);
             report.putString("typingRetainedAfter_" + name, "true");
         }
         boxes.get(5).performClick();
         boxes.get(0).performClick();
         boxes.get(0).performClick();
-        check(!ghost(0).get(5).isChecked() && !MakuSettings.hideTypingStatus(context, OWNER), "typing off retained");
+        check(!ghost(0).get(5).isChecked() && !VentrySettings.hideTypingStatus(context, OWNER), "typing off retained");
         checkLiveReceipts(boxes);
         checkTaps(boxes);
     }
@@ -1509,7 +1511,7 @@ public final class PrivacyCheck extends Instrumentation {
                 in.transferTo(out);
             }
             checkFrames(input, 8);
-            // Use the MakuGram quality overload, without posting any send request.
+            // Use the VentryGram quality overload, without posting any send request.
             Method preset = Class.forName("org.telegram.messenger.SendMessagesHelper")
                     .getDeclaredMethod("createCompressionSettings", String.class, long.class, boolean.class);
             preset.setAccessible(true);

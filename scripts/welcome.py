@@ -11,7 +11,7 @@ def section(source, start, end, body=''):
 
 
 def intro(source):
-    source = once(source, 'import org.telegram.messenger.Intro;', 'import org.telegram.makugram.VentryWelcome;')
+    source = once(source, 'import org.telegram.messenger.Intro;', 'import org.telegram.ventrygram.VentryWelcome;')
     source = once(source, 'import android.view.TextureView;', 'import android.widget.ImageView;')
     source = section(source, 'import javax.microedition.khronos.egl.EGL10;', 'public class IntroActivity')
     source = once(source, 'ICON_WIDTH_DP = 200, ICON_HEIGHT_DP', 'ICON_HEIGHT_DP')

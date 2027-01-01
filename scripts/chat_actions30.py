@@ -2,10 +2,10 @@
 """Chat tools in existing menus. Only user-selected gestures replace native actions."""
 from features120 import JAVA, once
 
-TOOLS = 'org.telegram.makugram.VentryChatActions'
-METHODS = '''    private final org.telegram.makugram.VentryEdits ventryEdits = new org.telegram.makugram.VentryEdits();
+TOOLS = 'org.telegram.ventrygram.VentryChatActions'
+METHODS = '''    private final org.telegram.ventrygram.VentryEdits ventryEdits = new org.telegram.ventrygram.VentryEdits();
 
-    private final org.telegram.makugram.VentryInline ventryInline = new org.telegram.makugram.VentryInline();
+    private final org.telegram.ventrygram.VentryInline ventryInline = new org.telegram.ventrygram.VentryInline();
 
     private boolean ventryToolsAvailable(MessageObject message) {
         return chatMode == MODE_DEFAULT && !isInScheduleMode() && !isSecretChat()
@@ -32,8 +32,8 @@ METHODS = '''    private final org.telegram.makugram.VentryEdits ventryEdits = n
         final long dialog = dialog_id, owner = getUserConfig().getClientUserId();
         final int originalId = message == null ? 0 : message.getId();
         WORK.open(this, message, action, new WORK.Bridge() {
-            @Override public org.telegram.makugram.VentryEdits edits() { return ventryEdits; }
-            @Override public org.telegram.makugram.VentryInline inline() { return ventryInline; }
+            @Override public org.telegram.ventrygram.VentryEdits edits() { return ventryEdits; }
+            @Override public org.telegram.ventrygram.VentryInline inline() { return ventryInline; }
             @Override public androidx.recyclerview.widget.RecyclerView list() { return chatListView; }
             @Override public int[] recentIds(int limit) {
                 if (!ready() || limit <= 0) return new int[0];
@@ -196,9 +196,9 @@ def chat(source):
 
 
 def controller(source):
-    anchor = '                org.telegram.makugram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);'
-    source = once(source, anchor, anchor + '\n' + anchor.replace('org.telegram.makugram.RecentReads', TOOLS))
-    anchor = '        org.telegram.makugram.RecentReads.clear(logoutOwner);'
+    anchor = '                org.telegram.ventrygram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);'
+    source = once(source, anchor, anchor + '\n' + anchor.replace('org.telegram.ventrygram.RecentReads', TOOLS))
+    anchor = '        org.telegram.ventrygram.RecentReads.clear(logoutOwner);'
     return once(source, anchor, anchor + '\n        ' + TOOLS + '.logout(logoutOwner);')
 
 

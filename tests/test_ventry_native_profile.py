@@ -23,11 +23,11 @@ class ProfileStyleTest(unittest.TestCase):
             path = Path(work) / 'Check.java'
             path.write_text(patched, encoding='utf-8')
             subprocess.run(['javac', '--release', '17', '-d', work, path], check=True)
-            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.Check'], check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.Check'], check=True)
 
 
 STUB = '''
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 class VentryStyle {
     static boolean enabled;
     static boolean profile(int account) { return enabled && account == 2; }

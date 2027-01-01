@@ -5,8 +5,8 @@ import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-# From MarkAdderly/MakuGram d66b02157f6402bb1da3c80b4f3efbfac9e0ed11,
-# Telegram/SourceFiles/makugram/makugram_settings.cpp, s.value("key", ...).
+# Desktop settings by Mark Adderly, d66b02157f6402bb1da3c80b4f3efbfac9e0ed11.
+# See docs/ATTRIBUTION.md for the original sources.
 EXPECTED = set("""alwaysZoomMediaToScreen autoRefreshChannelSubscribers bypassRestrictedContent compactChatList currencyConverter currencyConverterTargets disableReactionAnimations disableStories expandMediaSendDialog filterSpamInSearch forwardWithoutAuthor fullHiddenUsersEnabled fullHiddenUsersRaw fullscreenMediaSelection ghostHideOnline ghostHideStoriesView ghostMarkRead ghostMode hiddenUsersEnabled hiddenUsersRaw hideMessagesFromBlocked hidePhoneNumberInSettings hideTypingStatus increaseMessageSelectLimit massBanSelectedMessages massJoinRequests newbiePeriodDays quickBanInRequests quickMassDeleteMyMessages searchUserMessagesInChat sendMediaHighQuality showExactTime showMediaResolution showNewbieBadge showProfileDetails showUnreadFilterButton spamFilterEnabled spamKeywords streamerMode videoVolumeWheel""".split())
 
 

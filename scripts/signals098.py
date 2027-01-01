@@ -9,7 +9,7 @@ def location(source):
         if (DialogObject.isEncryptedDialog(dialogId)) {'''
     return once(source, anchor, '''    public void markLiveLoactionsAsRead(long dialogId) {
         if (DialogObject.isEncryptedDialog(dialogId)
-                || org.telegram.makugram.Port120.ghost(currentAccount, "ghostMarkRead")) {''')
+                || org.telegram.ventrygram.Port120.ghost(currentAccount, "ghostMarkRead")) {''')
 
 
 def map_screen(source):
@@ -18,14 +18,14 @@ def map_screen(source):
     source = once(source, anchor, anchor + '''
         final int makuSlot = currentAccount;
         final long makuOwner = getUserConfig().getClientUserId();
-        final int makuGeneration = org.telegram.makugram.Port120.readGeneration(makuSlot);
-        final boolean makuWasVisible = !org.telegram.makugram.Port120.ghost(makuSlot, "ghostMarkRead");
+        final int makuGeneration = org.telegram.ventrygram.Port120.readGeneration(makuSlot);
+        final boolean makuWasVisible = !org.telegram.ventrygram.Port120.ghost(makuSlot, "ghostMarkRead");
         final java.util.function.BooleanSupplier makuCanRead = () -> makuWasVisible && !isFinished
                 && currentAccount == makuSlot && dialogId == dialog_id
                 && org.telegram.messenger.UserConfig.selectedAccount == makuSlot
                 && makuOwner > 0 && makuOwner == getUserConfig().getClientUserId()
-                && makuGeneration == org.telegram.makugram.Port120.readGeneration(makuSlot)
-                && !org.telegram.makugram.Port120.ghost(makuSlot, "ghostMarkRead");''')
+                && makuGeneration == org.telegram.ventrygram.Port120.readGeneration(makuSlot)
+                && !org.telegram.ventrygram.Port120.ghost(makuSlot, "ghostMarkRead");''')
     return once(source, '''                    getLocationController().markLiveLoactionsAsRead(dialogId);
                     if (markAsReadRunnable == null) {
                         markAsReadRunnable = () -> {
@@ -85,9 +85,9 @@ def emoji(source):
 
     private boolean makuAllowTaps(boolean recording) {
         final long owner = UserConfig.getInstance(currentAccount).getClientUserId();
-        final int generation = org.telegram.makugram.Port120.activityGeneration(currentAccount);
+        final int generation = org.telegram.ventrygram.Port120.activityGeneration(currentAccount);
         if (owner <= 0 || currentAccount != UserConfig.selectedAccount
-                || org.telegram.makugram.Port120.ghost(currentAccount, "hideActivity")) {
+                || org.telegram.ventrygram.Port120.ghost(currentAccount, "hideActivity")) {
             makuDiscardTaps();
             return false;
         }

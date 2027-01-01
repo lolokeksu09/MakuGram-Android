@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 root=pathlib.Path(__file__).resolve().parents[1]
-src=(root/'src/org/telegram/makugram/RecentReads.java').read_text()
+src=(root/'src/org/telegram/ventrygram/RecentReads.java').read_text()
 
 
 class RecentHistory(unittest.TestCase):
@@ -89,7 +89,7 @@ class RecentHistory(unittest.TestCase):
         self.db.execute(sql,(101,-24*hour,101))
         self.assertCountEqual(self.db.execute('SELECT owner,mid FROM reads').fetchall(),
                               [(101,23),(101,24),(202,23),(202,24),(202,25)])
-        page=(root/'src/org/telegram/makugram/MakuSettingsActivity.java').read_text()
+        page=(root/'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text()
         self.assertIn('RecentReads.enforceRetention(userId);',page)
         self.assertIn('RecentReads.enforceRetention(user.id);',(root/'scripts/features120.py').read_text())
         self.assertIn('if (hasDatabase()) prune(owner);',src)
@@ -101,7 +101,7 @@ class RecentHistory(unittest.TestCase):
                       'avatar.setForUserOrChat(chat,fallback)','bound!=row || !valid.getAsBoolean()',
                       'MessagesStorage.getInstance(a).getMessage(row.peer,row.id)',
                       'channel(a,user,row.peer)==null','!eligible(a,user,row.peer,msg)',
-                      'parent.getCurrentAccount()==a','!MakuSettings.streamerForAccount(c,a)',
+                      'parent.getCurrentAccount()==a','!VentrySettings.streamerForAccount(c,a)',
                       'thumb.setImageDrawable(null)','source.id!=row.id'):
             self.assertIn(token,src)
         self.assertLess(src.index('previews.execute('),src.index('MessagesStorage.getInstance('))

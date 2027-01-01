@@ -12,7 +12,7 @@ import dialogs120
 
 class LocalFolders(unittest.TestCase):
     dialogs = (Path(__file__).resolve().parents[1] /
-               'src/org/telegram/makugram/MakuDialogs.java').read_text(encoding='utf-8')
+               'src/org/telegram/ventrygram/VentryDialogs.java').read_text(encoding='utf-8')
 
     def test_removal_requires_unlocked_folder(self):
         source = self.dialogs
@@ -59,7 +59,7 @@ class NotificationsController {
 class Shortcut {
     int account=2, owner=100, refreshes, settings;
     static class LinearLayout {}
-    static class MakuSettingsActivity {MakuSettingsActivity(int a,long user,Runnable r){}}
+    static class VentrySettingsActivity {VentrySettingsActivity(int a,long user,Runnable r){}}
     Shortcut prefs=this, parent=this;
     Object stored=false;
     Runnable tap;
@@ -69,7 +69,7 @@ class Shortcut {
     void apply(){}
     void refresh(){refreshes++;}
     void say(String text){}
-    void presentFragment(MakuSettingsActivity settingsScreen){settings++;}
+    void presentFragment(VentrySettingsActivity settingsScreen){settings++;}
     String tr(String ru,String en){return en;}
     void command(LinearLayout list,String title,Runnable run){tap=run;}
 """ + method + """
@@ -98,15 +98,15 @@ class Shortcut {
     def test_controller_projection(self):
         # Independent reduced controller; compile the actual generated Java guards.
         from apply_overlay import NOTIFICATION_GUARD
-        src = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        cfg = (src / 'MakuSettings.java').read_text()
+        src = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        cfg = (src / 'VentrySettings.java').read_text()
         policy = cfg[cfg.index('    public static boolean matchesHiddenPeer('):cfg.index('    /** Shared-media')]
         policy = policy.replace('org.telegram.messenger.', '').replace('org.telegram.tlgen.', '')
         incoming = NOTIFICATION_GUARD.split('            if (makuVisible.isEmpty())')[0].split('() -> {')[1]
         fixture = '''
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.util.*;
-class MakuDialogs {
+class VentryDialogs {
     static Set<String> secretIds(int a) {
         return a == 0 ? Collections.singleton("-17") : Collections.emptySet();
     }
@@ -121,7 +121,7 @@ class Controller {
         long getClientUserId(){return 101;}
     }
     static class TLGen_MessageAction_messageActionEmpty {}
-    static class MakuSettings {
+    static class VentrySettings {
         static HiddenUsers.Mode mode;
         static List<String> usernames(int a,long peer){return List.of();}
         static HiddenUsers activeHiddenUsers(Context c,long owner,HiddenUsers.Mode m) {
@@ -205,7 +205,7 @@ class Controller {
         c.showOrUpdateNotification(false);
         if(c.posted!=2)throw new AssertionError();
         for (HiddenUsers.Mode mode:HiddenUsers.Mode.values()) {
-            MakuSettings.mode=mode;
+            VentrySettings.mode=mode;
             c=new Controller();
             MessageObject service=new MessageObject(202);service.action=new Object();
             ArrayList<MessageObject> batch=new ArrayList<>(List.of(new MessageObject(-500),
@@ -225,18 +225,18 @@ class Controller {
     }
 }
 '''
-        result = dialogs120._notifications(fixture).replace('org.telegram.makugram.MakuSettings.', 'MakuSettings.')
+        result = dialogs120._notifications(fixture).replace('org.telegram.ventrygram.VentrySettings.', 'VentrySettings.')
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / 'Controller.java'
             f.write_text(result, encoding='utf-8')
             subprocess.run(['javac', '-d', tmp, str(f), str(src / 'HiddenUsers.java')], check=True)
-            subprocess.run(['java', '-cp', tmp, 'org.telegram.makugram.Controller'], check=True)
+            subprocess.run(['java', '-cp', tmp, 'org.telegram.ventrygram.Controller'], check=True)
 
     def test_grid_lifecycle(self):
         # Exercise the generated hooks in a deterministic tab/fragment harness.
         fixture = """
-package org.telegram.makugram;
-class MakuDialogs {
+package org.telegram.ventrygram;
+class VentryDialogs {
     static boolean enabled;
     static class Dock {
         ViewPage page;
@@ -330,9 +330,9 @@ class Screen extends ScreenBase {
         Screen s=new Screen();
         s.onResume(); AndroidUtilities.frame();
         require(s.makuGrid==null);
-        MakuDialogs.enabled=true;
+        VentryDialogs.enabled=true;
         s.updateMakuUnreadButton(); AndroidUtilities.frame();
-        MakuDialogs.Dock initial=s.makuGrid;
+        VentryDialogs.Dock initial=s.makuGrid;
         initial.position=32;
         ViewPage original=s.viewPages[0];
         s.viewPages[0]=new ViewPage(); s.viewPages[0].selectedType=3; s.viewPages[0].dialogsType=7;
@@ -346,7 +346,7 @@ class Screen extends ScreenBase {
         require(!s.onBackPressed(false) && s.makuGrid!=null);
         require(!s.onBackPressed(true) && s.makuGrid==null && s.onBackPressed(true));
         s.updateMakuUnreadButton(); AndroidUtilities.frame();
-        require(s.makuGrid==null && MakuDialogs.enabled);
+        require(s.makuGrid==null && VentryDialogs.enabled);
         s.onPause();s.onResume();AndroidUtilities.frame();
         require(s.makuGrid.position()==32);
         s.updateMakuUnreadButton();s.onPause();AndroidUtilities.frame();
@@ -362,14 +362,14 @@ class Screen extends ScreenBase {
             src = Path(tmp) / 'Screen.java'
             src.write_text(result, encoding='utf-8')
             subprocess.run(['javac', '-d', tmp, str(src)], check=True)
-            subprocess.run(['java', '-cp', tmp, 'org.telegram.makugram.Screen'], check=True)
+            subprocess.run(['java', '-cp', tmp, 'org.telegram.ventrygram.Screen'], check=True)
 
     def test_compact_archive_and_forum_heights(self):
         import apply_overlay
         header = apply_overlay.COMPACT_ADAPTER_REPLACEMENTS[0][1].split('    public int fixScrollGap')[0]
         fixture = """
-package org.telegram.makugram;
-class MakuSettings {
+package org.telegram.ventrygram;
+class VentrySettings {
     static boolean enabled;
     static boolean compactChatList(Object ctx, long owner){return enabled;}
 }
@@ -408,7 +408,7 @@ class Adapter {
         a.itemInternals.add(item);
         item.dialog=new TLGen_Dialog_dialogFolder(); item.isFolder=true; item.viewType=1;
         require(!a.makuCompactFor(item) && a.probe(0,true,false)==71);
-        MakuSettings.enabled=true;
+        VentrySettings.enabled=true;
         require(a.makuCompactFor(item) && a.probe(0,true,false)==61 && a.probe(0,true,true)==60);
         item.isFolder=false; item.isForumCell=true; item.dialog=new Object();
         require(a.makuCompactFor(item) && a.probe(0,true,false)==61);
@@ -427,9 +427,9 @@ class Adapter {
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / 'Adapter.java'
             src.write_text(result, encoding='utf-8')
-            policy = apply_overlay.ROOT / 'src/org/telegram/makugram/CompactDialogPolicy.java'
+            policy = apply_overlay.ROOT / 'src/org/telegram/ventrygram/CompactDialogPolicy.java'
             subprocess.run(['javac', '-d', tmp, str(src), str(policy)], check=True)
-            subprocess.run(['java', '-cp', tmp, 'org.telegram.makugram.Adapter'], check=True)
+            subprocess.run(['java', '-cp', tmp, 'org.telegram.ventrygram.Adapter'], check=True)
 
     def test_unrecognized_anchor_is_rejected(self):
         for fn in (dialogs120._adapter, dialogs120._dialogs, dialogs120._search,

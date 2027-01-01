@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 sys.path.insert(0, str(ROOT / 'scripts'))
 import personal30
 
@@ -15,7 +15,7 @@ import personal30
 class Personal30(unittest.TestCase):
     def test_patch_once_or_abort(self):
         base = '            if (!notifyAboutLast || !value || MediaController.getInstance().isCapturingAudio() || silent == 1) {'
-        pause = '        org.telegram.makugram.VentryInsights.pause();'
+        pause = '        org.telegram.ventrygram.VentryInsights.pause();'
         for patch, source in ((personal30.notifications, base), (personal30.launch, pause)):
             changed = patch(source)
             self.assertEqual(changed.count(source), 1)
@@ -49,16 +49,16 @@ class Personal30(unittest.TestCase):
             constants = source[source.index('    private static final String AUTO'):source.index('    // Access only')]
             hook = source[source.index('    public static void checkpoint'):source.index('    private static String title')]
             (folder/'VentryBackup.java').write_text(
-                'package org.telegram.makugram; import java.nio.charset.StandardCharsets; class VentryBackup {'
+                'package org.telegram.ventrygram; import java.nio.charset.StandardCharsets; class VentryBackup {'
                 + constants + hook.replace('System.currentTimeMillis()', 'Test.now') + '}')
             subprocess.run(['javac', '--release', '17', '-d', work, SRC/'VentryMetrics.java',
                             SRC/'VentryBackupData.java', SRC/'VentryShortcuts.java',
                             'Test.java', 'VentryBackup.java'], cwd=work, check=True)
-            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.Test'], cwd=work, check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.Test'], cwd=work, check=True)
 
 
 PROBE = r"""
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.io.*;
 import java.util.*;
 import java.nio.file.*;

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""VentryGram 2 — adapt native controls without replacing Telegram's layout or touch handling."""
+"""VentryGram — adapt native controls without replacing Telegram's layout or touch handling."""
 from features120 import JAVA, once
 import studio30
 import welcome
 
-STYLE = 'org.telegram.makugram.VentryStyle'
+STYLE = 'org.telegram.ventrygram.VentryStyle'
 ACCOUNT = 'org.telegram.messenger.UserConfig.selectedAccount'
 
 
@@ -81,7 +81,7 @@ def cell(source):
         if (isDialogCell && currentDialogFolderId == 0 && !isTopic && customDialog == null
                 && drawCount && drawCount2 && !isCounterMuted() && !isHiddenInCommunity
                 && !isSelected && translationX == 0 && rightFragmentOpenedProgress == 0 && collapseOffset == 0
-                && org.telegram.makugram.VentryStyle.unreadMark(currentAccount)) {
+                && org.telegram.ventrygram.VentryStyle.unreadMark(currentAccount)) {
             final float edge = LocaleController.isRTL ? getMeasuredWidth() - dp(4) : dp(1);
             final float center = getMeasuredHeight() * .5f;
             ventryUnreadPaint.setColor(Theme.getColor(Theme.key_chats_unreadCounter, resourcesProvider));
@@ -103,7 +103,7 @@ def tabs(source):
         if (animated && {STYLE}.chats(ventryAccount)) {{
             animated = {STYLE}.duration(ventryAccount, 180) > 0
                     && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())
-                    && !org.telegram.makugram.VentryTools.lite(ventryAccount);
+                    && !org.telegram.ventrygram.VentryTools.lite(ventryAccount);
         }}
         isSelectedAnimator.setValue(selected, animated);''')
     source = once(source, '            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));', f'''            final int ventryAccount = {ACCOUNT};

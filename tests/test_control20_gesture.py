@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class HeaderGesture(unittest.TestCase):
@@ -25,7 +25,7 @@ FIXTURE = """
 class SharedPreferences {}
 class ApplicationLoader {static Object applicationContext;}
 class UserConfig {static int selectedAccount=0;}
-class MakuSettings {static SharedPreferences prefs(Object context,long id){return null;}}
+class VentrySettings {static SharedPreferences prefs(Object context,long id){return null;}}
 class Port120 {
     static boolean enabled=true;
     static long current=7;
@@ -61,7 +61,7 @@ class BaseFragment {
     Object getVisibleDialog(){return null;}
     void presentFragment(String page){assert "CONTROL".equals(page);opened++;}
 }
-class MakuSettingsActivity {
+class VentrySettingsActivity {
     static String forSection(int account,long id,Runnable saved,String name){return name;}
 }
 public class Probe {

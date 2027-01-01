@@ -59,7 +59,7 @@ class ChatObject {
     static boolean canSendPlain(TLGen_Chat c){return true;}
     static boolean hasAdminRights(TLGen_Chat c){return false;}
 }
-class MakuDialogs {static boolean isSecret(int a,long d){return d==72;}}
+class VentryDialogs {static boolean isSecret(int a,long d){return d==72;}}
 class DialogObject {
     static boolean isEncryptedDialog(long did){return did==73;}
     static long getMessagesStarsPrice(TLGen_RequirementToContact b){return b==null ? 0 : b.stars_amount;}
@@ -67,7 +67,7 @@ class DialogObject {
 }
 class UserObject {static boolean isDeleted(TLGen_User u){return false;}}
 class R {static class string {static int Cancel,Send;}}
-class MakuSettings {
+class VentrySettings {
     static boolean ordinaryViewerMedia(MessageObject o){return o.type==1;}
     static boolean streamerForAccount(Object c,int a){return false;}
 }
@@ -212,7 +212,7 @@ class Exercise {
 
 class Forwarding(unittest.TestCase):
     def test_confirmed_forwarding_and_album_boundaries(self):
-        src=(ROOT/'src/org/telegram/makugram/SelectionForward.java').read_text()
+        src=(ROOT/'src/org/telegram/ventrygram/SelectionForward.java').read_text()
         imports='\n'.join(line for line in src.splitlines() if line.startswith('import java.'))
         java=imports+'\n'+STUBS+src[src.index('public final class SelectionForward'):]+CASES
         with tempfile.TemporaryDirectory() as tmp:

@@ -8,9 +8,9 @@ sdk="$ANDROID_HOME/platforms/android-36/android.jar"
 d8="$ANDROID_HOME/build-tools/36.0.0/d8"
 mkdir "$work/classes"
 javac --release 17 -encoding UTF-8 -cp "$sdk" -d "$work/classes" \
-  src/org/telegram/makugram/Currency{Amounts,Snapshot}.java \
-  tests/org/telegram/makugram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java
-"$d8" --min-api 35 --lib "$sdk" --output "$work/checks.jar" "$work"/classes/org/telegram/makugram/*.class
+  src/org/telegram/ventrygram/Currency{Amounts,Snapshot}.java \
+  tests/org/telegram/ventrygram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java
+"$d8" --min-api 35 --lib "$sdk" --output "$work/checks.jar" "$work"/classes/org/telegram/ventrygram/*.class
 if [[ "${1:-}" == --compile-only ]]; then exit 0; fi
 [[ "${GITHUB_ACTIONS:-}" == true ]]
 serial=${ANDROID_SERIAL:-emulator-5554}
@@ -22,7 +22,7 @@ chmod 0444 "$work/checks.jar"
 "${device[@]}" push "$work/checks.jar" "$remote"
 "${device[@]}" shell chmod 0444 "$remote"
 for suite in CurrencyAmountsTest CurrencySnapshotTest; do
-  timeout 60s "${device[@]}" shell "CLASSPATH=$remote app_process /system/bin org.telegram.makugram.$suite" | tr -d '\r' | tee "$work/$suite.log"
+  timeout 60s "${device[@]}" shell "CLASSPATH=$remote app_process /system/bin org.telegram.ventrygram.$suite" | tr -d '\r' | tee "$work/$suite.log"
 done
 grep -Fq 'CurrencyAmounts:' "$work/CurrencyAmountsTest.log"
 grep -Fxq 'CurrencySnapshot PASS' "$work/CurrencySnapshotTest.log"

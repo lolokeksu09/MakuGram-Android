@@ -2,8 +2,8 @@
 """Separate button order from Telegram's stable page indices and optional tab bindings."""
 from features120 import once
 
-STYLE = 'org.telegram.makugram.VentryStyle'
-ICON = 'org.telegram.makugram.VentryTabIcon'
+STYLE = 'org.telegram.ventrygram.VentryStyle'
+ICON = 'org.telegram.ventrygram.VentryTabIcon'
 ACCOUNT = 'org.telegram.messenger.UserConfig.selectedAccount'
 
 

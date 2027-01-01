@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package org.telegram.ventrygram;
+
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.os.Build;
+import android.text.TextUtils;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.Toast;
+import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
+
+/** Reports are composed on this device. No account data, logs, attachments or network request. */
+final class VentrySupport {
+    private VentrySupport() {}
+
+    static void render(VentrySettingsActivity page) {
+        page.label(page.tr("Обратная связь", "Feedback"), true);
+        page.label(page.tr("Опишите, что произошло и как это повторить. Не добавляйте имена, переписку и коды входа.",
+                "Describe what happened and how to reproduce it. Keep names, messages and sign-in codes out of reports."), false);
+        EditText steps = page.field(page.tr("Действия и результат", "Steps and result"), "", 1500);
+        steps.setTag("support-text");
+        steps.setSaveEnabled(false);
+        page.track(steps);
+        CheckBox diagnostics = page.toggle(page.tr("Добавить версию Android и приложения",
+                "Include Android and app versions"), false);
+        diagnostics.setTag("support-versions");
+        CheckBox environment = page.toggle(page.tr("Добавить состояние подключения и режим производительности",
+                "Include connection and performance mode"), false);
+        environment.setTag("support-runtime");
+        environment.setSaveEnabled(false);
+        diagnostics.setSaveEnabled(false);
+        page.action(R.drawable.msg_discussion, page.tr("Просмотреть отчёт", "Preview report"), () -> {
+            if (!live(page, steps)) return;
+            if (TextUtils.isEmpty(steps.getText().toString().trim())) {
+                steps.setError(page.tr("Добавьте описание", "Add a description"));
+                return;
+            }
+            String body = steps.getText().toString().trim();
+            if (diagnostics.isChecked()) body += "\n\nVentryGram " + VentryRelease.VERSION
+                    + " · Android API " + Build.VERSION.SDK_INT;
+            if (environment.isChecked()) {
+                boolean connected = org.telegram.tgnet.ConnectionsManager.getInstance(page.getCurrentAccount())
+                        .getConnectionState() == org.telegram.tgnet.ConnectionsManager.ConnectionStateConnected;
+                boolean lite = VentryTools.lite(page.getCurrentAccount());
+                body += "\n\n" + page.tr("Соединение с Telegram · ", "Telegram connection · ")
+                        + (connected ? page.tr("подключено", "connected") : page.tr("нет соединения", "not connected"))
+                        + "\n" + page.tr("Режим · ", "Mode · ")
+                        + (lite ? page.tr("облегчённый", "lite") : page.tr("обычный", "standard"));
+            }
+            final String preview = body;
+            page.showDialog(new AlertDialog.Builder(page.getParentActivity())
+                    .setTitle(page.tr("Проверьте текст перед копированием", "Review before copying"))
+                    .setMessage(preview)
+                    .setNegativeButton(page.tr("Изменить", "Edit"), null)
+                    .setPositiveButton(page.tr("Скопировать", "Copy"), (dialog, which) -> {
+                        if (!live(page, steps)) return;
+                        ClipboardManager clipboard = (ClipboardManager) steps.getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (clipboard == null) return;
+                        try {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("VentryGram", preview));
+                            page.track(steps);
+                            Toast.makeText(steps.getContext(), page.tr("Скопировано. Отчёт не отправлен.",
+                                    "Copied. Your report hasn't been sent."), Toast.LENGTH_SHORT).show();
+                        } catch (SecurityException unavailable) {
+                            Toast.makeText(steps.getContext(), page.tr("Буфер обмена недоступен", "Clipboard unavailable"),
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }).create());
+        }).setTag("support-preview");
+        page.label(page.tr("Проверьте текст перед публикацией. Отчёт увидят участники репозитория.",
+                "Review the text before posting. People with repository access can read your report."), false);
+        page.action(R.drawable.msg_openin, page.tr("Открыть GitHub Issues", "Open GitHub Issues"), page::openIssues);
+        page.label(page.tr("Ограничения", "Known limitations"), true);
+        page.label(page.tr("Активность на другом устройстве может быть видна. Vault действует только в этом приложении. Для обновлений с 4PDA выберите скачанный APK.",
+                "Activity from other devices may be visible. Vault only applies in this app. For 4PDA updates, select the downloaded APK."), false);
+    }
+
+    static void history(VentrySettingsActivity page) {
+        page.label("VentryGram " + VentryRelease.VERSION, true).setTag("support-history");
+        page.label(page.tr("Объединяйте каналы в ленты и открывайте оригинал публикации одним нажатием.",
+                "Group channels into feeds and open the original post with one tap."), false);
+        page.label(page.tr("Читайте перевод под сообщением. Повторное нажатие скроет перевод.",
+                "Read the translation below a message. Tap again to hide it."), false);
+        page.label(page.tr("Настраивайте цвета сообщений в Studio, задавайте тихие часы в «Фокусе» и закрывайте выбранные чаты отдельным PIN в Vault.",
+                "Choose message colors in Studio, schedule quiet hours in Focus and protect selected chats with a separate PIN in Vault."), false);
+    }
+
+    private static boolean live(VentrySettingsActivity page, EditText steps) {
+        return page.content != null && steps.getParent() == page.content && page.accountValid()
+                && page.getCurrentAccount() == UserConfig.selectedAccount && !page.isPaused() && page.getParentActivity() != null;
+    }
+}

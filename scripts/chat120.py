@@ -35,8 +35,8 @@ def controller(s):
                 && mode == ChatActivity.MODE_DEFAULT && encryptedChat == null && randoms == null
                 && dialogId != 0 && !DialogObject.isEncryptedDialog(dialogId)
                 && messages != null && messages.size() > 100 && messages.size() <= 1000
-                && org.telegram.makugram.Port120.flag(currentAccount,"increaseMessageSelectLimit",true)) {
-            java.util.List<ArrayList<Integer>> batches = org.telegram.makugram.PortPolicy.deleteBatches(messages);
+                && org.telegram.ventrygram.Port120.flag(currentAccount,"increaseMessageSelectLimit",true)) {
+            java.util.List<ArrayList<Integer>> batches = org.telegram.ventrygram.PortPolicy.deleteBatches(messages);
             if (!batches.isEmpty()) {
                 for (ArrayList<Integer> batch : batches) {
                     deleteMessages(batch, null, null, dialogId, topicId, forAll, mode);

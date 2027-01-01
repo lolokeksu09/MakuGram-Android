@@ -2,12 +2,12 @@
 """Android chat grid, panel, favorites and local archive folders on the pinned base."""
 from pathlib import Path
 
-CLASS = 'org.telegram.makugram.MakuDialogs'
+CLASS = 'org.telegram.ventrygram.VentryDialogs'
 
 
 def _replace(source, original, replacement):
     if source.count(original) != 1:
-        raise ValueError(f'Unsupported MakuDialogs anchor: {original[:90]}')
+        raise ValueError(f'Unsupported VentryDialogs anchor: {original[:90]}')
     return source.replace(original, replacement)
 
 
@@ -132,14 +132,14 @@ def apply(root):
 def _compact_adapter(source):
     begin = source.index('        MessagesController controller = MessagesController.getInstance(currentAccount);',
                          source.index('private boolean makuCompactFor('))
-    end = source.index('        return org.telegram.makugram.CompactDialogPolicy.eligible',begin)
+    end = source.index('        return org.telegram.ventrygram.CompactDialogPolicy.eligible',begin)
     source = source[:begin] + '''        // Archive, forum and community summaries use the same compact height as peers.
         boolean special = item.isFolder && !(item.dialog instanceof TLGen_Dialog_dialogFolder);
 ''' + source[end:]
     source = _replace(source, '''    private boolean makuCompactFor(ItemInternal item) {
         if (item.dialog == null || item.viewType != VIEW_TYPE_DIALOG) return false;
         boolean ordinaryList = communityId == 0 && !isOnlySelect''', '''    public int makuRowHeight() {
-        int dp = makuCompactList() ? org.telegram.makugram.CompactDialogPolicy.heightDp(SharedConfig.useThreeLinesLayout)
+        int dp = makuCompactList() ? org.telegram.ventrygram.CompactDialogPolicy.heightDp(SharedConfig.useThreeLinesLayout)
                 : (SharedConfig.useThreeLinesLayout ? 76 : 70);
         return AndroidUtilities.dp(dp);
     }
@@ -147,9 +147,9 @@ def _compact_adapter(source):
     private boolean makuCompactList() {
         boolean ordinaryList = !isOnlySelect''')
     source = _replace(source, '''        if (!ordinaryList) return false;
-        if (!org.telegram.makugram.MakuSettings.compactChatList(mContext,
+        if (!org.telegram.ventrygram.VentrySettings.compactChatList(mContext,
                 UserConfig.getInstance(currentAccount).getClientUserId())) return false;''',
-        '''        return ordinaryList && org.telegram.makugram.MakuSettings.compactChatList(mContext,
+        '''        return ordinaryList && org.telegram.ventrygram.VentrySettings.compactChatList(mContext,
                 UserConfig.getInstance(currentAccount).getClientUserId());
     }
 
@@ -177,12 +177,12 @@ def _compact_preview(source):
     private boolean makuProtectPreview() {
         if (!makuCompactLayout) return false;
         if (encryptedChat != null || makuMaskedDialogUser()
-                || org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)
-                || org.telegram.makugram.MakuDialogs.isSecret(currentAccount, currentDialogId)) return true;
+                || org.telegram.ventrygram.VentrySettings.streamerForAccount(getContext(), currentAccount)
+                || org.telegram.ventrygram.VentryDialogs.isSecret(currentAccount, currentDialogId)) return true;
         return message != null && (message.isSecretMedia()
-                || org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), currentAccount, message)
-                || org.telegram.makugram.MakuSettings.isFullyHiddenIncomingMessage(getContext(), currentAccount, message)
-                || org.telegram.makugram.MakuSettings.hideOrdinaryHistoryMessage(getContext(), currentAccount, currentDialogId < 0, message));
+                || org.telegram.ventrygram.VentrySettings.shouldConcealMessage(getContext(), currentAccount, message)
+                || org.telegram.ventrygram.VentrySettings.isFullyHiddenIncomingMessage(getContext(), currentAccount, message)
+                || org.telegram.ventrygram.VentrySettings.hideOrdinaryHistoryMessage(getContext(), currentAccount, currentDialogId < 0, message));
     }
 
 ''' + marker + '''
@@ -242,7 +242,7 @@ def _cell(source):
                 || (chat != null && chat.linked_community_id != 0)) return false;''',
         '''        if (!isDialogCell || customDialog != null || isTopic || isShareToStoryCell || useFromUserAsAvatar
                 || currentDialogId == 0) return false;''')
-    source = _replace(source, '''        return org.telegram.makugram.MakuSettings.disableStories(getContext(),
+    source = _replace(source, '''        return org.telegram.ventrygram.VentrySettings.disableStories(getContext(),
                 org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId())
                 && !MessagesController.getInstance(currentAccount).getStoriesController().hasLiveStory(currentDialogId);''',
         f'        return {CLASS}.hideStoryRing(currentAccount, currentDialogId);')
@@ -254,7 +254,7 @@ def _profile(source):
     return _replace(source, '''        long owner = getUserConfig().getClientUserId();
         long did = getDialogId();
         if (owner <= 0 || did == 0 || did == owner || myProfile || isTopic || initialStoryAlbum >= 0
-                || !org.telegram.makugram.MakuSettings.disableStories(getContext(), owner)) return false;
+                || !org.telegram.ventrygram.VentrySettings.disableStories(getContext(), owner)) return false;
         if (did < 0) {
             TLGen_Chat chat = getMessagesController().getChat(-did);
             if (chat == null || chat.creator || ChatObject.hasAdminRights(chat)) return false;
@@ -265,7 +265,7 @@ def _profile(source):
 
 
 def _chat_header(source):
-    return _replace(source, '''                return dialogId != 0 && org.telegram.makugram.MakuSettings.disableStories(getContext(),
+    return _replace(source, '''                return dialogId != 0 && org.telegram.ventrygram.VentrySettings.disableStories(getContext(),
                         org.telegram.messenger.UserConfig.getInstance(account).getClientUserId())
                         && !org.telegram.messenger.MessagesController.getInstance(account).getStoriesController().hasLiveStory(dialogId);''',
         f'                return {CLASS}.hideStoryRing(account, dialogId);')
@@ -344,7 +344,7 @@ def _notifications(source):
     section = source[a:b]
     section = _replace(section, 'pushDialogs.clear();', '''pushDialogs.clear();
             final java.util.function.Predicate<MessageObject> makuExcluded =
-                    org.telegram.makugram.MakuSettings.notificationFilter(currentAccount);''')
+                    org.telegram.ventrygram.VentrySettings.notificationFilter(currentAccount);''')
     for line in ('MessageObject messageObject = new MessageObject(currentAccount, message, false, false);',
                  'MessageObject messageObject = push.get(a);'):
         section = _replace(section, line, line+'\n                    if (makuExcluded.test(messageObject)) continue;')
@@ -358,7 +358,7 @@ def _notifications(source):
     source = _replace(source, marker, f'''
     private ArrayList<MessageObject> makuPublicPushes() {{
         ArrayList<MessageObject> rows = new ArrayList<>(pushMessages);
-        rows.removeIf(org.telegram.makugram.MakuSettings.notificationFilter(currentAccount));
+        rows.removeIf(org.telegram.ventrygram.VentrySettings.notificationFilter(currentAccount));
         return rows;
     }}
 
@@ -390,7 +390,7 @@ def _grid_lifecycle(source):
     # The native recycler stays mounted with its scroll state. Only the active ViewPage gets a grid.
     marker = '    private void updateMakuUnreadButton() {'
     code = '''
-    private org.telegram.makugram.MakuDialogs.Dock makuGrid;
+    private org.telegram.ventrygram.VentryDialogs.Dock makuGrid;
     private boolean makuUseList;
     private boolean makuGridResumed;
     private final android.util.SparseIntArray makuGridPosition = new android.util.SparseIntArray();
@@ -424,7 +424,7 @@ def _grid_lifecycle(source):
                 && makuMainUnreadScope() && searchString == null && !inPreviewMode;
         final boolean busy = searching || searchIsShowed || isPaused() || actionBar == null
                 || actionBar.isActionModeShowed() || (filterTabsView != null && filterTabsView.isEditing());
-        if (!org.telegram.makugram.MakuDialogs.wantsGrid(this, currentAccount, makuUseList, scope, busy)) {
+        if (!org.telegram.ventrygram.VentryDialogs.wantsGrid(this, currentAccount, makuUseList, scope, busy)) {
             makuCloseGrid();
             return;
         }
@@ -434,7 +434,7 @@ def _grid_lifecycle(source):
         }
         makuCloseGrid();
         makuGridTab = page.selectedType;
-        makuGrid = org.telegram.makugram.MakuDialogs.install(this,currentAccount,page,page.listView,
+        makuGrid = org.telegram.ventrygram.VentryDialogs.install(this,currentAccount,page,page.listView,
                 page.dialogsType, makuGridTab, makuGridPosition.get(makuGridTab,0),
                 () -> getDialogsArray(currentAccount, page.dialogsType, folderId, false),
                 this::makuListForNow);
@@ -471,21 +471,21 @@ def _temporary_menu(source):
                       '                showItemOptions(true);\n                return true;')
     source = _replace(source, 'final boolean makuPanel = makuMainUnreadScope() && searchString == null;',
         'final boolean makuPanel = !makuShowAll && makuMainUnreadScope() && searchString == null;')
-    marker = '''            io.add(R.drawable.msg_folders, org.telegram.makugram.MakuDialogs.tr("Плитки чатов", "Chat grid"),
-                    () -> org.telegram.makugram.MakuDialogs.grid(this,currentAccount));'''
+    marker = '''            io.add(R.drawable.msg_folders, org.telegram.ventrygram.VentryDialogs.tr("Плитки чатов", "Chat grid"),
+                    () -> org.telegram.ventrygram.VentryDialogs.grid(this,currentAccount));'''
     return _replace(source,marker,'''            io.add(R.drawable.msg_folders, makuGrid == null
-                    ? org.telegram.makugram.MakuDialogs.tr("Плитки чатов", "Chat grid")
-                    : org.telegram.makugram.MakuDialogs.tr("Вернуться к списку", "Show list"), () -> {
+                    ? org.telegram.ventrygram.VentryDialogs.tr("Плитки чатов", "Chat grid")
+                    : org.telegram.ventrygram.VentryDialogs.tr("Вернуться к списку", "Show list"), () -> {
                 if (makuGrid != null) {
                     makuListForNow();
-                } else if (org.telegram.makugram.MakuDialogs.wantsGrid(this,currentAccount,false,true,false)) {
+                } else if (org.telegram.ventrygram.VentryDialogs.wantsGrid(this,currentAccount,false,true,false)) {
                     makuUseList = false;
                     makuScheduleGrid();
                 } else {
-                    org.telegram.makugram.MakuDialogs.grid(this,currentAccount);
+                    org.telegram.ventrygram.VentryDialogs.grid(this,currentAccount);
                 }
             });
-            io.add(R.drawable.ic_ab_other, org.telegram.makugram.MakuDialogs.tr("Полное меню на один раз", "Show full menu once"),
+            io.add(R.drawable.ic_ab_other, org.telegram.ventrygram.VentryDialogs.tr("Полное меню на один раз", "Show full menu once"),
                     () -> AndroidUtilities.runOnUIThread(() -> {
                         if (!isPaused() && optionsItem != null && optionsItem.isShown()
                                 && currentAccount == UserConfig.selectedAccount) showItemOptions(true);

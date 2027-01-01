@@ -34,7 +34,7 @@ class TabsTests(unittest.TestCase):
 CHECK = r"""
     public static void main(String[] args) throws Exception {
         int[] original={1,0,2,3,4,5};
-        SharedPreferences p=MakuSettings.settings;
+        SharedPreferences p=VentrySettings.settings;
         p.settings.put("studioPreset",2);
         Bar bar=new Bar();
         bar.create();

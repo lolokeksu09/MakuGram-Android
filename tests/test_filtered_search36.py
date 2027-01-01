@@ -26,10 +26,10 @@ class SearchProbe {
         long getDialogId(){return peer;}
         int getId(){return id;}
     }
-    static class MakuDialogs {
+    static class VentryDialogs {
         static boolean isSecret(int account,long peer){return peer == -11;}
     }
-    static class MakuSettings {
+    static class VentrySettings {
         static boolean rejectSearch(Object context,int account, MessageObject item) {
             assert account == 1;
             if (item.peer == -13) throw new IllegalStateException("Unreadable settings");
@@ -54,7 +54,7 @@ class SearchProbe {
     final int ventryAccount=1;
     final long ventryOwner=5;
     int requestIndex=3;
-''' + overlay.POLICY.replace('org.telegram.makugram.', '') + '''
+''' + overlay.POLICY.replace('org.telegram.ventrygram.', '') + '''
     static ArrayList<MessageObject> page(MessageObject... items) {return new ArrayList<>(Arrays.asList(items));}
     void run() {
         var p=new VentryCursor();

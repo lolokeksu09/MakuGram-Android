@@ -6,7 +6,7 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-J = ROOT / 'src/org/telegram/makugram'
+J = ROOT / 'src/org/telegram/ventrygram'
 ACTION = (J/'VentryChatActions.java').read_text(encoding="utf-8")
 HOOK = (ROOT/'scripts/chat_actions30.py').read_text(encoding="utf-8")
 
@@ -202,7 +202,7 @@ class Probe {
         boolean hidden(long id){return flag==10;}
         boolean safeForward(MessageObject m){return flag!=11;}
     }
-    static class MakuSettings {
+    static class VentrySettings {
         static boolean shouldConcealMessage(Context c,int a,MessageObject m){return flag==12;}
         static boolean isFullyHiddenIncomingMessage(Context c,int a,MessageObject m){return flag==13;}
         static boolean hideReplyPreview(Context c,int a,MessageObject m){return flag==14;}

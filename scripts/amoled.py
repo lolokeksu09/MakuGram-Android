@@ -2,7 +2,7 @@
 """Consistent AMOLED colors for the application theme and the chat's own provider."""
 from features120 import JAVA, once
 
-STYLE = 'org.telegram.makugram.VentryStyle'
+STYLE = 'org.telegram.ventrygram.VentryStyle'
 # Generate non-boxing lookups. Telegram assigns these keys at runtime.
 ROLES = {
     f'{STYLE}.AMOLED_IN': 'chat_inBubble',
@@ -154,12 +154,12 @@ def chat(source):
 def apply(root):
     # Reload following a return from appearance settings, including a direct deep link.
     activity = root / JAVA / 'ui/ChatActivity.java'
-    mark = '        org.telegram.makugram.VentryTools.rate(chatListView, currentAccount);'
+    mark = '        org.telegram.ventrygram.VentryTools.rate(chatListView, currentAccount);'
     activity.write_text(once(activity.read_text(encoding='utf-8'), mark, mark + f"""
         {STYLE}.activate(currentAccount);
         boolean ventryLocalChanged = false;
         if (themeDelegate != null && parentThemeDelegate == null) {{
-            int local = org.telegram.makugram.VentryChatActions.theme(currentAccount, dialog_id);
+            int local = org.telegram.ventrygram.VentryChatActions.theme(currentAccount, dialog_id);
             ventryLocalChanged = themeDelegate.ventryPreset != local;
             themeDelegate.ventryPreset = local;
         }}

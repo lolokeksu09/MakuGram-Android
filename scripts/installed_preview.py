@@ -10,7 +10,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from signature_fixture import reproduce
-from ventry_build import CERT, VERSION
+from ventry_build import CERT
 from emulator_smoke import adb, shell, wait_for, foreground, PREVIEW_PACKAGE
 
 
@@ -104,7 +104,7 @@ if __name__ == '__main__':
             and os.environ.get('GITHUB_REF') == 'refs/heads/port/026-forward-without-author', 'Isolated CI only')
     pair = json.loads(Path('quality/arm64-preview.json').read_text())
     require(len(pair) == 2 and all(entry['package'] == PREVIEW_PACKAGE for entry in pair)
-            and pair[0]['version'] == '3.0.0' and pair[1]['version'] == VERSION
+            and pair[0]['version'] == '3.0.0' and pair[1]['version'] == '3.0.1'
             and pair[0]['signed_sha256'] == '7d64ae256d89c67344b150def2bb41ac43852c08e3f58cdba425c79f93beac90'
             and pair[0]['revision'] != pair[1]['revision']
             and [entry['name'] for entry in pair] == ['MakuGram-Preview.apk', 'MakuGram-Preview.apk']

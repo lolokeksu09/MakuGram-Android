@@ -9,16 +9,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import author120
 
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 
 class AuthorTest(unittest.TestCase):
     def test_scoped_search_and_dates(self):
         period = author120.period((SRC / 'NewbiePeriod.java').read_text(encoding="utf-8"))
-        settings = author120.settings((SRC / 'MakuSettings.java').read_text(encoding="utf-8"))
+        settings = author120.settings((SRC / 'VentrySettings.java').read_text(encoding="utf-8"))
         start = settings.index('        if (chat.megagroup) {', settings.index('// Conflicting records'))
         cache = settings[start:settings.index('        if (!found && joined == 0', start)]
-        java = '''package org.telegram.makugram;
+        java = '''package org.telegram.ventrygram;
 
 public class AuthorCheck {
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }
@@ -102,19 +102,19 @@ public class AuthorCheck {
                 (Path(work) / (name + '.java')).write_text(src, encoding="utf-8")
             subprocess.run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', work,
                             'AuthorCheck.java', 'NewbiePeriod.java'], cwd=work, check=True)
-            subprocess.run(['java', '-cp', work, 'org.telegram.makugram.AuthorCheck'], check=True)
+            subprocess.run(['java', '-cp', work, 'org.telegram.ventrygram.AuthorCheck'], check=True)
 
     def test_ordinary_members_only(self):
-        settings = author120.settings((SRC / 'MakuSettings.java').read_text(encoding='utf-8'))
+        settings = author120.settings((SRC / 'VentrySettings.java').read_text(encoding='utf-8'))
         method = settings[settings.index('private static int membershipDate('):settings.index('/** Only optional outgoing')]
         for guard in ['TLRPC.TL_channelParticipant && !member.left', 'member.peer.user_id == user',
                       'full.participants_hidden', 'UserConfig.selectedAccount', 'getClientUserId() != owner',
-                      'MakuDialogs.isSecret(', 'streamerForAccount(', 'RECENT_MEMBERS.resolve(',
+                      'VentryDialogs.isSecret(', 'streamerForAccount(', 'RECENT_MEMBERS.resolve(',
                       'NewbiePeriod.isNewbie(joined, message.messageOwner.date, now,']:
             self.assertIn(guard, method)
         for banned in ['sendRequest(', 'TL_channelParticipantAdmin', 'putLong(', 'currentTimeMillis(']:
             self.assertNotIn(banned, method)
-        labels = author120.labels((SRC / 'MakuSettingsActivity.java').read_text(encoding="utf-8"))
+        labels = author120.labels((SRC / 'VentrySettingsActivity.java').read_text(encoding="utf-8"))
         self.assertIn('In a topic, results stay within that topic.', labels)
 
     def test_incompatible_overlay_rejected(self):

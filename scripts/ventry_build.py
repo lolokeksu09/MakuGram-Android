@@ -4,9 +4,9 @@ import sys
 import re
 
 # Use the same version on the About page and in the standalone package.
-_RELEASE = Path(__file__).resolve().parents[1] / "src/org/telegram/makugram/VentryRelease.java"
+_RELEASE = Path(__file__).resolve().parents[1] / "src/org/telegram/ventrygram/VentryRelease.java"
 _PART = r'(?:0|[1-9][0-9]{0,8})'
-VERSION, = re.findall(rf'(?m)^    static final String VERSION = "({_PART}[.]{_PART}(?:[.]{_PART})?)";$', _RELEASE.read_text())
+VERSION, = re.findall(rf'(?m)^    static final String VERSION = "([1-9][0-9]{{0,8}}[.]{_PART}(?:[.]{_PART})?v)";$', _RELEASE.read_text())
 APP = "dev.ventry.gram"
 CERT = "359c0e70b962ae19bf8b0866c4aaf14ed9d791806a3e44f97d2d1d34e7b4488e"
 

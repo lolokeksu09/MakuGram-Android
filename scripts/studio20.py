@@ -4,7 +4,7 @@ import re
 
 from features120 import JAVA, once
 
-STYLE = 'org.telegram.makugram.VentryStyle'
+STYLE = 'org.telegram.ventrygram.VentryStyle'
 # Roles are in VentryStyle.palette order. No blanket tint on avatar, warning or service icons.
 GROUPS = (
     "windowBackgroundWhite actionBarDefault",
@@ -52,8 +52,8 @@ def theme(source):
 
 
 def dialogs(source):
-    anchor = '        org.telegram.makugram.VentryStyle.activate(currentAccount);\n        if (viewPages != null) for (ViewPage ventryPage : viewPages) {'
-    return once(source, anchor, '''        org.telegram.makugram.VentryStyle.activate(currentAccount);
+    anchor = '        org.telegram.ventrygram.VentryStyle.activate(currentAccount);\n        if (viewPages != null) for (ViewPage ventryPage : viewPages) {'
+    return once(source, anchor, '''        org.telegram.ventrygram.VentryStyle.activate(currentAccount);
         final boolean studioRefresh = Theme.refreshVentryStyleIfChanged();
         if (viewPages != null) for (ViewPage ventryPage : viewPages) {
             if (studioRefresh && ventryPage != null && ventryPage.listView != null) {
@@ -76,7 +76,7 @@ def cell(source):
     source = once(source, 'avatarRadius = dp(ventryPinTint != 0 ? 17 : 28);',
                   f'avatarRadius = dp(ventryPinTint != 0 ? {STYLE}.radius(currentAccount, 17) : 28);')
     anchor = '''        if (makuCompactLayout) {
-            final int size = dp(org.telegram.makugram.CompactDialogPolicy.avatarDp(useForceThreeLines || SharedConfig.useThreeLinesLayout));'''
+            final int size = dp(org.telegram.ventrygram.CompactDialogPolicy.avatarDp(useForceThreeLines || SharedConfig.useThreeLinesLayout));'''
     source = once(source, anchor, '''        if (!makuCompactLayout && ventryDiameter > 0 && ventryRegularAvatar && !isTopic
                 && customDialog == null && !isFolderCell()) {
             float inset = (storyParams.originalAvatarRect.width() - dp(ventryDiameter)) / 2f;

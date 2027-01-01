@@ -15,9 +15,9 @@ work=$(mktemp -d "$RUNNER_TEMP/welcome.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/classes" "$work/dex"
 # Only the disposable test package includes the offline feed fixtures.
-mapfile -t roots < <(find "$RUNNER_TEMP/telegram/TMessagesProj/build/intermediates/javac" -path '*/org/telegram/makugram/VentryFeed.class' -type f)
+mapfile -t roots < <(find "$RUNNER_TEMP/telegram/TMessagesProj/build/intermediates/javac" -path '*/org/telegram/ventrygram/VentryFeed.class' -type f)
 [[ ${#roots[@]} == 1 ]]
-classes=${roots[0]%/org/telegram/makugram/VentryFeed.class}
+classes=${roots[0]%/org/telegram/ventrygram/VentryFeed.class}
 javac --release 17 -encoding UTF-8 -proc:none -cp "$sdk:$classes" -d "$work/classes" tests/offline/{WelcomeCheck,FeedCheck}.java
 jar cf "$work/tests.jar" -C "$work/classes" .
 "$tools/d8" --min-api 35 --lib "$sdk" --output "$work/dex" "$work/tests.jar"

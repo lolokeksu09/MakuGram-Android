@@ -4,7 +4,7 @@ import tempfile
 import subprocess
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / "src/org/telegram/makugram"
+SRC = Path(__file__).resolve().parents[1] / "src/org/telegram/ventrygram"
 
 
 class WelcomeTest(unittest.TestCase):
@@ -12,7 +12,7 @@ class WelcomeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             probe = Path(work) / "Probe.java"
             probe.write_text('''
-import org.telegram.makugram.VentryWelcome;
+import org.telegram.ventrygram.VentryWelcome;
 public class Probe {
     public static void main(String[] args) {
         for (boolean ru : new boolean[]{true, false}) {

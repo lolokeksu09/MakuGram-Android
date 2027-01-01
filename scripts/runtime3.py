@@ -2,26 +2,26 @@
 from features120 import JAVA, once
 
 VIEWS = {
-    'ChatActivity': 'org.telegram.makugram.VentryTools.rate(chatListView, currentAccount);',
-    'ProfileActivity': 'org.telegram.makugram.VentryTools.rate(listView, currentAccount);',
+    'ChatActivity': 'org.telegram.ventrygram.VentryTools.rate(chatListView, currentAccount);',
+    'ProfileActivity': 'org.telegram.ventrygram.VentryTools.rate(listView, currentAccount);',
     'DialogsActivity': ('if (viewPages != null) for (ViewPage ventryPage : viewPages) {\n'
-                        '            if (ventryPage != null) org.telegram.makugram.VentryTools.rate(ventryPage.listView, currentAccount);\n'
+                        '            if (ventryPage != null) org.telegram.ventrygram.VentryTools.rate(ventryPage.listView, currentAccount);\n'
                         '        }')
 }
 
 
 def patch(source, target):
     anchor = '    public void onResume() {\n        super.onResume();'
-    activate = '\n        org.telegram.makugram.VentryStyle.activate(currentAccount);'
+    activate = '\n        org.telegram.ventrygram.VentryStyle.activate(currentAccount);'
     if target == 'DialogsActivity' and anchor + activate in source:
         anchor += activate
-    if 'org.telegram.makugram.VentryTools.rate(' in source:
+    if 'org.telegram.ventrygram.VentryTools.rate(' in source:
         raise ValueError('Frame rate hook applied twice')
     return once(source, anchor, anchor + '\n        ' + VIEWS[target])
 
 
 def power(source, target):
-    tools = 'org.telegram.makugram.VentryTools.'
+    tools = 'org.telegram.ventrygram.VentryTools.'
     if target == 'ChatActivity':
         watch = tools + 'watchScreen(this, chatMode == MODE_DEFAULT && !isInPreviewMode(), chatListView);'
     elif target == 'ProfileActivity':
@@ -32,7 +32,7 @@ def power(source, target):
             for (int i = 0; i < viewPages.length; i++) {
                 if (viewPages[i] != null) ventryLists[i] = viewPages[i].listView;
             }
-            org.telegram.makugram.VentryTools.watchScreen(this, false, ventryLists);
+            org.telegram.ventrygram.VentryTools.watchScreen(this, false, ventryLists);
         }"""
     source = once(source, VIEWS[target], VIEWS[target] + '\n        ' + watch)
     for callback in ('onPause', 'onFragmentDestroy'):

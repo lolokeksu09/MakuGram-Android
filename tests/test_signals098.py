@@ -12,7 +12,7 @@ import signals098
 
 
 FIXTURE = '''
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.util.*;
 class UserConfig {
     static int selectedAccount;
@@ -247,7 +247,7 @@ class SignalTests(unittest.TestCase):
             subprocess.run(['javac', '--release', '17', '-d', work, str(path)], check=True)
             for name in ('Emoji', 'Location'):
                 with self.subTest(name=name):
-                    subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.' + name], check=True)
+                    subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.' + name], check=True)
 
     def test_missing_or_ambiguous_upstream(self):
         for edit, source, needle in (

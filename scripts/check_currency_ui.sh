@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a standalone fixture. It has no network permission or access to MakuGram data.
+# Build a standalone fixture. It has no network permission or access to VentryGram data.
 set -euo pipefail
 : "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
 work=$(mktemp -d "$RUNNER_TEMP/currency-ui.XXXXXXXX")
@@ -29,7 +29,7 @@ class SealFixture {
         random.nextBytes(nonce);
         String literal = Arrays.toString(key).replace('[', '{').replace(']', '}');
         Files.writeString(Path.of("VentryBuildMaterial.java"),
-                "package org.telegram.makugram; public final class VentryBuildMaterial {"
+                "package org.telegram.ventrygram; public final class VentryBuildMaterial {"
                 + "public static byte[] key(){return new byte[]" + literal + ";}}");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
@@ -45,15 +45,15 @@ class SealFixture {
 JAVA
 (cd "$work" && java SealFixture.java)
 javac --release 17 -encoding UTF-8 -cp "$sdk" -d "$work/classes" \
-  src/org/telegram/makugram/{VentryBackupData,VentryShortcuts,VentryTuning,HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity,DesktopOptions,UpdatePackage,PortPolicy,QuoteBoard,TelegramAppConfig}.java \
-  src/org/telegram/makugram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan,Source}.java \
-  tests/org/telegram/makugram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java \
+  src/org/telegram/ventrygram/{VentryBackupData,VentryShortcuts,VentryTuning,HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity,DesktopOptions,UpdatePackage,PortPolicy,QuoteBoard,TelegramAppConfig}.java \
+  src/org/telegram/ventrygram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan,Source}.java \
+  tests/org/telegram/ventrygram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java \
   tests/currency-ui/*.java
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$tools/d8" --min-api 34 --lib "$sdk" --output "$work/dex" "$work/classes.jar"
 # Match owner packaging: only the updated APK has the extra DEX and encrypted data.
 javac --release 17 -d "$work/material" "$work/VentryBuildMaterial.java"
-"$tools/d8" --min-api 34 --lib "$sdk" --output "$work/material" "$work/material/org/telegram/makugram/VentryBuildMaterial.class"
+"$tools/d8" --min-api 34 --lib "$sdk" --output "$work/material" "$work/material/org/telegram/ventrygram/VentryBuildMaterial.class"
 mv "$work/material/classes.dex" "$work/classes2.dex"
 # The old fixture contains the new signed fixture so we can exercise the real archive reader.
 for version in 102 101; do
@@ -84,9 +84,9 @@ device=(adb -s "$serial")
 "${device[@]}" shell input keyevent 82
 check_upgrade() {
   local stage=$1 expected="${2:-PASS $1}"
-  "${device[@]}" shell am start -W -n dev.ventry.currencycheck/org.telegram.makugram.UpgradeCheck --es stage "$stage"
+  "${device[@]}" shell am start -W -n dev.ventry.currencycheck/org.telegram.ventrygram.UpgradeCheck --es stage "$stage"
   for i in {1..20}; do
-    "${device[@]}" logcat -d -s MakuUpgrade:I AndroidRuntime:E > "$work/upgrade.log"
+    "${device[@]}" logcat -d -s VentryUpgrade:I AndroidRuntime:E > "$work/upgrade.log"
     if grep -Eq 'FAIL |FATAL EXCEPTION' "$work/upgrade.log"; then break; fi
     if grep -Fq "$expected" "$work/upgrade.log"; then cat "$work/upgrade.log"; return 0; fi
     sleep 1
@@ -102,9 +102,9 @@ check_upgrade upgrade
 check_upgrade upgrade "Verified reopened upgrade version=102"
 "${device[@]}" shell am force-stop dev.ventry.currencycheck
 check_upgrade restart
-"${device[@]}" shell am start -W -n dev.ventry.currencycheck/org.telegram.makugram.CurrencyUiCheck
+"${device[@]}" shell am start -W -n dev.ventry.currencycheck/org.telegram.ventrygram.CurrencyUiCheck
 for i in {1..50}; do
-  "${device[@]}" logcat -d -s MakuCurrencyCheck:I MakuUpgrade:I AndroidRuntime:E > "$work/log"
+  "${device[@]}" logcat -d -s VentryCurrencyCheck:I VentryUpgrade:I AndroidRuntime:E > "$work/log"
   if grep -Eq 'FAIL |FATAL EXCEPTION' "$work/log"; then break; fi
   if grep -Fq 'PASS spans picker cache copy cancellation' "$work/log"; then
     grep -Fq 'PASS identical edit, new picker, return and deletion' "$work/log"

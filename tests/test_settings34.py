@@ -6,11 +6,11 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 class Settings34(unittest.TestCase):
     def test_sections_and_old_pins(self):
-        src = (SRC / 'MakuSettingsActivity.java').read_text()
+        src = (SRC / 'VentrySettingsActivity.java').read_text()
         home = src[src.index('group(tr("Закреплено"'):src.index('loadPins(prefs);')]
         groups = home.split('group(tr(')[2:]
         expected = [['GHOST','STREAMER','VAULT','HIDDEN_DIALOGS','PRIVACY'],
@@ -31,18 +31,18 @@ class Settings34(unittest.TestCase):
             probe.write_text(PROBE)
             subprocess.run(['javac','--release','17','-encoding','UTF-8','-d',work,probe]+
                 [SRC/(name+'.java') for name in ('SettingsCategorySearch','VentrySearch','VentryShortcuts','VentryBackupData')], check=True)
-            subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Settings34Probe'], check=True)
+            subprocess.run(['java','-ea','-cp',work,'org.telegram.ventrygram.Settings34Probe'], check=True)
 
     def test_currency_result_tags_in_android_probe(self):
         # Exercise the actual row tag expression and index. Keep the offline
         # Android check tied to both specific actions, even when a label repeats.
-        ui = (SRC / 'MakuSettingsActivity.java').read_text()
+        ui = (SRC / 'VentrySettingsActivity.java').read_text()
         expression = re.search(r'label\.setTag\(("v3-hit-".*?)\);', ui).group(1)
         device = (ROOT / 'tests/offline/PrivacyCheck.java').read_text()
         currency = device.split('search.setText("Конвертер валют");')[1].split('"-search".equals')[0]
         tags = re.findall(r'findViewWithTag\("(v3-hit-[^"]+)"\)', currency)
         self.assertEqual(len(tags), 2)
-        java = """package org.telegram.makugram;
+        java = """package org.telegram.ventrygram;
 class ResultTags {
     enum Page { MESSAGES, CONTEXT }
     public static void main(String[] args) {
@@ -63,11 +63,11 @@ class ResultTags {
             probe.write_text(java)
             subprocess.run(['javac','--release','17','-d',work,probe,SRC/'SettingsCategorySearch.java',
                             SRC/'VentrySearch.java'],check=True)
-            subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.ResultTags',*tags],check=True)
+            subprocess.run(['java','-ea','-cp',work,'org.telegram.ventrygram.ResultTags',*tags],check=True)
 
     def test_history_status_row(self):
         # Compile the actual row against the host signature and require a non-heading status.
-        host=(SRC/'MakuSettingsActivity.java').read_text()
+        host=(SRC/'VentrySettingsActivity.java').read_text()
         actions=(SRC/'VentryChatActions.java').read_text()
         signature=re.search(r'TextView label\([^)]+\)',host).group()
         row=re.search(r'page\.label\(editSummary\(page\).*?;',actions).group()
@@ -96,7 +96,7 @@ class ResultTags {
         self.assertIn('summary.setText(editSummary(page))', actions)
 
     def test_independent_saves(self):
-        src=(SRC/'MakuSettingsActivity.java').read_text()
+        src=(SRC/'VentrySettingsActivity.java').read_text()
         currency=src.split('button(tr("Сохранить валюты",',1)[1].split('}).setTag("save-',1)[0]
         rules=src.split('button(tr("Сохранить правила",',1)[1].split('}).setTag("save-',1)[0]
         for body,key,validation,field in [(currency,'currencyConverterTargets','validatedTargets','currencyTargets'),
@@ -109,7 +109,7 @@ class ResultTags {
         self.assertNotIn('currencyTargets',rules)
 
 PROBE = r"""
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.util.*;
 import java.io.*;
 class Settings34Probe {

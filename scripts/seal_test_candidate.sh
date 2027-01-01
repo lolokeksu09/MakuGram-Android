@@ -18,7 +18,7 @@ case "${1:-}" in
     probe=$(mktemp -d "$RUNNER_TEMP/maku-age-test.XXXXXX")
     trap 'rm -rf -- "$probe"' EXIT
     ssh-keygen -q -t ed25519 -N '' -f "$probe/identity"
-    printf 'MakuGram encryption fixture\n' > "$probe/plain"
+    printf 'VentryGram encryption fixture\n' > "$probe/plain"
     age -R "$probe/identity.pub" -o "$probe/cipher.age" "$probe/plain"
     age -d -i "$probe/identity" -o "$probe/decoded" "$probe/cipher.age"
     cmp "$probe/plain" "$probe/decoded"

@@ -4,10 +4,10 @@
 
 | Раздел | С чего начать | Примеры проверок |
 | --- | --- | --- |
-| Ленты каналов | [VentryFeed](org/telegram/makugram/VentryFeed.java) и [LoadedDialogs](org/telegram/makugram/LoadedDialogs.java) | [Загрузка подписок](../tests/test_feed_loading.py) |
-| Поиск настроек | [VentrySearch](org/telegram/makugram/VentrySearch.java) | [Переходы к настройкам](../tests/test_settings_routes.py) |
-| Темы чатов | [VentryStudio](org/telegram/makugram/VentryStudio.java) | [Цвета и черновики](../tests/test_studio33.py) |
-| Защита чатов | [VentryVault](org/telegram/makugram/VentryVault.java) | [Блокировка и смена аккаунта](../tests/test_vault20.py) |
-| Обновления | [VentryRelease](org/telegram/makugram/VentryRelease.java) | [Версии и совместимость APK](../tests/test_ventry_release.py) |
+| Ленты каналов | [VentryFeed](org/telegram/ventrygram/VentryFeed.java) и [LoadedDialogs](org/telegram/ventrygram/LoadedDialogs.java) | [Загрузка подписок](../tests/test_feed_loading.py) |
+| Поиск настроек | [VentrySearch](org/telegram/ventrygram/VentrySearch.java) | [Переходы к настройкам](../tests/test_settings_routes.py) |
+| Темы чатов | [VentryStudio](org/telegram/ventrygram/VentryStudio.java) | [Цвета и черновики](../tests/test_studio33.py) |
+| Защита чатов | [VentryVault](org/telegram/ventrygram/VentryVault.java) | [Блокировка и смена аккаунта](../tests/test_vault20.py) |
+| Обновления | [VentryRelease](org/telegram/ventrygram/VentryRelease.java) | [Версии и совместимость APK](../tests/test_ventry_release.py) |
 
 [Сборка и запуск тестов](../docs/BUILD.md) · [Ресурсы интерфейса](../resources) · [Критерии приёмки](../quality/README.md)

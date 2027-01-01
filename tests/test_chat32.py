@@ -5,7 +5,7 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-J = ROOT / 'src/org/telegram/makugram'
+J = ROOT / 'src/org/telegram/ventrygram'
 ACTION = (J/'VentryChatActions.java').read_text(encoding="utf-8")
 
 

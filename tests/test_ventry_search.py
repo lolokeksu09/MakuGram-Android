@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 
 class VentrySearchTest(unittest.TestCase):
@@ -26,20 +26,20 @@ class VentrySearchTest(unittest.TestCase):
             matrix.write_text(''.join('\t'.join(entry) + '\n' for entry in entries), encoding='utf-8')
             subprocess.run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', work,
                             str(SRC / 'SettingsCategorySearch.java'), str(SRC / 'VentrySearch.java'),
-                            str(ROOT / 'tests/org/telegram/makugram/SettingsCategorySearchTest.java'),
+                            str(ROOT / 'tests/org/telegram/ventrygram/SettingsCategorySearchTest.java'),
                             str(probe)], check=True)
             for main in ('SettingsCategorySearchTest', 'Probe'):
-                subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.' + main, str(matrix)], check=True)
+                subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.' + main, str(matrix)], check=True)
 
     def test_all_persistent_switches_indexed(self):
         index = (SRC / 'VentrySearch.java').read_text(encoding='utf-8')
-        source = (SRC / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        source = (SRC / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         pages = set(re.search(r'enum Page\s*\{([^}]+)', source).group(1).replace(',', ' ').split())
         rows = re.findall(r'new Entry\("([^"]+)", "([^"]+)", "([^"]+)"(?:, "[^"]+")?\)', index)
         self.assertEqual(len(rows), len(set(rows)))
         self.assertFalse(set(page for page, _, _ in rows) - pages)
         labels = {(ru, en) for _, ru, en in rows}
-        source += (SRC / 'MakuDialogs.java').read_text(encoding='utf-8')
+        source += (SRC / 'VentryDialogs.java').read_text(encoding='utf-8')
         source += (SRC / 'VentryTools.java').read_text(encoding='utf-8')
         pattern = (r'(?:toggle\(tr\(|instant\("\w+",\s*(?:true|false),\s*|typingTitle = tr\('
                    r'|styleOption\(prefs, "\w+", |option\([A-Z]+, |check\(list, "\w+", tr\()'
@@ -49,7 +49,7 @@ class VentrySearchTest(unittest.TestCase):
         self.assertFalse(switches - labels, switches - labels)
 
     def test_quick_actions_wiring(self):
-        src = (SRC / 'MakuDialogs.java').read_text(encoding='utf-8')
+        src = (SRC / 'VentryDialogs.java').read_text(encoding='utf-8')
         for anchor in ('this::quickActions', 'VentryProfiles.apply(account, owner, key)',
                        'VentryProfiles.timer(account, owner, 30)', 'VentryProfiles.timer(account, owner, 0)',
                        'deadline == VentryProfiles.deadline(account, owner)', 'this::refresh, "DOWNLOADS"',
@@ -61,7 +61,7 @@ class VentrySearchTest(unittest.TestCase):
 
 
 PROBE = r"""
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 
 class Probe {
     static void first(String query, boolean ru, String section, String label) {
@@ -104,7 +104,9 @@ class Probe {
         assert "studio-nav-icons".equals(VentrySearch.hits("Значки панели", true).get(0)[2]);
         assert "v32-pin-policy".equals(VentrySearch.hits("Vault PIN", true).get(0)[2]);
         first("умные папки", false, "FEEDS", "Smart folders");
-        first("История версий", false, "HISTORY", "Version history");
+        first("История версий", false, "HISTORY", "Current release");
+        first("Version history", true, "HISTORY", "Текущая версия");
+        first("Текущая версия", false, "HISTORY", "Current release");
         first("сброс настроек", false, "BACKUP", "Reset settings");
         first("quick switch", true, "BACKUP", "Переключить набор");
         first("Message gap", true, "STUDIO", "Интервал сообщений");

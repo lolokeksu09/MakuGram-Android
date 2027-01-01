@@ -4,7 +4,7 @@ import tempfile
 import subprocess
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class VentryProfilesTest(unittest.TestCase):
@@ -70,7 +70,7 @@ class SharedPreferences {
         void apply(){delta.forEach((k,v)->{if(v==null)data.remove(k);else data.put(k,v);});}
     }
 }
-class MakuSettingsActivity{
+class VentrySettingsActivity{
     int getCurrentAccount(){return 0;}
     View content=new View();
     Map<String,Runnable> buttons=new HashMap<>();
@@ -88,7 +88,7 @@ class MakuSettingsActivity{
     int refresh;
     void refreshV3State(){refresh++;}
 }
-class MakuSettings {
+class VentrySettings {
     static SharedPreferences a=new SharedPreferences(),b=new SharedPreferences();
     static SharedPreferences prefs(Context context,long id) {
         SharedPreferences p=id==101?a:b;
@@ -132,7 +132,7 @@ public class Probe {
         for(boolean quick:new boolean[]{false,true})for(boolean normal:new boolean[]{false,true}){
             p.data.clear();
             assert preset("streamer") && timer(15);
-            MakuSettingsActivity ui=new MakuSettingsActivity();
+            VentrySettingsActivity ui=new VentrySettingsActivity();
             Map<String,Object> before=new HashMap<>(p.data);
             int notices=NotificationsController.changes;
             Runnable tap;
@@ -160,11 +160,11 @@ public class Probe {
         p.data.clear();
     }
     public static void main(String[] args) {
-        SharedPreferences p=MakuSettings.a;
+        SharedPreferences p=VentrySettings.a;
         confirmExit(p);
         assert !VentryProfiles.timer(1,202,15) && !VentryProfiles.apply(0,202,"streamer");
         assert !timer(-1) && !timer(55) && !preset("new") && p.data.isEmpty();
-        MakuSettingsActivity ui=new MakuSettingsActivity();
+        VentrySettingsActivity ui=new VentrySettingsActivity();
         VentryProfiles.watch(ui);
         for (int mask=0;mask<=15;mask++) for(boolean stream:new boolean[]{false,true})
         for(boolean typing:new boolean[]{false,true}) {
@@ -208,7 +208,7 @@ public class Probe {
         AndroidUtilities.tasks.clear();
         DesktopOptions.setMask(p,3);
         assert timer(30) && preset("streamer") && timer(15) && timer(0) && preset("normal");
-        assert DesktopOptions.mask(p)==3 && MakuSettings.b.data.isEmpty();
+        assert DesktopOptions.mask(p)==3 && VentrySettings.b.data.isEmpty();
         assert timer(15);
         Port120.first=999;
         stale=AndroidUtilities.tasks.remove(0);
@@ -217,7 +217,7 @@ public class Probe {
         Port120.first=101;
         UserConfig.selectedAccount=1;
         expire(p);
-        assert DesktopOptions.mask(p)==3 && MakuSettings.b.data.isEmpty() && ui.refresh==64;
+        assert DesktopOptions.mask(p)==3 && VentrySettings.b.data.isEmpty() && ui.refresh==64;
         UserConfig.selectedAccount=0;
         // An incomplete persisted timer cannot relax Ghost or spin on every read.
         for(int variant=0;variant<4;variant++) {

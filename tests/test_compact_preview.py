@@ -19,33 +19,33 @@ class CompactPreviewTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             probe = Path(work) / 'Cell.java'
             probe.write_text(rendered, encoding='utf-8')
-            policy = ROOT / 'src/org/telegram/makugram/CompactDialogPolicy.java'
+            policy = ROOT / 'src/org/telegram/ventrygram/CompactDialogPolicy.java'
             subprocess.run(['javac', '--release', '17', '-d', work, policy, probe], check=True)
-            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.Cell'], check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.Cell'], check=True)
 
     def test_studio_retains_second_line(self):
-        java = (ROOT / 'src/org/telegram/makugram/VentryStudio.java').read_text()
+        java = (ROOT / 'src/org/telegram/ventrygram/VentryStudio.java').read_text()
         self.assertNotIn('snippets[i].setVisibility(draft.density == 0 ? VISIBLE : GONE)', java)
         self.assertIn('copy(message, 14, false', java)
 
 
 FIXTURE = """
-package org.telegram.makugram;
-class MakuSettings {
+package org.telegram.ventrygram;
+class VentrySettings {
     static int mode;
     static boolean streamerForAccount(Object c,int a){return mode==1;}
     static boolean shouldConcealMessage(Object c,int a,Message m){return mode==2;}
     static boolean isFullyHiddenIncomingMessage(Object c,int a,Message m){return mode==3;}
     static boolean hideOrdinaryHistoryMessage(Object c,int a,boolean group,Message m){return group && mode==4;}
 }
-class MakuDialogs { static boolean isSecret(int a,long id){return MakuSettings.mode==5;} }
-class Message { boolean isSecretMedia(){return MakuSettings.mode==6;} }
+class VentryDialogs { static boolean isSecret(int a,long id){return VentrySettings.mode==5;} }
+class Message { boolean isSecretMedia(){return VentrySettings.mode==6;} }
 class SharedConfig { static boolean useThreeLinesLayout; }
 class Cell {
     int currentAccount, currentDialogFolderId, currentDialogCommunityId;
     long currentDialogId=-33;
     boolean makuCompactLayout=true, makuCompactLayoutDirty, isDialogCell=true, useForceThreeLines;
-    boolean makuMaskedDialogUser(){return MakuSettings.mode==7;}
+    boolean makuMaskedDialogUser(){return VentrySettings.mode==7;}
     Message message=new Message();
     Object getContext(){return this;}
     Object encryptedChat, messageLayout=new Object(), messageNameString;
@@ -131,13 +131,13 @@ class Cell {
         assert c.draw().equals("typing");
         c.typingProgres=0;
         for(int i=1;i<=7;i++) {
-            MakuSettings.mode=i;
+            VentrySettings.mode=i;
             c.buildLayout();
             assert c.draw().isEmpty():i;
             c.typingProgres=1;
             assert c.draw().isEmpty():i;
             c.typingProgres=0;
-            MakuSettings.mode=0;
+            VentrySettings.mode=0;
             c.buildLayout();
             assert c.draw().equals("previewthumb"):i;
         }

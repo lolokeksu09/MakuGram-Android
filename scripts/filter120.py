@@ -2,7 +2,7 @@
 from pathlib import Path
 
 JAVA = Path("TMessagesProj/src/main/java/org/telegram")
-M = "org.telegram.makugram.MakuSettings."
+M = "org.telegram.ventrygram.VentrySettings."
 
 
 def change(s, before, after, count=1):
@@ -31,7 +31,7 @@ def settings(s):
         long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
         if (owner <= 0 || org.telegram.messenger.DialogObject.isEncryptedDialog(message.getDialogId())) return false;
         long did = message.getDialogId(), author = message.getFromChatId();
-        if (MakuDialogs.isSecret(account, did) || hiddenDialogs(context, owner).contains(did)) return true;
+        if (VentryDialogs.isSecret(account, did) || hiddenDialogs(context, owner).contains(did)) return true;
         HiddenUsers full = activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL);
         if (matchesHiddenPeer(full, account, owner, did) || matchesHiddenPeer(full, account, owner, author)) return true;
         if (!full.entries().isEmpty() && containsHiddenMention(full, account, owner,
@@ -72,7 +72,7 @@ def chat(s):
             return (chatMode == MODE_DEFAULT || chatMode == MODE_SEARCH) && !isFrozen && !inPreviewMode
                     && currentEncryptedChat == null && message != null && message.messageOwner != null
                     && message.contentType == ChatItemType.MESSAGE && getValidGroupedMessage(message) == null && !isReport()
-                    && org.telegram.makugram.MakuSettings.rejectRow(mContext, currentAccount, message, isFiltered || chatMode == MODE_SEARCH);''' + s[end:]
+                    && org.telegram.ventrygram.VentrySettings.rejectRow(mContext, currentAccount, message, isFiltered || chatMode == MODE_SEARCH);''' + s[end:]
     anchor = '        public boolean makuCurrencyLinks(MessageObject message) {'
     s = change(s, anchor, '''        public boolean makuBlockAlbum(MessageObject message, MessageObject.GroupedMessages group) {
             return makuRejectAlbum(message, group);
@@ -90,7 +90,7 @@ def chat(s):
         for (MessageObject part : group.messages) {
             if (part != null && part.messageOwner != null && part.currentAccount == currentAccount
                     && part.getDialogId() == message.getDialogId() && part.getGroupId() == message.getGroupId()
-                    && org.telegram.makugram.MakuSettings.rejectRow(getContext(), currentAccount, part, search)) return true;
+                    && org.telegram.ventrygram.VentrySettings.rejectRow(getContext(), currentAccount, part, search)) return true;
         }
         return false;
     }
@@ -135,24 +135,24 @@ def grid(s):
     a = '        if (currentMessageObject != messageObject) makuGalleryRevealed = null;'
     s = change(s, a, a + """
         makuGalleryRejected = makuGalleryEnabled && messageObject != null
-                && org.telegram.makugram.MakuSettings.rejectRow(getContext(), currentAccount, messageObject, false);
+                && org.telegram.ventrygram.VentrySettings.rejectRow(getContext(), currentAccount, messageObject, false);
         if (makuGalleryRejected) makuGalleryRevealed = null;""")
     return change(s, 'return ' + M + 'galleryConcealment(getContext(), currentAccount, currentMessageObject);',
                   'return makuGalleryRejected ? 2 : ' + M + 'tileConcealment(getContext(), currentAccount, currentMessageObject);')
 
 
 def shared(s):
-    i = s.index('        private org.telegram.makugram.HiddenUsers.ViewState makuMediaState;')
-    j = s.index('            searchResult = org.telegram.makugram.HiddenUsers.project(makuRawLocal, show);', i)
+    i = s.index('        private org.telegram.ventrygram.HiddenUsers.ViewState makuMediaState;')
+    j = s.index('            searchResult = org.telegram.ventrygram.HiddenUsers.project(makuRawLocal, show);', i)
     s = s[:i] + """        private void makuProjectMediaSearch() {
             int account = profileActivity.getCurrentAccount();
             java.util.function.Predicate<MessageObject> show = message ->
-                !org.telegram.makugram.MakuSettings.rejectSearch(mContext, account, message);
+                !org.telegram.ventrygram.VentrySettings.rejectSearch(mContext, account, message);
 """ + s[j:]
-    s = change(s, '            makuMediaState = org.telegram.makugram.MakuSettings.hiddenViewState(mContext, account);\n', '')
+    s = change(s, '            makuMediaState = org.telegram.ventrygram.VentrySettings.hiddenViewState(mContext, account);\n', '')
     # Block lists, legacy search filters and local folders can change without altering the spam object.
-    return change(s, '''            org.telegram.makugram.HiddenUsers.ViewState next = org.telegram.makugram.MakuSettings.hiddenViewState(mContext, profileActivity.getCurrentAccount());
-            org.telegram.makugram.SpamFilter spam = org.telegram.makugram.MakuSettings.searchFilter(mContext, profileActivity.getUserConfig().getClientUserId());
+    return change(s, '''            org.telegram.ventrygram.HiddenUsers.ViewState next = org.telegram.ventrygram.VentrySettings.hiddenViewState(mContext, profileActivity.getCurrentAccount());
+            org.telegram.ventrygram.SpamFilter spam = org.telegram.ventrygram.VentrySettings.searchFilter(mContext, profileActivity.getUserConfig().getClientUserId());
             if (!next.sameAs(makuMediaState) || spam != makuMediaSpam) {
                 makuProjectMediaSearch();
                 notifyDataSetChanged();
@@ -171,7 +171,7 @@ def projection(s):
 
 def global_search(s):
     a = '    private final ArrayList<MessageObject> searchForumResultMessages = new ArrayList<>();'
-    s = change(s, a, '''    private final org.telegram.makugram.SearchProjection<MessageObject> makuForum = new org.telegram.makugram.SearchProjection<>();
+    s = change(s, a, '''    private final org.telegram.ventrygram.SearchProjection<MessageObject> makuForum = new org.telegram.ventrygram.SearchProjection<>();
     private final java.util.List<MessageObject> searchForumResultMessages = makuForum.visible();
     private int makuForumOffset;
     private void makuClearForum() {
@@ -179,7 +179,7 @@ def global_search(s):
         makuForumOffset = 0;
     }
     private boolean makuVisibleResult(MessageObject msg) {
-        return !org.telegram.makugram.MakuSettings.rejectSearch(mContext, currentAccount, msg);
+        return !org.telegram.ventrygram.VentrySettings.rejectSearch(mContext, currentAccount, msg);
     }
     public void makuRefreshSearch() {
         if (makuForum.raw().isEmpty() && makuSearchProjection.raw().isEmpty()) return;
@@ -207,7 +207,7 @@ def global_search(s):
                         return;
                     }''')
     # New projections resolve the current account and options, with no stale first-page snapshot.
-    i = s.index('    private org.telegram.makugram.SpamFilter makuSearchFilter;')
+    i = s.index('    private org.telegram.ventrygram.SpamFilter makuSearchFilter;')
     j = s.index('    private boolean makuHiddenOnly()', i)
     s = s[:i] + s[j:]
     i = s.index('                            makuSearchFilter = ')
@@ -228,7 +228,7 @@ def dialogs(s):
 def apply(root):
     outputs = {}
     for rel, transform in (
-        ('makugram/MakuSettings', settings), ('makugram/SearchProjection', projection),
+        ('ventrygram/VentrySettings', settings), ('ventrygram/SearchProjection', projection),
         ('ui/ChatActivity', chat), ('ui/Cells/ChatMessageCell', cell), ('ui/PhotoViewer', viewer),
         ('ui/Components/SharedMediaLayout', shared), ('ui/Adapters/DialogsSearchAdapter', global_search),
         ('ui/DialogsActivity', dialogs), ('ui/Cells/SharedPhotoVideoCell2', grid),

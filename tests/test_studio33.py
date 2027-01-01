@@ -32,7 +32,7 @@ CHECK = r"""
         saved.navOrder=24;
         byte[] old=saved.encode();
         assert parse(new String(old, US_ASCII)).glassMode == 0;
-        SharedPreferences p=MakuSettings.settings;
+        SharedPreferences p=VentrySettings.settings;
         p.settings.put("studioPreset",5);
         Set<Long> stamps=new HashSet<>();
         for(int mode=0;mode<=2;mode++) {

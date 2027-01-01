@@ -30,9 +30,9 @@ tools="$ANDROID_HOME/build-tools/36.0.0"
 sdk="$ANDROID_HOME/platforms/android-36/android.jar"
 proj="$RUNNER_TEMP/telegram/TMessagesProj"
 # Compile against the exact Java outputs used for this emulator APK. Package only the test.
-mapfile -t roots < <(find "$proj/build/intermediates/javac" -path '*/org/telegram/makugram/MakuSettingsActivity.class' -type f)
+mapfile -t roots < <(find "$proj/build/intermediates/javac" -path '*/org/telegram/ventrygram/VentrySettingsActivity.class' -type f)
 [[ ${#roots[@]} == 1 ]]
-classes=${roots[0]%/org/telegram/makugram/MakuSettingsActivity.class}
+classes=${roots[0]%/org/telegram/ventrygram/VentrySettingsActivity.class}
 mkdir "$work/classes" "$work/dex"
 javac --release 17 -encoding UTF-8 -proc:none -cp "$sdk:$classes" -d "$work/classes" tests/offline/PrivacyCheck.java
 jar cf "$work/tests.jar" -C "$work/classes" .

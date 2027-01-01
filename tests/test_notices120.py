@@ -18,10 +18,10 @@ class NoticePause(unittest.TestCase):
         for invalid in ('',scope+scope):
             with self.assertRaises(ValueError):
                 notification_pause(invalid)
-        port=(root/'src/org/telegram/makugram/Port120.java').read_text()
+        port=(root/'src/org/telegram/ventrygram/Port120.java').read_text()
         start=port.index('    private static void updateNotices(')
         stop=port.index('    static void mute(',start)
-        fixture='''package org.telegram.makugram;
+        fixture='''package org.telegram.ventrygram;
 import java.util.ArrayList;
 class Port120 {
     static boolean muted;
@@ -68,7 +68,7 @@ class NotificationsController {
             f=pathlib.Path(out)/'NotificationsController.java'
             f.write_text(fixture)
             subprocess.run(['javac','-d',out,str(f)],check=True)
-            subprocess.run(['java','-ea','-cp',out,'org.telegram.makugram.NotificationsController'],check=True)
+            subprocess.run(['java','-ea','-cp',out,'org.telegram.ventrygram.NotificationsController'],check=True)
 
 
 if __name__ == '__main__':

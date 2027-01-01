@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 def between(src, first, last):
@@ -18,7 +18,7 @@ class LoadedDialogTest(unittest.TestCase):
         picker = between((SRC / 'ChannelTools.java').read_text(),
                          '        HashSet<Long> visited = new HashSet<>();\n        for (TLGen_Dialog dialog : mc.getAllDialogs())',
                          '        shown.addAll(available);')
-        favorites = between((SRC / 'MakuDialogs.java').read_text(),
+        favorites = between((SRC / 'VentryDialogs.java').read_text(),
                             '    private LinkedHashSet<Long> allPeers()', '    private void favoriteMenu()')
         helper = SRC / 'LoadedDialogs.java'
         resolver = helper.read_text().split('final class LoadedDialogs', 1)[1]
@@ -27,7 +27,7 @@ class LoadedDialogTest(unittest.TestCase):
         actions = (SRC / 'VentryChatActions.java').read_text()
         folders = between(actions, '        var loaded = LoadedDialogs.collect(mc);', '        AlertDialog.Builder builder = box(rule.optString')
         rules = between(actions, '        static String single(', '        static Set<String> tags(')
-        src = '''package org.telegram.makugram;
+        src = '''package org.telegram.ventrygram;
 import java.util.*;
 import java.text.DateFormat;
 public class Selectors {
@@ -147,7 +147,7 @@ public class Selectors {
             subprocess.run(['javac','--release','17','-d',work,path,SRC / 'DiscoveryPolicy.java'], check=True)
             for mode in ('media','ranking','favorites','subscriptions','folders'):
                 with self.subTest(mode=mode):
-                    subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Selectors',mode], check=True)
+                    subprocess.run(['java','-ea','-cp',work,'org.telegram.ventrygram.Selectors',mode], check=True)
 
 
 if __name__ == '__main__':

@@ -29,7 +29,7 @@ class NativeOptions(unittest.TestCase):
                 m.menu(case)
 
     def test_editor_and_top_actions(self):
-        fixture = """                    if (org.telegram.makugram.Port120.flag(currentAccount,"hideMenuDelete",false)) headerItem.hideSubItem(delete_chat);
+        fixture = """                    if (org.telegram.ventrygram.Port120.flag(currentAccount,"hideMenuDelete",false)) headerItem.hideSubItem(delete_chat);
     public boolean extendActionMode(Menu menu) {
         if (menu.findItem(R.id.menu_bold) != null) {
             return;
@@ -93,7 +93,7 @@ filterOptions.add(R.drawable.msg_stories_archive, LocaleController.getString(R.s
         draft = m.MENU_METHODS[m.MENU_METHODS.index('    private boolean makuActiveDraft'):]
         draft = draft.replace('android.text.Editable', 'StringBuilder').replace('android.view.MenuItem', 'Item')
         draft = draft.replace('android.text.TextUtils.substring(draft, start, end)', 'draft.substring(start, end)')
-        draft = draft.replace('org.telegram.makugram.', '')
+        draft = draft.replace('org.telegram.ventrygram.', '')
         source = """
 class Draft {
     static final int MAKU_DELETE_DRAFT_SELECTION = 19124;
@@ -160,11 +160,11 @@ class Draft {
             subprocess.run(['java', str(path)], check=True)
 
     def test_resume_and_currency_replacement(self):
-        fixture='''private org.telegram.makugram.CurrencyDialogs makuCurrencyDialogs;
+        fixture='''private org.telegram.ventrygram.CurrencyDialogs makuCurrencyDialogs;
 makuCurrencyDialogs = null;
 makuCurrencyDialogs = dialogs;
             MessageObject pinnedOld = pinnedMessageObjects.get(messageObject.getId());
-            boolean currency = org.telegram.makugram.MakuSettings.currencyConverter(getContext(), getUserConfig().getClientUserId());'''
+            boolean currency = org.telegram.ventrygram.VentrySettings.currencyConverter(getContext(), getUserConfig().getClientUserId());'''
         result=m.currency(fixture)
         for marker in ('makuCurrencyMessageId = sourceId;', 'makuCurrencyMessageId == messageObject.getId()',
                        'makuDismissCurrency();','msg.setMakuCurrencyLinksEnabled(false)', 'if (makuRebind) makuCurrencyViewState = null;'):

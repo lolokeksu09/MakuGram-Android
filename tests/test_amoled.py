@@ -61,7 +61,7 @@ class SharedPreferences {
 class ApplicationLoader {static Object applicationContext=new Object();}
 class Port120 {static long owner(int account){return account+1;}}
 class UserConfig {static int selectedAccount;}
-class MakuSettings {
+class VentrySettings {
     static SharedPreferences p=new SharedPreferences();
     static SharedPreferences prefs(Object host,long id) {return p;}
 }
@@ -78,9 +78,9 @@ class Test extends Theme {
         Chat.ThemeDelegate p=chat.new ThemeDelegate();
         chat.onFragmentCreate();
         assert !p.isDark() && p.getColor(key_chat_inBubble)==0xffffffff;
-        MakuSettings.p.amoled=true;
+        VentrySettings.p.amoled=true;
         for(int studio=0;studio<=5;studio++) {
-            MakuSettings.p.studio=studio;
+            VentrySettings.p.studio=studio;
             chat.onFragmentCreate();
             assert p.isDark();
             for(int key:new int[]{key_chat_inBubble,key_chat_outBubble,key_chat_topPanelBackground,
@@ -122,7 +122,7 @@ class Test extends Theme {
             assert luma(p.getColor(role))/luma(p.getColor(key_chat_compact_outBackground))>=4.5 : role;
         }
         for (int i=0;i<3;i++) {
-            MakuSettings.p.clock=i;
+            VentrySettings.p.clock=i;
             chat.onFragmentCreate();
             int time=VentryStyle.clock(0,0xffbdc4d2,true);
             int check=VentryStyle.clock(0,VentryStyle.accent(0,true),true);
@@ -135,8 +135,8 @@ class Test extends Theme {
         assert luma(p.getColor(key_actionBarDefaultSubmenuItem))/luma(menu)>=4.5;
         assert luma(p.getColor(key_dialogTextBlack))/luma(p.getColor(key_dialogBackground))>=4.5;
         for(int rgb:new int[]{0,0x3377ff,0xffff44,0xffffff}){
-            MakuSettings.p.inTint=rgb;
-            MakuSettings.p.outTint=rgb^0xffffff;
+            VentrySettings.p.inTint=rgb;
+            VentrySettings.p.outTint=rgb^0xffffff;
             chat.onFragmentCreate();
             int incoming=p.getColor(key_chat_inBubble),outgoing=p.getColor(key_chat_outBubble);
             assert incoming==VentryStyle.readableTint(rgb,true,0);
@@ -150,9 +150,9 @@ class Test extends Theme {
         dark=false;
         assert p.getColor(plain)==0xffffffff;
         dark=true;
-        MakuSettings.p.amoled=false;
+        VentrySettings.p.amoled=false;
         for(int studio=0;studio<=5;studio++){
-            MakuSettings.p.studio=studio;
+            VentrySettings.p.studio=studio;
             chat.onFragmentCreate();
             assert ventryAmoledChat()==(studio==3);
             assert p.getColor(plain)==(studio==3?0xff000000:0xffffffff);
@@ -172,7 +172,7 @@ class AmoledTest(unittest.TestCase):
         keys = '\n'.join('static final int key_' + name + ' = colorsCount++;' for name in names)
         generated = amoled.theme(THEME.replace('KEYS', keys)) + amoled.chat(CHAT)
         generated = generated.replace(amoled.STYLE, 'VentryStyle').replace('org.telegram.messenger.UserConfig', 'UserConfig')
-        source = (ROOT / 'src/org/telegram/makugram/VentryStyle.java').read_text()
+        source = (ROOT / 'src/org/telegram/ventrygram/VentryStyle.java').read_text()
         with tempfile.TemporaryDirectory() as work:
             folder = pathlib.Path(work)
             (folder/'VentryStyle.java').write_text('\n'.join(s for s in source.splitlines()

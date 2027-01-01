@@ -5,14 +5,14 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 
 class Feed32(unittest.TestCase):
     def test_selection_date_order_and_file_limits(self):
         with tempfile.TemporaryDirectory() as out:
             probe = Path(out) / 'Probe.java'
-            probe.write_text('''package org.telegram.makugram;
+            probe.write_text('''package org.telegram.ventrygram;
 import java.util.*;
 public class Probe {
     public static void main(String[] args) {
@@ -38,13 +38,13 @@ public class Probe {
     }
 }''')
             subprocess.run(['javac','--release','17','-d',out,probe,SRC/'FeedPolicy.java'],check=True)
-            subprocess.run(['java','-ea','-cp',out,'org.telegram.makugram.Probe'],check=True)
+            subprocess.run(['java','-ea','-cp',out,'org.telegram.ventrygram.Probe'],check=True)
 
     def test_read_only_and_lifecycle(self):
         s=(SRC/'VentryFeed.java').read_text()
         for token in ('cm.cancelRequest', 'token!=generation', 'TLMethod_messages_getHistory',
-                      'TLMethod_messages_searchGlobal', 'mc.isPeerNoForwards', 'MakuSettings.rejectSearch',
-                      'MakuSettings.rejectRow', 'visible.safeForward', 'hasMediaSpoilers', 'protectDialog',
+                      'TLMethod_messages_searchGlobal', 'mc.isPeerNoForwards', 'VentrySettings.rejectSearch',
+                      'VentrySettings.rejectRow', 'visible.safeForward', 'hasMediaSpoilers', 'protectDialog',
                       'visible.visible(did)', 'NotificationCenter.historyCleared', 'NotificationCenter.messagesDeleted',
                       'NotificationCenter.activeAccountChanged', 'window.dismiss()', 'owner', 'requestId'):
             self.assertIn(token,s)

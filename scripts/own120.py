@@ -22,8 +22,8 @@ def chat(text):
                 && !isThreadChat() && !isTopic && threadMessageId == 0 && !isPeerNoForwards()
                 && ((currentChat != null && dialog_id == -currentChat.id)
                     || (currentUser != null && dialog_id == currentUser.id))
-                && org.telegram.makugram.OwnHistory.supports(getContext(), currentAccount, dialog_id)
-                && org.telegram.makugram.MakuSettings.quickMassDeleteMyMessages(getContext(), getUserConfig().getClientUserId());
+                && org.telegram.ventrygram.OwnHistory.supports(getContext(), currentAccount, dialog_id)
+                && org.telegram.ventrygram.VentrySettings.quickMassDeleteMyMessages(getContext(), getUserConfig().getClientUserId());
     }
 
 ''' + text[end:]
@@ -35,7 +35,7 @@ def chat(text):
     return text[:start] + '''    private void makuChooseDeletePeriod() {
         final long owner = getUserConfig().getClientUserId(), dialog = dialog_id;
         if (!makuPeriodDeleteActive(owner, dialog)) return;
-        org.telegram.makugram.OwnHistory.choose(this, owner, dialog,
+        org.telegram.ventrygram.OwnHistory.choose(this, owner, dialog,
                 () -> makuPeriodDeleteActive(owner, dialog),
                 (message, start, end) -> makuPeriodDeleteEligible(message, owner, dialog, start, end),
                 () -> {
@@ -163,7 +163,7 @@ def apply(root):
     outputs = {}
     for path, transform in (('ui/ChatActivity.java', chat),
                             ('messenger/MessagesController.java', controller),
-                            ('makugram/MakuSettingsActivity.java', settings)):
+                            ('ventrygram/VentrySettingsActivity.java', settings)):
         target = Path(root) / JAVA / path
         outputs[target] = transform(target.read_text(encoding='utf-8'))
     for target, content in outputs.items():

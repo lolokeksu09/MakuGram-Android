@@ -5,11 +5,11 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 class DisplayTest(unittest.TestCase):
     def test_short_pages_start_with_controls(self):
-        source = (SRC / 'MakuSettingsActivity.java').read_text()
+        source = (SRC / 'VentrySettingsActivity.java').read_text()
         design = source.split('void themeOptions(SharedPreferences prefs)', 1)[1].split('private void history()', 1)[0]
         updates = source.split('private void showAbout()', 1)[1].split('void openIssues()', 1)[0]
         history = source.split('private void history()', 1)[1].split('private TextView ghostHint', 1)[0]
@@ -40,7 +40,7 @@ PROBE = """
 class UserConfig { static int selectedAccount=0; }
 class Port120 { static long owner(int id) { return id==0?1:0; } }
 class ApplicationLoader { static Object applicationContext=new Object(); }
-class MakuSettings {
+class VentrySettings {
     static SharedPreferences settings = new SharedPreferences();
     static SharedPreferences prefs(Object c,long id){return settings;}
 }
@@ -52,7 +52,7 @@ class SharedPreferences {
 }
 class Probe {
     public static void main(String[] args) {
-        SharedPreferences p=MakuSettings.settings;
+        SharedPreferences p=VentrySettings.settings;
         VentryStyle.activate(0);
         assert VentryStyle.chats(0) && VentryStyle.profile(0) && VentryStyle.pinTint(0)!=0;
         assert !VentryStyle.chats(1) && !VentryStyle.profile(1) && VentryStyle.pinTint(1)==0;

@@ -14,7 +14,7 @@ def settings(source):
     row = '''        items.add(SettingCell.Factory.of(19001, 0xff598bff, 0xff324dd6, R.drawable.ventry_glyph,
             "VentryGram", LocaleController.getInstance().getCurrentLocale().getLanguage().equals("ru") ? "Приватность, оформление и инструменты" : "Privacy, appearance and tools"));'''
     # Style the text on this item only. SettingCell is shared with unrelated recycled rows.
-    source = once(source, row, '''        final int ventryAccent = org.telegram.makugram.VentryStyle.accent(currentAccount);
+    source = once(source, row, '''        final int ventryAccent = org.telegram.ventrygram.VentryStyle.accent(currentAccount);
         final android.text.SpannableString ventryTitle = new android.text.SpannableString("VentryGram");
         ventryTitle.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                 0, ventryTitle.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -28,7 +28,7 @@ def settings(source):
     return once(source, long_click, '''    private void openVentrySection(long owner, String section) {
         if (isPaused() || getParentActivity() == null || currentAccount != UserConfig.selectedAccount
                 || owner <= 0 || getUserConfig().getClientUserId() != owner) return;
-        presentSettingFragment(org.telegram.makugram.MakuSettingsActivity.forSection(
+        presentSettingFragment(org.telegram.ventrygram.VentrySettingsActivity.forSection(
                 currentAccount, owner, this::setInfo, section));
     }
 

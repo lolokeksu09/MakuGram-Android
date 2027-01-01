@@ -15,7 +15,7 @@ class OverlayTest(unittest.TestCase):
         self.assertIn('case 19001:', result)
         self.assertIn('getUserConfig().getClientUserId()', result)
         self.assertIn('presentSettingFragment(maku)', result)
-        self.assertIn('MakuSettings.hidePhoneInSettings', result)
+        self.assertIn('VentrySettings.hidePhoneInSettings', result)
         self.assertIn('if (sb.length() > 0)', result)
         self.assertIn(ROW, result)
     def test_duplicate(self):
@@ -48,7 +48,7 @@ class ClockOverlayTest(unittest.TestCase):
     def test_clock_hooks(self):
         from apply_overlay import patch_clock, CLOCK_EDITED, CLOCK_FINAL
         result = patch_clock(CLOCK_EDITED + '\n' + CLOCK_FINAL)
-        self.assertEqual(result.count('MakuSettings.messageTime('), 2)
+        self.assertEqual(result.count('VentrySettings.messageTime('), 2)
         self.assertIn('UserConfig.getInstance(current.currentAccount).getClientUserId()', result)
         self.assertIn('getString(R.string.EditedMessage)', result)
     def test_clock_anchor_rejection(self):
@@ -86,7 +86,7 @@ class ReactionOverlayTest(unittest.TestCase):
         fixture = REACTION_ANCHOR + '\n        if (!animationEnabled) { return; }\n        ReactionsEffectOverlay reactionsEffectOverlay = new ReactionsEffectOverlay();'
         result = patch_reaction_effects(fixture)
         self.assertIn('UserConfig.getInstance(currentAccount).getClientUserId()', result)
-        self.assertLess(result.index('MakuSettings.disableReactionAnimations('), result.index(REACTION_ANCHOR))
+        self.assertLess(result.index('VentrySettings.disableReactionAnimations('), result.index(REACTION_ANCHOR))
         self.assertTrue(result.endswith(fixture))
     def test_missing_duplicate_and_reapply(self):
         from apply_overlay import patch_reaction_effects, REACTION_ANCHOR
@@ -94,9 +94,9 @@ class ReactionOverlayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 patch_reaction_effects(invalid)
     def test_preference_wiring(self):
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
-        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        settings = (root / 'VentrySettings.java').read_text(encoding='utf-8')
+        activity = (root / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('userId > 0 && prefs(context, userId).getBoolean("disableReactionAnimations", false)', settings)
         self.assertIn('prefs.getBoolean("disableReactionAnimations", false)', activity)
         self.assertIn('persist(reactionEffects, "disableReactionAnimations")', activity)
@@ -106,7 +106,7 @@ class HiddenUserOverlayTest(unittest.TestCase):
         from apply_overlay import patch_profile, PROFILE_DECL, PROFILE_MENU, PROFILE_CLICK
         result = patch_profile("\n".join([PROFILE_DECL, PROFILE_MENU, PROFILE_CLICK]))
         self.assertIn("\n    private final static int maku_mask_user = 19004;\n    private final static int maku_full_hide_user = 19005;", result)
-        self.assertIn("MakuSettings.toggleHiddenPeer(", result)
+        self.assertIn("VentrySettings.toggleHiddenPeer(", result)
         self.assertIn("HiddenUsers.Mode.MASK", result)
         self.assertIn("HiddenUsers.Mode.FULL", result)
     def test_search_projection_uses_author_and_dialog(self):
@@ -115,7 +115,7 @@ class HiddenUserOverlayTest(unittest.TestCase):
         self.assertIn("value.getDialogId()", replacement)
         self.assertIn("value.getFromChatId()", replacement)
         self.assertIn("makuSearchProjection.add", replacement)
-        self.assertEqual(replacement.count("MakuSettings.matchesHiddenPeer("), 2)
+        self.assertEqual(replacement.count("VentrySettings.matchesHiddenPeer("), 2)
 
 class HiddenSurfaceOverlayTest(unittest.TestCase):
     def test_dialog_projection_keeps_source_and_maps_reorder_ids(self):
@@ -143,7 +143,7 @@ class HiddenSurfaceOverlayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             patch_hidden_notifications(NOTIFICATION_START)
     def test_notification_security_exclusions(self):
-        source = (pathlib.Path(__file__).resolve().parents[1] / "src/org/telegram/makugram/MakuSettings.java").read_text(encoding="utf-8")
+        source = (pathlib.Path(__file__).resolve().parents[1] / "src/org/telegram/ventrygram/VentrySettings.java").read_text(encoding="utf-8")
         for guard in ("isOauthPush", "isFcmMessage()", "isStoryPush", "isReactionPush", "TLGen_MessageAction_messageActionEmpty", "777000L", "489000L", "489001L"):
             self.assertIn(guard, source)
 
@@ -151,7 +151,7 @@ class MaskSurfaceOverlayTest(unittest.TestCase):
     def test_dialog_masks_name_avatar_accessibility_without_user_mutation(self):
         from apply_overlay import MASK_DIALOG_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in MASK_DIALOG_REPLACEMENTS), MASK_DIALOG_REPLACEMENTS)
-        self.assertIn("nameString = org.telegram.makugram.MakuSettings.hiddenUserLabel()", result)
+        self.assertIn("nameString = org.telegram.ventrygram.VentrySettings.hiddenUserLabel()", result)
         self.assertIn("avatarDrawable.setHiddenUserPlaceholder()", result)
         self.assertIn("event.getText().clear()", result)
         self.assertNotIn("user.first_name =", result)
@@ -160,7 +160,7 @@ class MaskSurfaceOverlayTest(unittest.TestCase):
         result = patch_mask_surface("\n".join(old for old, _ in MASK_SEARCH_REPLACEMENTS), MASK_SEARCH_REPLACEMENTS)
         self.assertIn("if (makuMasked) statusString = null;", result)
         self.assertIn("avatarDrawable.setHiddenUserPlaceholder()", result)
-        self.assertIn("info.setContentDescription(org.telegram.makugram.MakuSettings.hiddenUserLabel())", result)
+        self.assertIn("info.setContentDescription(org.telegram.ventrygram.VentrySettings.hiddenUserLabel())", result)
     def test_placeholder_and_anchor_rejection(self):
         from apply_overlay import MASK_AVATAR_REPLACEMENTS, patch_mask_surface
         old = MASK_AVATAR_REPLACEMENTS[0][0]
@@ -220,7 +220,7 @@ class FullHistoryOverlayTest(unittest.TestCase):
     def test_loaded_reply_suppresses_name_text_and_thumbnail(self):
         from apply_overlay import FULL_REPLY_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface(FULL_REPLY_REPLACEMENTS[0][0], FULL_REPLY_REPLACEMENTS)
-        for guard in ("MakuSettings.hideReplyPreview(getContext(), currentAccount, messageObject)", "messageObject.replyMessageObject == null ? null", "replyNameLayout = null;", "replyTextLayout = null;", "needReplyImage = false;", "replySpoilers.clear();", "else if"):
+        for guard in ("VentrySettings.hideReplyPreview(getContext(), currentAccount, messageObject)", "messageObject.replyMessageObject == null ? null", "replyNameLayout = null;", "replyTextLayout = null;", "needReplyImage = false;", "replySpoilers.clear();", "else if"):
             self.assertIn(guard, result)
         with self.assertRaises(ValueError):
             patch_mask_surface("", FULL_REPLY_REPLACEMENTS)
@@ -276,8 +276,8 @@ class HiddenMediaSearchOverlayTest(unittest.TestCase):
         self.assertIn("HiddenUsers.project(makuRawGlobal, show)", result)
         self.assertIn("makuRawLocal.clear()", result)
         self.assertIn("!next.sameAs(makuMediaState) || spam != makuMediaSpam", result)
-        self.assertIn("MakuSettings.hideSearchSpam(makuMediaSpam, account, message)", result)
-        self.assertIn("makuMediaSpam = org.telegram.makugram.MakuSettings.searchFilter(mContext, owner)", result)
+        self.assertIn("VentrySettings.hideSearchSpam(makuMediaSpam, account, message)", result)
+        self.assertIn("makuMediaSpam = org.telegram.ventrygram.VentrySettings.searchFilter(mContext, owner)", result)
         self.assertEqual(result.count(".makuRefreshMediaSearch();"), 3)
         self.assertNotIn("sharedMediaData[currentType].messages.remove", result)
         with self.assertRaises(ValueError):
@@ -407,12 +407,12 @@ class ChatViewerOverlayTest(unittest.TestCase):
 
 class HiddenManagerLifecycleSourceTest(unittest.TestCase):
     def test_account_scoped_observation_and_cleanup(self):
-        source = (pathlib.Path(__file__).resolve().parents[1] / "src/org/telegram/makugram/MakuSettingsActivity.java").read_text(encoding="utf-8")
+        source = (pathlib.Path(__file__).resolve().parents[1] / "src/org/telegram/ventrygram/VentrySettingsActivity.java").read_text(encoding="utf-8")
         for marker in ("account != getCurrentAccount()", "observedHiddenPrefs.registerOnSharedPreferenceChangeListener(hiddenPrefsListener)",
                        "observedHiddenPrefs.unregisterOnSharedPreferenceChangeListener(hiddenPrefsListener)",
                        "observedHiddenCenter = getNotificationCenter()", "hiddenRefreshHandler.removeCallbacks(pendingHiddenRefresh)",
                        "if (observedHiddenPrefs != null && !hiddenRefreshScheduled)",
-                       "if (accountValid() && !syncingHiddenToggle && !MakuSettings.streamerMode(context, userId))"):
+                       "if (accountValid() && !syncingHiddenToggle && !VentrySettings.streamerMode(context, userId))"):
             self.assertIn(marker, source)
         for event in ("updateInterfaces", "userInfoDidLoad"):
             self.assertIn("addObserver(hiddenPeerObserver, NotificationCenter." + event + ")", source)
@@ -425,11 +425,11 @@ class HistoryFilterOverlayTest(unittest.TestCase):
         from apply_overlay import FULL_HISTORY_REPLACEMENTS, HIDDEN_CHAT_RESUME, HISTORY_BLOCK_REFRESH, patch_mask_surface
         replacements = FULL_HISTORY_REPLACEMENTS + HIDDEN_CHAT_RESUME + HISTORY_BLOCK_REFRESH
         patched = patch_mask_surface("\n".join(old for old, _ in replacements), replacements)
-        self.assertIn("MakuSettings.hideOrdinaryHistoryMessage(mContext, currentAccount, currentChat != null, message)", patched)
+        self.assertIn("VentrySettings.hideOrdinaryHistoryMessage(mContext, currentAccount, currentChat != null, message)", patched)
         self.assertIn("message.getGroupId() == 0", patched)
         self.assertIn("!isReport()", patched)
         self.assertIn("nextHistory.equals(makuHistoryFilterState)", patched)
-        self.assertIn("MakuSettings.hideMessagesFromBlocked(getContext(), getUserConfig().getClientUserId())", patched)
+        self.assertIn("VentrySettings.hideMessagesFromBlocked(getContext(), getUserConfig().getClientUserId())", patched)
         self.assertIn("if (currentUser != null && !UserObject.isReplyUser(currentUser))", patched)
 
 class UnreadButtonOverlayTest(unittest.TestCase):
@@ -472,7 +472,7 @@ class ProfileDetailsOverlayTest(unittest.TestCase):
     def test_stories_bar_scope(self):
         from apply_overlay import STORIES_BAR_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in STORIES_BAR_REPLACEMENTS), STORIES_BAR_REPLACEMENTS)
-        self.assertIn("MakuSettings.disableStories(", result)
+        self.assertIn("VentrySettings.disableStories(", result)
         self.assertIn("onlySelfStories = false;\n            newVisibility = false;", result)
         self.assertIn("final boolean newVisibility;", result)
         self.assertIn("} else if (communityId != 0) {", result)
@@ -485,7 +485,7 @@ class MediaSettingsOverlayTest(unittest.TestCase):
     def test_viewer_native_subtitle_and_mouse_only_volume(self):
         from apply_overlay import MEDIA_VIEWER_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in MEDIA_VIEWER_REPLACEMENTS), MEDIA_VIEWER_REPLACEMENTS)
-        self.assertIn("MakuSettings.mediaResolutionSubtitle(parentActivity, currentAccount, newMessageObject, subtitle)", result)
+        self.assertIn("VentrySettings.mediaResolutionSubtitle(parentActivity, currentAccount, newMessageObject, subtitle)", result)
         self.assertIn("actionBarContainer.setSubtitle(subtitle, animated);", result)
         self.assertIn("event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)", result)
         self.assertIn("event.getActionMasked() == MotionEvent.ACTION_SCROLL", result)
@@ -548,7 +548,7 @@ class MediaSendPreviewOverlayTest(unittest.TestCase):
         result = patch_mask_surface("\n".join(old for old, _ in MEDIA_LOCAL_VIEWER_REPLACEMENTS), MEDIA_LOCAL_VIEWER_REPLACEMENTS)
         self.assertIn("sendPhotoType == 0 && !isDocumentsPicker", result)
         self.assertIn("parentChatActivity.getCurrentAccount() == currentAccount", result)
-        self.assertIn("MakuSettings.localMediaResolutionSubtitle", result)
+        self.assertIn("VentrySettings.localMediaResolutionSubtitle", result)
         self.assertIn("!sendPhotoTypeIsPollMedia && !sendPhotoTypeIsPollMediaEdit", result)
         self.assertIn("currentEditMode == EDIT_MODE_NONE && object instanceof MediaController.PhotoEntry", result)
         self.assertIn('actionBarContainer.setSubtitle(customSub != null ? customSub : "");', result)
@@ -654,9 +654,9 @@ class CurrencyOverlayTest(unittest.TestCase):
         from apply_overlay import CURRENCY_REPLACEMENTS, patch_mask_surface
         result = patch_mask_surface("\n".join(old for old, _ in CURRENCY_REPLACEMENTS), CURRENCY_REPLACEMENTS)
         for guard in ("currentEncryptedChat != null", "message.messageOwner.noforwards", "isPeerNoForwards()",
-                      "message.isHiddenSensitive()", "MakuSettings.isFullyHiddenIncomingMessage",
-                      "MakuSettings.shouldConcealMessage", "MakuSettings.hideOrdinaryHistoryMessage",
-                      "MakuSettings.visibleCurrencyAmounts(message)", "getUserConfig().getClientUserId() == owner",
+                      "message.isHiddenSensitive()", "VentrySettings.isFullyHiddenIncomingMessage",
+                      "VentrySettings.shouldConcealMessage", "VentrySettings.hideOrdinaryHistoryMessage",
+                      "VentrySettings.visibleCurrencyAmounts(message)", "getUserConfig().getClientUserId() == owner",
                       "options.add(OPTION_MAKU_CURRENCY)"):
             self.assertIn(guard, result)
         self.assertNotIn("sendMessage(", result)
@@ -690,7 +690,7 @@ class CurrencyPresentationOverlayTest(unittest.TestCase):
     def test_currency_source_replacement_and_deletion(self):
         from apply_overlay import CURRENCY_REPLACEMENTS
         chat = "\n".join(new for _, new in CURRENCY_REPLACEMENTS)
-        self.assertIn("new org.telegram.makugram.CurrencySource(message)", chat)
+        self.assertIn("new org.telegram.ventrygram.CurrencySource(message)", chat)
         self.assertIn("source.matches(message)", chat)
         self.assertIn("makuCurrencyDialogs == dialogs", chat)
         self.assertIn("loadIndex == 0 && makuCurrencyDialogs != null && makuCurrencyMessageId == mid", chat)
@@ -699,7 +699,7 @@ class CurrencyPresentationOverlayTest(unittest.TestCase):
         self.assertIn("!currencyMenuSource.matches(selectedObject)", chat)
         self.assertIn("scrimPopupWindowItems != makuPopupItems", chat)
         source = (pathlib.Path(__file__).resolve().parents[1] /
-                  "src/org/telegram/makugram/CurrencySource.java").read_text()
+                  "src/org/telegram/ventrygram/CurrencySource.java").read_text()
         self.assertIn("Objects.equals(original, current.messageOwner.message)", source)
         self.assertIn("current.messageOwner.edit_date == revision", source)
 
@@ -709,7 +709,7 @@ class CurrencyPresentationOverlayTest(unittest.TestCase):
         for guard in ("CurrencyInlineSpan", "containsAmount(makuCurrencyAmounts(message), amount)",
                       "source.matches(message)",
                       "cell.getMessageObject() == messageObject", "message.translated",
-                      "message.messageOwner.noforwards", "MakuSettings.saveCurrencyTargets"):
+                      "message.messageOwner.noforwards", "VentrySettings.saveCurrencyTargets"):
             self.assertIn(guard, result)
         self.assertNotIn("sendMessage(", result)
 
@@ -723,8 +723,8 @@ class AuthorSearchOverlayTest(unittest.TestCase):
                       "ChatObject.isMonoForum(currentChat)", "ChatObject.isForum(currentChat)",
                       "message.currentAccount != currentAccount", "message.getDialogId() != dialog_id",
                       "!message.isFromUser()", "message.messageOwner.from_id.user_id",
-                      "MakuSettings.activeHiddenUsers", "MakuSettings.shouldConcealMessage",
-                      "MakuSettings.hideOrdinaryHistoryMessage", "user.id == author",
+                      "VentrySettings.activeHiddenUsers", "VentrySettings.shouldConcealMessage",
+                      "VentrySettings.hideOrdinaryHistoryMessage", "user.id == author",
                       "options.add(OPTION_MAKU_SEARCH_AUTHOR)", "openSearchWithUser(author)"):
             self.assertIn(guard, result)
         self.assertNotIn("fwd_from", result)
@@ -758,7 +758,7 @@ class BanModerationOverlayTest(unittest.TestCase):
             return patch_mask_surface("\n".join(old for old, _ in edits), edits)
         a, b = map(apply, (BAN_AUTHORS_REPLACEMENTS, BAN_APPLICANT_REPLACEMENTS))
         for guard in ("selectedMessagesIds[1].size() != 0", "makuLargeSelection()", "message.messageOwner.from_id.user_id",
-                      "MakuModeration.MAX_AUTHORS", "seen.add(id)", "ids.equals(current)", "MakuModeration.confirm"):
+                      "VentryModeration.MAX_AUTHORS", "seen.add(id)", "ids.equals(current)", "VentryModeration.confirm"):
             self.assertIn(guard, a)
         for guard in ("makuApplicantPresent(id)", "makuFreshRequests", "makuIndividualPending == 0",
                       "makuQuickBanAllowed()", "Collections.singletonList(user)", "makuBulkBusy || makuQuickBanBusy"):
@@ -770,7 +770,7 @@ class NewbieBadgeOverlayTest(unittest.TestCase):
         from apply_overlay import NEWBIE_NAME_ANCHOR, patch_newbie_badge
         result = patch_newbie_badge(NEWBIE_NAME_ANCHOR)
         for token in ('!viaBot', '!viaGuestBot', 'adminString == null', 'currentPosition == null',
-                      'MakuSettings.newbieBadgeLabel', 'remaining >= dp(24)', 'TextUtils.concat'):
+                      'VentrySettings.newbieBadgeLabel', 'remaining >= dp(24)', 'TextUtils.concat'):
             self.assertIn(token, result)
         self.assertEqual(result.count(NEWBIE_NAME_ANCHOR), 1)
         for bad in ('', NEWBIE_NAME_ANCHOR + '\n' + NEWBIE_NAME_ANCHOR, result):
@@ -778,9 +778,9 @@ class NewbieBadgeOverlayTest(unittest.TestCase):
                 patch_newbie_badge(bad)
 
     def test_membership_and_account_scope(self):
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
-        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        settings = (root / 'VentrySettings.java').read_text(encoding='utf-8')
+        activity = (root / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         policy = settings.split('public static String newbieBadgeLabel(', 1)[1].split('public static boolean massBanSelectedMessages', 1)[0]
         for token in ('message.currentAccount != account', 'user.id != message.getFromChatId()',
                       'shouldConcealMessage', 'isFullyHiddenIncomingMessage', 'getChatFull(chat.id)',
@@ -803,16 +803,16 @@ class MediaFitOverlayTest(unittest.TestCase):
         self.assertIn('!isCurrentVideo && !drawTextureView', result)
         self.assertIn('currentIndex + 1', result)
         self.assertIn('currentIndex - 1', result)
-        self.assertIn('MakuSettings.photoFitScale', result)
+        self.assertIn('VentrySettings.photoFitScale', result)
         self.assertEqual(result.count('if (!isCurrentVideo && !drawTextureView)'), 4)
         for bad in ('', fixture + '\n' + MEDIA_FIT_REPLACEMENTS[0][0], result):
             with self.assertRaises(ValueError):
                 patch_media_fit(bad)
 
     def test_preference_wiring(self):
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
-        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        settings = (root / 'VentrySettings.java').read_text(encoding='utf-8')
+        activity = (root / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean("alwaysZoomMediaToScreen", true)', settings)
         self.assertIn('persist(mediaFit, "alwaysZoomMediaToScreen")', activity)
         self.assertIn('message.currentAccount != account', settings)
@@ -820,7 +820,7 @@ class MediaFitOverlayTest(unittest.TestCase):
 
 class MediaGeometrySourceTest(unittest.TestCase):
     def test_resolution_and_fit_share_non_placeholder_photo_dimensions(self):
-        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
         helper = source.split('private static org.telegram.tgnet.TLRPC.PhotoSize largestDisplayPhotoSize(', 1)[1].split('public static boolean videoVolumeWheel(', 1)[0]
         for marker in ('photo == null || photo.sizes == null', 'TL_photoSizeEmpty',
                        'TL_photoStrippedSize', 'TL_photoPathSize', 'MediaFitPolicy.preferDimensions('):
@@ -849,9 +849,9 @@ class OwnPeriodDeleteOverlayTest(unittest.TestCase):
                 patch_own_period_delete(bad)
 
     def test_default_off_and_persistence(self):
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
-        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        settings = (root / 'VentrySettings.java').read_text(encoding='utf-8')
+        activity = (root / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean("quickMassDeleteMyMessages", false)', settings)
         self.assertIn('persist(periodDelete, "quickMassDeleteMyMessages")', activity)
 
@@ -863,16 +863,16 @@ class GhostTypingOverlayTest(unittest.TestCase):
         result = patch_ghost_typing(fixture)
         self.assertIn('action == 0 && !DialogObject.isEncryptedDialog(dialogId)', result)
         self.assertIn('getUserConfig().getClientUserId()', result)
-        self.assertLess(result.index('MakuSettings.hideTypingStatus('), result.index('sendingTypings[action]'))
+        self.assertLess(result.index('VentrySettings.hideTypingStatus('), result.index('sendingTypings[action]'))
         self.assertTrue(result.endswith(tail))
         for bad in ('', fixture + GHOST_TYPING_ANCHOR, result):
             with self.assertRaises(ValueError):
                 patch_ghost_typing(bad)
 
     def test_native_privacy_actions_and_local_preference(self):
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
-        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        settings = (root / 'VentrySettings.java').read_text(encoding='utf-8')
+        activity = (root / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('getBoolean("hideTypingStatus", false)', settings)
         self.assertIn('putBoolean("hideTypingStatus", hideTyping.isChecked())', activity)
         section = activity.split('case GHOST:', 1)[1].split('case STREAMER:', 1)[0]
@@ -907,18 +907,18 @@ class StreamerSurfaceOverlayTest(unittest.TestCase):
             self.assertIn('StreamerAvatar.draw(canvas, currentAccount', replacements[0][1])
             self.assertIn('} else if (', replacements[0][1])
         for replacements in (STREAMER_MESSAGE_REPLACEMENTS, STREAMER_HISTORY_REPLACEMENTS):
-            self.assertIn('if (!org.telegram.makugram.StreamerAvatar.draw(', replacements[0][1])
+            self.assertIn('if (!org.telegram.ventrygram.StreamerAvatar.draw(', replacements[0][1])
         profile = '\n'.join(new for _, new, _ in STREAMER_PROFILE_REPLACEMENTS)
         self.assertIn('PhoneHidden', profile)
         self.assertIn('getUserConfig().getClientUserId())) return true;', profile)
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
         source = (root / 'StreamerAvatar.java').read_text(encoding='utf-8')
         self.assertIn('UserConfig.getInstance(account).getClientUserId()', source)
         self.assertIn('0xff77838e', source)
         self.assertIn('canvas.drawOval', source)
         self.assertNotIn('receiver.draw(', source)
         self.assertNotIn('getBitmap(', source)
-        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        settings = (root / 'VentrySettings.java').read_text(encoding='utf-8')
         self.assertIn('StreamerPreferences.enabled(prefs(context, owner))', settings)
         self.assertIn('StreamerPreferences.storiesHidden(prefs(context, owner))', settings)
 
@@ -939,7 +939,7 @@ class StreamerPhonebookTest(unittest.TestCase):
     def test_projection_and_late_results(self):
         from apply_overlay import STREAMER_PHONEBOOK, STREAMER_CONTACT_SEARCH
         phonebook = "\n".join(new for _, new, _ in STREAMER_PHONEBOOK)
-        self.assertIn("MakuSettings.visiblePhonebook", phonebook)
+        self.assertIn("VentrySettings.visiblePhonebook", phonebook)
         self.assertIn("View.VISIBLE : View.INVISIBLE", phonebook)
         search = "\n".join(new for _, new, _ in STREAMER_CONTACT_SEARCH)
         for token in ("makuPhoneResults()", "makuLocalContacts()", "streamerGlobalRow", "allowPhoneNumbers && !",
@@ -968,7 +968,7 @@ class StreamerReceiptTest(unittest.TestCase):
             self.assertRegex(digest, r"^[a-f0-9]{40}$")
             source = "\n".join(old for old, _ in rules)
             result = patch_mask_surface(source, rules)
-            self.assertIn("org.telegram.makugram.", result)
+            self.assertIn("org.telegram.ventrygram.", result)
             with self.assertRaises(ValueError):
                 patch_mask_surface(source + source, rules)
         for _, body in STREAMER_READER_ACTIONS:
@@ -984,7 +984,7 @@ class StreamerReceiptTest(unittest.TestCase):
         self.assertIn("setRightDrawable(makuPrivate ? null", rows)
         self.assertLess(rows.index("StreamerIdentity.bind"), rows.index("if (u == null)"))
         for _, action in STREAMER_REACTION_ACTIONS:
-            self.assertIn("!org.telegram.makugram.MakuSettings.streamerForAccount", action)
+            self.assertIn("!org.telegram.ventrygram.VentrySettings.streamerForAccount", action)
 
     def test_stack_uses_owner_for_both_draw_paths(self):
         from apply_overlay import STREAMER_AVATAR_STACK
@@ -1039,7 +1039,7 @@ class StreamerViewsOverlayTest(unittest.TestCase):
         self.assertIn('SettingsActivity.this.getCurrentAccount()', STREAMER_SETTINGS_V2[0][1])
         self.assertIn('StreamerAvatar.drawGallery(', STREAMER_PROFILE_V2[1][1])
         self.assertIn('super.draw(canvas);', STREAMER_PROFILE_V2[1][1])
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
         source = (root / 'StreamerAvatar.java').read_text(encoding='utf-8')
         self.assertIn('canvas.drawRect(0, 0, width, height, PAINT.get())', source)
         self.assertIn('if (!enabled(account)) return false;', source)
@@ -1049,7 +1049,7 @@ class StreamerNotificationOverlayTest(unittest.TestCase):
         from apply_overlay import STREAMER_NOTIFICATION_REPLACEMENTS, patch_streamer_notifications
         fixture = '\n\n'.join(old for old, _ in STREAMER_NOTIFICATION_REPLACEMENTS)
         result = patch_streamer_notifications(fixture)
-        self.assertIn('MakuSettings.maskAccount(ApplicationLoader.applicationContext, UserConfig.selectedAccount, currentAccount)', result)
+        self.assertIn('VentrySettings.maskAccount(ApplicationLoader.applicationContext, UserConfig.selectedAccount, currentAccount)', result)
         self.assertIn('makuPostStreamerNotification(mainNotification, isSilent);\n            return;', result)
         self.assertLess(result.index('makuPostStreamerNotification(mainNotification, isSilent);'), result.index('if (Build.VERSION.SDK_INT <= 19)'))
         for bad in ('', fixture + '\n' + STREAMER_NOTIFICATION_REPLACEMENTS[0][0], result):
@@ -1072,16 +1072,16 @@ class StreamerNotificationOverlayTest(unittest.TestCase):
                           'resetNotificationSound(', 'oauth_url'):
             self.assertNotIn(forbidden, method)
         root = pathlib.Path(__file__).resolve().parents[1]
-        activity = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        activity = (root / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('if (changed) getNotificationsController().showNotifications();', activity)
         self.assertIn('notification_patched = patch_streamer_notifications(patch_hidden_notifications(', 
                       (root / 'scripts/apply_overlay.py').read_text(encoding='utf-8'))
 
 class HiddenManagerActionsTest(unittest.TestCase):
     def test_local_sort_and_guarded_context_actions(self):
-        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        activity = (root / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
-        settings = (root / 'MakuSettings.java').read_text(encoding='utf-8')
+        root = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        activity = (root / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
+        settings = (root / 'VentrySettings.java').read_text(encoding='utf-8')
         self.assertIn('list.sortedKeys(search.getText().toString(), sort[0]', activity)
         self.assertIn('page[0] = 0;', activity)
         self.assertIn('AndroidUtilities.addToClipboard(key)', activity)
@@ -1089,14 +1089,14 @@ class HiddenManagerActionsTest(unittest.TestCase):
         self.assertIn('private boolean hiddenCardAvailable(', activity)
         self.assertIn('current.longValue() == addedAt', activity)
         self.assertIn('key.equals("streamerMode")', activity)
-        self.assertIn('if (!accountValid() || MakuSettings.streamerMode(context, userId))', activity)
+        self.assertIn('if (!accountValid() || VentrySettings.streamerMode(context, userId))', activity)
         self.assertIn('HiddenUsers next = old.removeIfUnchanged(key, expectedAddedAt);', settings)
         self.assertIn('if (next == old) return false;', settings)
         self.assertIn('public static synchronized boolean removeHiddenUserIfUnchanged(', settings)
 
 class HiddenUsernameLookupSourceTest(unittest.TestCase):
     def test_explicit_scoped_lookup_and_cancellation(self):
-        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text(encoding='utf-8')
         method = source.split('private void resolveHiddenUsername(', 1)[1].split('private org.telegram.tlgen.TLGen_User cachedHiddenUser(', 1)[0]
         for marker in ('isPaused() || observedHiddenPrefs == null || hiddenLookup != null',
                        '!key.startsWith("@")', 'hiddenCardAvailable(context, mode, key, addedAt)',
@@ -1118,7 +1118,7 @@ class HiddenUsernameLookupSourceTest(unittest.TestCase):
 
 class AboutPageSourceTest(unittest.TestCase):
     def test_licenses_version_and_client_identity(self):
-        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text(encoding='utf-8')
         about = source.split('private void showAbout()', 1)[1].split('private void hiddenManager(', 1)[0]
         self.assertIn('case ABOUT:\n                showAbout();', source)
         self.assertIn('open(Page.HISTORY)', about)
@@ -1146,7 +1146,7 @@ class AboutPageSourceTest(unittest.TestCase):
         self.assertNotIn('makugram', readme.casefold())
         self.assertIn('href="docs/ATTRIBUTION.md"', readme)
         notice = (root / 'docs/ATTRIBUTION.md').read_text(encoding='utf-8')
-        for token in ('Mark Adderly', 'pon4ikisdonut', 'MakuGram Desktop 1.2.1', 'Telegram Android 13.5.0',
+        for token in ('Mark Adderly', 'pon4ikisdonut', 'd66b02157f6402bb1da3c80b4f3efbfac9e0ed11', 'Telegram Android 13.5.0',
                       'fac5116004d05239311e5272d5779544205feacc', '6121048fa20114a8a44534ffad0758a5587be63d'):
             self.assertIn(token, notice)
         self.assertIn('page != Page.CREDITS', credits)
@@ -1157,7 +1157,7 @@ class AboutPageSourceTest(unittest.TestCase):
         self.assertIn('VentryRelease.VERSION', general)
         self.assertIn('Unofficial Telegram client', general)
         self.assertIn('UpdatePackage.inspect(', (pathlib.Path(__file__).resolve().parents[1]
-                      / 'src/org/telegram/makugram/PortUpdater.java').read_text(encoding='utf-8'))
+                      / 'src/org/telegram/ventrygram/PortUpdater.java').read_text(encoding='utf-8'))
         for marker in ('page != Page.ABOUT',
                        '!accountValid()', 'isPaused()', 'Intent.ACTION_VIEW', 'Intent.CATEGORY_BROWSABLE',
                        'ActivityNotFoundException | SecurityException', 'PortUpdater.check(this,true)'):
@@ -1167,8 +1167,8 @@ class AboutPageSourceTest(unittest.TestCase):
             self.assertNotIn(forbidden, about)
 
     def test_version_only_on_about_and_no_internal_notes(self):
-        src = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
-        screen = (src / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        src = pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
+        screen = (src / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         home = screen.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
         self.assertIn('homeBanner = brand(null)', home)
         self.assertIn('identity.setOnClickListener(v -> open(Page.ABOUT))', screen)
@@ -1184,7 +1184,7 @@ class AboutPageSourceTest(unittest.TestCase):
 
 class PhonePrivacyNavigationTest(unittest.TestCase):
     def test_phone_privacy_uses_native_account_scoped_screen(self):
-        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text(encoding='utf-8')
         privacy = source.split('case PRIVACY:', 1)[1].split('case PROFILE:', 1)[0]
         action = privacy.split('Who can see my phone number in Telegram', 1)[1].split('                });', 1)[0]
         for marker in ('!accountValid()', 'UserConfig.selectedAccount != getCurrentAccount()',
@@ -1205,7 +1205,7 @@ class StoriesRingOverlayTest(unittest.TestCase):
         for replacements in (STORIES_DIALOG_RING_REPLACEMENTS, STORIES_HEADER_RING_REPLACEMENTS):
             fixture = "\n".join(old for old, _ in replacements)
             result = patch_mask_surface(fixture, replacements)
-            for marker in ('getClientUserId()', 'MakuSettings.disableStories(getContext()',
+            for marker in ('getClientUserId()', 'VentrySettings.disableStories(getContext()',
                            '.hasLiveStory(', 'if (makuHideStoryRing())',
                            'if (onDone != null) onDone.run();', 'MotionEvent.ACTION_CANCEL'):
                 self.assertIn(marker, result)
@@ -1234,7 +1234,7 @@ class StoriesProfileOverlayTest(unittest.TestCase):
         profile = patch_mask_surface("\n".join(old for old, _ in STORIES_PROFILE_REPLACEMENTS), STORIES_PROFILE_REPLACEMENTS)
         for marker in ('did == owner || myProfile || isTopic || initialStoryAlbum >= 0',
                        'chat == null || chat.creator || ChatObject.hasAdminRights(chat)',
-                       'MakuSettings.disableStories(getContext(), owner)', '.hasLiveStory(did)',
+                       'VentrySettings.disableStories(getContext(), owner)', '.hasLiveStory(did)',
                        '!makuHideProfileStories() && getMessagesController()',
                        'if (!makuHideProfileStories()) super.dispatchDraw(canvas)',
                        'return makuHideProfileStories() || super.isEmpty()',
@@ -1253,7 +1253,7 @@ class ChannelRefreshOverlayTest(unittest.TestCase):
         for marker in ('!makuChannelResumed || !isFullyVisible', 'chatMode != MODE_DEFAULT',
                        'currentChat.megagroup', 'ChatObject.isNotInChat(currentChat)',
                        'dialog_id != -currentChat.id', 'ChatObject.isNotInChat(latest)',
-                       'MakuSettings.autoRefreshChannelSubscribers(getContext(), getUserConfig().getClientUserId())',
+                       'VentrySettings.autoRefreshChannelSubscribers(getContext(), getUserConfig().getClientUserId())',
                        'makuChannelPolicy.delay(owner, chatId, now, latest)',
                        'android.os.SystemClock.elapsedRealtime()', 'getMessagesController().loadFullChat(chatId, classGuid, true)',
                        'AndroidUtilities.cancelRunOnUIThread(makuChannelRefresh)'):
@@ -1267,7 +1267,7 @@ class ChannelRefreshOverlayTest(unittest.TestCase):
 class UnifiedSearchSpamTest(unittest.TestCase):
     def test_shared_matcher_and_safe_search_scope(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        source = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        source = (root / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
         script = (root / 'scripts/apply_overlay.py').read_text(encoding='utf-8')
         method = source.split('public static boolean hideSearchSpam(', 1)[1]
         for marker in ('message.currentAccount != account', 'message.messageOwner == null',
@@ -1282,13 +1282,13 @@ class UnifiedSearchSpamTest(unittest.TestCase):
         self.assertNotIn('sendRequest(', method)
         self.assertNotIn('message.messageText', method)
         self.assertIn('HISTORY_SPAM_CACHE.read(userId, p.getString("spamKeywords", ""))', source)
-        self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuSearchFilter, currentAccount, value)', script)
-        self.assertIn('!org.telegram.makugram.MakuSettings.hideSearchSpam(makuMediaSpam, account, message)', script)
+        self.assertIn('!org.telegram.ventrygram.VentrySettings.hideSearchSpam(makuSearchFilter, currentAccount, value)', script)
+        self.assertIn('!org.telegram.ventrygram.VentrySettings.hideSearchSpam(makuMediaSpam, account, message)', script)
 
 class HiddenReplyPresentationTest(unittest.TestCase):
     def test_reply_preview_and_gallery_reuse_ordinary_scope(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        source = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        source = (root / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
         for marker in ('message.currentAccount != account', 'message.isSecretMedia()', 'message.isStory()',
                        'message.hasRevealedExtendedMedia()', 'HiddenUsers.validEntityRange(text, entity.offset, entity.length)',
                        'ordinaryHiddenPresentation(account, reply)', 'shouldConcealMessage(context, account, reply)',
@@ -1333,7 +1333,7 @@ class MediaQualityAndFormattedCurrencyTest(unittest.TestCase):
 
     def test_formatted_currency_excludes_semantic_spans(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        source = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        source = (root / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
         method = source.split('visibleCurrencyAmounts(', 1)[1].split('public static java.util.List<String> currencyTargets', 1)[0]
         for marker in ('HiddenUsers.validEntityRange', 'TL_messageEntityBold', 'TL_messageEntityItalic',
                        'TL_messageEntityUnderline', 'TL_messageEntityStrike', 'excluded.add(new CurrencyAmounts.Range',
@@ -1407,9 +1407,9 @@ class ExtendedCompactAndReactionTest(unittest.TestCase):
         result = patch_mask_surface(REACTION_INLINE_REPLACEMENTS[0][0], REACTION_INLINE_REPLACEMENTS)
         for marker in ('!tags && !reaction.isStar && !reaction.isEffect', 'messageObject != null',
                        'UserConfig.getInstance(messageObject.currentAccount).getClientUserId()',
-                       'MakuSettings.disableReactionAnimations', 'animatedReactions.get(reaction) == null'):
+                       'VentrySettings.disableReactionAnimations', 'animatedReactions.get(reaction) == null'):
             self.assertIn(marker, result)
-        self.assertLess(result.index('MakuSettings.disableReactionAnimations'), result.index('animatedReactions.get(reaction)'))
+        self.assertLess(result.index('VentrySettings.disableReactionAnimations'), result.index('animatedReactions.get(reaction)'))
         with self.assertRaises(ValueError):
             patch_mask_surface(result, REACTION_INLINE_REPLACEMENTS)
 
@@ -1478,8 +1478,8 @@ class OverlayWritePlanTest(unittest.TestCase):
 class StoredSettingsGuardTest(unittest.TestCase):
     def test_render_and_local_policy_guards(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
-        activity = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        settings = (root / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
+        activity = (root / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text(encoding='utf-8')
         for method, fallback in (('disableReactionAnimations', 'false'), ('compactChatList', 'false'),
                                  ('messageTime', 'upstreamTime'), ('hidePhoneInSettings', 'true'),
                                  ('showProfileDetails', 'false')):
@@ -1501,7 +1501,7 @@ class AccountAndProfileRegressionTest(unittest.TestCase):
 
     def test_hidden_message_policy_rejects_cross_account_inputs(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        settings = (root / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
         body = settings.split('public static boolean muteHiddenMessage(', 1)[1].split('public static ', 1)[0]
         self.assertIn('message.currentAccount != account', body)
         self.assertLess(body.index('message.currentAccount != account'), body.index('matchesHiddenPeer('))
@@ -1512,7 +1512,7 @@ class AccountAndProfileRegressionTest(unittest.TestCase):
 class MediaGeometryRegressionTest(unittest.TestCase):
     def test_local_resolution_and_wheel_scope(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        settings = (root / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
         local = settings.split('public static CharSequence localMediaResolutionSubtitle(', 1)[1].split('public static ', 1)[0]
         self.assertIn('MediaFitPolicy.resolution(entry.width, entry.height,', local)
         self.assertIn('entry.isVideo ? 0 : entry.orientation', local)
@@ -1522,7 +1522,7 @@ class MediaGeometryRegressionTest(unittest.TestCase):
 class ModerationResultRegressionTest(unittest.TestCase):
     def test_explicit_report_and_stale_callbacks(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        source = (root / 'src/org/telegram/makugram/MakuModeration.java').read_text(encoding='utf-8')
+        source = (root / 'src/org/telegram/ventrygram/VentryModeration.java').read_text(encoding='utf-8')
         self.assertIn('if (started[0] || !valid.getAsBoolean()', source)
         self.assertIn('if (ended || next != item) return;', source)
         self.assertIn('int attempted = 0;', source)
@@ -1533,10 +1533,10 @@ class ModerationResultRegressionTest(unittest.TestCase):
 class StreamerPreferenceRecoveryTest(unittest.TestCase):
     def test_invalid_streamer_preference_uses_conservative_rendering(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        settings = (root / 'src/org/telegram/makugram/MakuSettings.java').read_text(encoding='utf-8')
+        settings = (root / 'src/org/telegram/ventrygram/VentrySettings.java').read_text(encoding='utf-8')
         method = settings.split('public static boolean streamerMode(', 1)[1].split('public static ', 1)[0]
         self.assertIn('StreamerPreferences.enabled(prefs(context, owner))', method)
-        policy = (root / 'src/org/telegram/makugram/StreamerPreferences.java').read_text(encoding='utf-8')
+        policy = (root / 'src/org/telegram/ventrygram/StreamerPreferences.java').read_text(encoding='utf-8')
         self.assertNotIn('.edit()', policy)
         method = policy.split('static boolean enabled(', 1)[1].split('static boolean storiesHidden', 1)[0]
         self.assertIn('getBoolean("streamerMode", false)', method)
@@ -1548,9 +1548,9 @@ class StreamerPreferenceRecoveryTest(unittest.TestCase):
 
     def test_explicit_repair_and_safe_preview(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        source = (root / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text(encoding='utf-8')
         page = source.split('case STREAMER:', 1)[1].split('case ABOUT:', 1)[0]
-        self.assertIn('MakuSettings.streamerMode(context, userId)', page)
+        self.assertIn('VentrySettings.streamerMode(context, userId)', page)
         self.assertIn('repairStreamer ||', page)
         self.assertEqual(page.count('.putBoolean("streamerMode"'), 1)
         self.assertIn('if (!accountValid()) return;', page)
@@ -1561,13 +1561,13 @@ class StreamerPreferenceRecoveryTest(unittest.TestCase):
 class SettingsHomeSearchTest(unittest.TestCase):
     def test_read_only_switch_and_category_search(self):
         root = pathlib.Path(__file__).resolve().parents[1]
-        source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
+        source = (root / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text(encoding='utf-8')
         home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
         self.assertEqual(home.count('category(tr('), 20)
         self.assertNotIn('MakuGram', home)
         import re
         pages = re.findall(r'category\(tr\(.*?Page\.(\w+),', home)
-        aliases = (root / 'src/org/telegram/makugram/SettingsCategorySearch.java').read_text(encoding='utf-8')
+        aliases = (root / 'src/org/telegram/ventrygram/SettingsCategorySearch.java').read_text(encoding='utf-8')
         self.assertEqual(len(set(pages)), 20)
         retired = source.split('private void legacyPin(', 1)[1].split('private void loadPins(', 1)[0]
         old = set(re.findall(r'case (\w+): category', retired))

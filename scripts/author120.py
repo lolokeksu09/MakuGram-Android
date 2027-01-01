@@ -41,18 +41,18 @@ def chat(src):
                        isTopic ? MessageObject.getTopicId(currentAccount, message.messageOwner, true) : 0L, mergeDialogId)
                 || message.preview || message.scheduled || message.isQuickReply() || message.isStory()
                 || message.isSecretMedia() || message.customName != null
-                || org.telegram.makugram.MakuDialogs.isSecret(currentAccount, dialog_id)
-                || org.telegram.makugram.MakuSettings.streamerForAccount(getContext(), currentAccount)
-                || org.telegram.makugram.MakuSettings.rejectSearch(getContext(), currentAccount, message)
+                || org.telegram.ventrygram.VentryDialogs.isSecret(currentAccount, dialog_id)
+                || org.telegram.ventrygram.VentrySettings.streamerForAccount(getContext(), currentAccount)
+                || org.telegram.ventrygram.VentrySettings.rejectSearch(getContext(), currentAccount, message)
                 || makuRejectAlbum(message, getValidGroupedMessage(message))''')
     method = change(method, 'if (author <= 0)', 'if (author <= 0 || UserObject.isService(author))')
     src = src[:start] + SCOPE + method + src[end:]
     src = change(src, '    private Boolean makuCurrencyViewState;', '''    private Boolean makuCurrencyViewState;
     private boolean makuNewbieWasVisible;''')
-    anchor = '            boolean currency = org.telegram.makugram.MakuSettings.currencyConverter(getContext(), getUserConfig().getClientUserId());'
+    anchor = '            boolean currency = org.telegram.ventrygram.VentrySettings.currencyConverter(getContext(), getUserConfig().getClientUserId());'
     return change(src, anchor, '''            // A member list may have been opened while this screen was paused.
             boolean makuBadges = currentChat != null && chatMode == MODE_DEFAULT
-                    && org.telegram.makugram.MakuSettings.showNewbieBadge(getContext(), getUserConfig().getClientUserId());
+                    && org.telegram.ventrygram.VentrySettings.showNewbieBadge(getContext(), getUserConfig().getClientUserId());
             if ((makuBadges || makuNewbieWasVisible) && chatListView != null && chatAdapter != null
                     && chatLayoutManager != null && !chatListView.isComputingLayout()) {
                 updateVisibleRows(msg -> msg != null && msg.messageOwner != null && !msg.deleted
@@ -119,7 +119,7 @@ def members(src):
                     if (type == TYPE_USERS && selectType == SELECT_TYPE_MEMBERS && req.channel != null
                             && req.channel.channel_id == chatId && req.filter instanceof TLGen_ChannelParticipantsFilter_channelParticipantsRecent
                             && selfId == makuRequestOwner) {
-                        org.telegram.makugram.MakuSettings.rememberMembership(
+                        org.telegram.ventrygram.VentrySettings.rememberMembership(
                                 getContext(), currentAccount, makuRequestOwner, chatId, res.participants);
                     }''')
 
@@ -141,7 +141,7 @@ def settings(src):
                 || account != org.telegram.messenger.UserConfig.selectedAccount
                 || org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() != owner
                 || !showNewbieBadge(context, owner) || streamerForAccount(context, account)
-                || MakuDialogs.isSecret(account, -group) || hiddenDialogs(context, owner).contains(-group)) return;
+                || VentryDialogs.isSecret(account, -group) || hiddenDialogs(context, owner).contains(-group)) return;
         org.telegram.messenger.MessagesController controller = org.telegram.messenger.MessagesController.getInstance(account);
         org.telegram.tlgen.TLGen_Chat chat = controller.getChat(group);
         org.telegram.tlgen.TLGen_ChatFull full = controller.getChatFull(group);
@@ -165,7 +165,7 @@ def settings(src):
                 || !(message.messageOwner.from_id instanceof org.telegram.tlgen.TLGen_Peer_peerUser)
                 || message.messageOwner.from_id.user_id != user.id || org.telegram.messenger.UserObject.isService(user.id)
                 || org.telegram.messenger.UserObject.isDeleted(user) || streamerForAccount(context, account)
-                || MakuDialogs.isSecret(account, message.getDialogId()) || hiddenDialogs(context, owner).contains(message.getDialogId())
+                || VentryDialogs.isSecret(account, message.getDialogId()) || hiddenDialogs(context, owner).contains(message.getDialogId())
                 || hideOrdinaryHistoryMessage(context, account, true, message)''')
     start = src.index('        if (full == null || full.participants == null', src.index('public static String newbieBadgeLabel('))
     end = src.index('        if (!NewbiePeriod.isNewbie(', start)
@@ -213,8 +213,8 @@ def labels(src):
 def apply(root):
     root = Path(root) / JAVA
     files = {'ui/ChatActivity.java': chat, 'ui/ChatUsersActivity.java': members,
-             'makugram/NewbiePeriod.java': period, 'makugram/MakuSettings.java': settings,
-             'makugram/MakuSettingsActivity.java': labels}
+             'ventrygram/NewbiePeriod.java': period, 'ventrygram/VentrySettings.java': settings,
+             'ventrygram/VentrySettingsActivity.java': labels}
     patches = {root / path: fn((root / path).read_text(encoding="utf-8")) for path, fn in files.items()}
     for path, src in patches.items():
         path.write_text(src, encoding="utf-8")

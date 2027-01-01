@@ -5,9 +5,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'src/org/telegram/makugram'
+SOURCE = ROOT / 'src/org/telegram/ventrygram'
 PROBE = """
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.io.ByteArrayInputStream;
 import java.util.*;
 
@@ -72,7 +72,7 @@ class DeliveryTest(unittest.TestCase):
         with TemporaryDirectory() as out:
             probe = Path(out) / 'Midnight.java'
             probe.write_text("""
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.time.Instant;
 import java.util.*;
 
@@ -101,7 +101,7 @@ class Midnight {
 """, encoding='utf-8')
             run(['javac', '--release', '17', '-d', out, SOURCE / 'DiscoveryPolicy.java',
                  SOURCE / 'OwnMessagePeriod.java', probe], check=True)
-            run(['java', '-ea', '-cp', out, 'org.telegram.makugram.Midnight'], check=True)
+            run(['java', '-ea', '-cp', out, 'org.telegram.ventrygram.Midnight'], check=True)
 
     def test_inclusive_picker_endpoints(self):
         for file in ("ChannelTools.java", "OwnHistory.java"):
@@ -119,7 +119,7 @@ class Midnight {
             files = [SOURCE / (name + '.java') for name in (
                 'VentryMetrics', 'DiscoveryPolicy', 'TransferPace', 'VentryBackupData', 'VentryShortcuts')]
             run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', out, *files, probe], check=True)
-            run(['java', '-ea', '-cp', out, 'org.telegram.makugram.Probe'], check=True)
+            run(['java', '-ea', '-cp', out, 'org.telegram.ventrygram.Probe'], check=True)
 
 
 if __name__ == '__main__':

@@ -1,9 +1,9 @@
-"""Regression cases for VentryGram 3.3, no account, internet or device data."""
+"""Regression cases for VentryGram, no account, internet or device data."""
 import tempfile, subprocess, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 class Ventry33(unittest.TestCase):
     def test_budget_and_restore(self):
@@ -12,7 +12,7 @@ class Ventry33(unittest.TestCase):
             probe.write_text(PROBE)
             subprocess.run(['javac','--release','17','-d',work,probe]+[SRC/(c+'.java') for c in
                 ['VentryBackupData','VentryShortcuts','VentryMetrics','StorageBudget']],check=True)
-            subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Probe'],check=True)
+            subprocess.run(['java','-ea','-cp',work,'org.telegram.ventrygram.Probe'],check=True)
 
     def test_window_capture_lifecycle(self):
         src=(SRC/'VentryTools.java').read_text()
@@ -68,7 +68,7 @@ class Ventry33(unittest.TestCase):
             subprocess.run(['java','-ea','-cp',work,'Menu'],check=True)
 
     def test_new_controls(self):
-        settings=(SRC/'MakuSettingsActivity.java').read_text()
+        settings=(SRC/'VentrySettingsActivity.java').read_text()
         self.assertIn('VentryPriority.render(this)', settings)
         self.assertIn('VentryPriority.promote(', (ROOT/'scripts/menu120.py').read_text())
         backup=(SRC/'VentryBackup.java').read_text()
@@ -77,7 +77,7 @@ class Ventry33(unittest.TestCase):
                         backup.index('editor.apply()',backup.index('private static void commit(')))
 
 PROBE = """
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.util.*;
 import java.io.ByteArrayInputStream;
 class Probe {

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PACKAGE = pathlib.Path('org/telegram/makugram')
+PACKAGE = pathlib.Path('org/telegram/ventrygram')
 
 class VentryBackupTests(unittest.TestCase):
     def test_strict_codec(self):
@@ -14,7 +14,7 @@ class VentryBackupTests(unittest.TestCase):
                             ROOT / 'src' / PACKAGE / 'VentryShortcuts.java',
                             ROOT / 'src' / PACKAGE / 'VentryBackupData.java',
                             ROOT / 'tests' / PACKAGE / 'VentryBackupDataTest.java'], check=True)
-            subprocess.run(['java', '-cp', work, 'org.telegram.makugram.VentryBackupDataTest'], check=True)
+            subprocess.run(['java', '-cp', work, 'org.telegram.ventrygram.VentryBackupDataTest'], check=True)
 
     def test_document_picker_is_local_and_scoped(self):
         source = (ROOT / 'src' / PACKAGE / 'VentryBackup.java').read_text(encoding='utf-8')

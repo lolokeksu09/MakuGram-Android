@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 
 import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
 import java.util.List;
-import static org.telegram.makugram.HiddenUsers.Mode.FULL;
-import static org.telegram.makugram.HiddenUsers.Mode.MASK;
+import static org.telegram.ventrygram.HiddenUsers.Mode.FULL;
+import static org.telegram.ventrygram.HiddenUsers.Mode.MASK;
 
 /** Isolated package with synthetic accounts. Never installed on a user's device. */
 public final class UpgradeCheck extends Activity {
@@ -46,7 +46,7 @@ public final class UpgradeCheck extends Activity {
             check(journal.last(user).checkedDelta(user,proposed,true).size()==5
                     && journal.last(user+1)==null, "grouped profile undo");
         }
-        Log.i("MakuUpgrade", "PASS legacy pins, feed, local styles, profile undo, restart=" + restart);
+        Log.i("VentryUpgrade", "PASS legacy pins, feed, local styles, profile undo, restart=" + restart);
         String stored = getSharedPreferences("makugram_user_101", MODE_PRIVATE)
                 .getString("hiddenUsersEntriesV1", "");
         String expected = MASK_DATA + (restart ? "404\t1700000002\n" : "");
@@ -55,7 +55,7 @@ public final class UpgradeCheck extends Activity {
         } else {
             check(stored.startsWith(expected) && stored.substring(expected.length()).matches(" *"),
                     "legacy data changed beyond trailing indentation");
-            Log.i("MakuUpgrade", "legacy trailing spaces=" + (stored.length() - expected.length()));
+            Log.i("VentryUpgrade", "legacy trailing spaces=" + (stored.length() - expected.length()));
         }
         check(HiddenUsers.decode(stored).encode().equals(expected), "direct decode");
         HiddenUsers mask = HiddenStore.hiddenUsers(this, 101, MASK);
@@ -112,8 +112,8 @@ public final class UpgradeCheck extends Activity {
                 check(!StreamerPreferences.globalRow(first + global, local, global), "past end");
             }
         }
-        Log.i("MakuUpgrade", "Streamer phonebook OK");
-        Log.i("MakuUpgrade", "Streamer preferences OK");
+        Log.i("VentryUpgrade", "Streamer phonebook OK");
+        Log.i("VentryUpgrade", "Streamer preferences OK");
         android.view.View row = new android.view.View(this);
         android.view.View avatar = new android.view.View(this);
         android.view.View preview = new android.view.View(this);
@@ -128,7 +128,7 @@ public final class UpgradeCheck extends Activity {
         check(row.getVisibility() == android.view.View.VISIBLE && preview.getVisibility() == android.view.View.VISIBLE
                 && avatar.getVisibility() == android.view.View.VISIBLE, "restore row");
         check("Bob".equals(StreamerIdentity.label(false, "Bob", "Hidden")), "normal label");
-        Log.i("MakuUpgrade", "Streamer reaction row OK");
+        Log.i("VentryUpgrade", "Streamer reaction row OK");
     }
 
     private void verifyWatch(long code) {
@@ -152,14 +152,14 @@ public final class UpgradeCheck extends Activity {
                         if (beforeStop == 1 && calls[0] == 1
                                 && getSharedPreferences("fixture_progress",MODE_PRIVATE).edit()
                                     .putBoolean("restart_"+code,true).commit())
-                            Log.i("MakuUpgrade", "PASS restart version=" + code);
-                        else Log.e("MakuUpgrade", "FAIL restart watch delivery " + beforeStop + "/" + calls[0]);
+                            Log.i("VentryUpgrade", "PASS restart version=" + code);
+                        else Log.e("VentryUpgrade", "FAIL restart watch delivery " + beforeStop + "/" + calls[0]);
                         finish();
                     });
                 });
             } catch (Throwable failure) {
                 watch.stop();
-                Log.e("MakuUpgrade", "FAIL restart", failure);
+                Log.e("VentryUpgrade", "FAIL restart", failure);
                 finish();
             }
         });
@@ -188,7 +188,7 @@ public final class UpgradeCheck extends Activity {
         scene.photo.eraseColor(android.graphics.Color.RED);
         scene.color = QuoteBoard.CUSTOM;
         check(scene.png().getPixel(0,0)==android.graphics.Color.RED, "custom background");
-        Log.i("MakuUpgrade", "Verified quote drag, rotation, reset, photo and transparent PNG");
+        Log.i("VentryUpgrade", "Verified quote drag, rotation, reset, photo and transparent PNG");
     }
 
     // Android may relaunch this activity for a configuration change while am start -W
@@ -201,7 +201,7 @@ public final class UpgradeCheck extends Activity {
         check(DesktopOptions.mask(prefs)==(code==101?15:14), "visibility preserved after relaunch");
         check(HiddenStore.hiddenUsers(this,101,MASK).matches(101,555,List.of("Example_A")), "owner after relaunch");
         check(HiddenStore.hiddenUsers(this,202,MASK).encode().equals(FULL_DATA), "second owner after relaunch");
-        Log.i("MakuUpgrade", "Verified reopened " + stage + " version=" + code);
+        Log.i("VentryUpgrade", "Verified reopened " + stage + " version=" + code);
     }
 
     private void verifyDesktop(String stage) throws Exception {
@@ -236,7 +236,7 @@ public final class UpgradeCheck extends Activity {
                 UpdatePackage.inspect(this,apk);
                 throw new AssertionError("different signer accepted");
             } catch (SecurityException expected) {
-                Log.i("MakuUpgrade", "Verified rejection of a valid APK signed with a different key");
+                Log.i("VentryUpgrade", "Verified rejection of a valid APK signed with a different key");
             }
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(apk)) {
                 out.write(42);
@@ -258,7 +258,7 @@ public final class UpgradeCheck extends Activity {
                     && prefs.getBoolean("hideTypingStatus",false), "separate toggles");
         }
         check(UpdatePackage.inspect(this,new java.io.File(getApplicationInfo().sourceDir))==0,"equal version");
-        Log.i("MakuUpgrade", "Verified desktop settings and APK " + stage);
+        Log.i("VentryUpgrade", "Verified desktop settings and APK " + stage);
     }
 
     private void verifyLocalApi(String stage) throws Exception {
@@ -275,7 +275,7 @@ public final class UpgradeCheck extends Activity {
         check(java.util.Arrays.equals(TelegramAppConfig.read(this),new String[]{"12345",dummy}),"local API pair");
         byte[] raw=TelegramAppConfig.file(this).readFully();
         check(!new String(raw,java.nio.charset.StandardCharsets.ISO_8859_1).contains(dummy),"no plaintext hash");
-        Log.i("MakuUpgrade","Verified local developer settings "+stage);
+        Log.i("VentryUpgrade","Verified local developer settings "+stage);
     }
 
     @Override public void onCreate(Bundle state) {
@@ -306,9 +306,9 @@ public final class UpgradeCheck extends Activity {
                 }
             }
             check(progress.edit().putBoolean(key,true).commit(), "stage marker");
-            Log.i("MakuUpgrade", "PASS " + stage + " version=" + code);
+            Log.i("VentryUpgrade", "PASS " + stage + " version=" + code);
         } catch (Throwable failure) {
-            Log.e("MakuUpgrade", "FAIL " + stage, failure);
+            Log.e("VentryUpgrade", "FAIL " + stage, failure);
         }
         finish();
     }

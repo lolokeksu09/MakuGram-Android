@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class Focus21(unittest.TestCase):
@@ -163,9 +163,9 @@ STUBS = {
         public static void runOnUIThread(Runnable r){}
         public static void runOnUIThread(Runnable r,long t){}
         public static void cancelRunOnUIThread(Runnable r){}}''',
-    'MakuSettingsActivity.java': '''package org.telegram.makugram;
+    'VentrySettingsActivity.java': '''package org.telegram.ventrygram;
         import android.content.*; import android.widget.*;
-        abstract class MakuSettingsActivity {
+        abstract class VentrySettingsActivity {
             LinearLayout content; long userId;
             abstract int getCurrentAccount(); abstract boolean accountValid(); abstract boolean isPaused();
             abstract int accent(); abstract android.app.Activity getParentActivity();
@@ -188,7 +188,7 @@ STUBS = {
             static boolean protectDialog(android.app.AlertDialog d,SharedPreferences p){return false;}
         }
         class HiddenUsers {enum Mode {MASK,FULL}}
-        class MakuSettings {
+        class VentrySettings {
             static HiddenUsers activeHiddenUsers(Object c,long id,HiddenUsers.Mode m){return null;}
             static boolean matchesHiddenPeer(HiddenUsers h,int a,long owner,long did){return false;}
             static boolean streamerForAccount(Context c,int a){return false;}

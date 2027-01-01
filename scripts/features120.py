@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
-PKG = 'org.telegram.makugram.'
+PKG = 'org.telegram.ventrygram.'
 PORT = PKG + 'Port120.'
 EXTRA = {
          'ui/NotificationsSettingsActivity.java': 'a2b93bfa10ae5b734d1f5b29ec9c6c8e56067b31',
@@ -50,7 +50,7 @@ def notification_pause(s):
             return;
         }'''
     return once(s, clean, clean + '''
-        if (org.telegram.makugram.Port120.muted()) {
+        if (org.telegram.ventrygram.Port120.muted()) {
             hideNotifications();
             return;
         }''')
@@ -73,7 +73,7 @@ def logout_controller(source):
 
     private void performLogout(int type, boolean revoked) {
         final long logoutOwner = getUserConfig().getClientUserId();
-        org.telegram.makugram.RecentReads.clear(logoutOwner);
+        org.telegram.ventrygram.RecentReads.clear(logoutOwner);
         if (revoked) getUserConfig().clearConfig();''')
     return once(source, '\n        getUserConfig().clearConfig();',
                 '\n        if (!revoked) getUserConfig().clearConfig();')
@@ -92,15 +92,15 @@ def apply(root):
         if (id == NotificationCenter.messagesDeleted) {
             if (account == currentAccount && args.length >= 2 && args[0] instanceof java.util.List
                     && args[1] instanceof Number && (args.length < 3 || !Boolean.TRUE.equals(args[2]))) {
-                org.telegram.makugram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);
+                org.telegram.ventrygram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);
             }
             return;
         }
         if (id == NotificationCenter.fileUploaded) {''')
         s=logout_controller(s)
         s=once(s,'if (!ignoreSetOnline &&','if (!'+PORT+'ghost(currentAccount, "ghostHideOnline") && !ignoreSetOnline &&')
-        s=once(s,'if (action == 0 && !DialogObject.isEncryptedDialog(dialogId)\n                && org.telegram.makugram.MakuSettings.hideTypingStatus',
-            'if (action != 2 && ('+PORT+'ghost(currentAccount, "hideActivity") || (action == 0 && org.telegram.makugram.MakuSettings.hideTypingStatus')
+        s=once(s,'if (action == 0 && !DialogObject.isEncryptedDialog(dialogId)\n                && org.telegram.ventrygram.VentrySettings.hideTypingStatus',
+            'if (action != 2 && ('+PORT+'ghost(currentAccount, "hideActivity") || (action == 0 && org.telegram.ventrygram.VentrySettings.hideTypingStatus')
         s=once(s,'getUserConfig().getClientUserId())) {\n            return false;\n        }\n        final long selfId',
             'getUserConfig().getClientUserId())))) {\n            return false;\n        }\n        final long selfId')
         for anchor, did in [('public void markDialogAsRead(long dialogId,','dialogId'),
@@ -128,7 +128,7 @@ def apply(root):
     def chat(s):
         anchor='searchIconItem = menu.addItem(search,'
         s=once(s,anchor,'''if (chatMode == MODE_DEFAULT && currentChat != null && ChatObject.isChannel(currentChat)
-                    && ChatObject.hasAdminRights(currentChat) && org.telegram.makugram.Port120.flag(currentAccount,"showAdminLogButtonInTopBar",false)) {
+                    && ChatObject.hasAdminRights(currentChat) && org.telegram.ventrygram.Port120.flag(currentAccount,"showAdminLogButtonInTopBar",false)) {
                 menu.addItem(19121, R.drawable.msg_log).setContentDescription(getString(R.string.EventLog));
             }
             '''+anchor)
@@ -140,8 +140,8 @@ def apply(root):
         s=once(s,anchor,anchor+'''
                 if (visibleToBeRead && view.getBottom()>0 && view.getTop()<height && chatMode == MODE_DEFAULT && currentChat != null && currentChat.broadcast
                         && !inPreviewMode && !isPaused() && !isPeerNoForwards()
-                        && org.telegram.makugram.Port120.flag(currentAccount,"recentReadPostsEnabled",false)) {
-                    org.telegram.makugram.RecentReads.record(currentAccount, messageObject);
+                        && org.telegram.ventrygram.Port120.flag(currentAccount,"recentReadPostsEnabled",false)) {
+                    org.telegram.ventrygram.RecentReads.record(currentAccount, messageObject);
                 }''')
         s=once(s,'boolean visible = reactionsMentionCount > 0 &&','boolean visible = !'+PORT+'flag(currentAccount,"disableReactionNotifications",false) && reactionsMentionCount > 0 &&')
         header='updateScrimSourceBitmap();\n                    headerItem.setSubItemShown(MAKU_PERIOD_DELETE, makuPeriodDeleteAllowed());'
@@ -156,7 +156,7 @@ def apply(root):
         s=once(s,anchor,anchor+extra)
         anchor='case OPTION_REPLY: {'
         s=once(s,anchor,'''case 19122: {
-                final long peer = org.telegram.makugram.Port120.privateAuthor(currentAccount, selectedObject);
+                final long peer = org.telegram.ventrygram.Port120.privateAuthor(currentAccount, selectedObject);
                 if (peer > 0 && currentChat != null && !isPeerNoForwards() && !isPaused()
                         && currentAccount == UserConfig.selectedAccount) {
                     final MessageObject original = selectedObject;
@@ -174,7 +174,7 @@ def apply(root):
         s=once(s,anchor,'''if (items.size()==options.size() && icons.size()==options.size() && chatMode==MODE_DEFAULT) {
             int after = options.indexOf(OPTION_REPLY)+1;
             if (after>0 && currentChat!=null && (!ChatObject.isChannel(currentChat)||currentChat.megagroup)
-                    && !isPeerNoForwards() && org.telegram.makugram.Port120.privateAuthor(currentAccount,message)>0) {
+                    && !isPeerNoForwards() && org.telegram.ventrygram.Port120.privateAuthor(currentAccount,message)>0) {
                 items.add(after, "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage())?"Ответить лично":"Reply privately");
                 icons.add(after,R.drawable.msg_discussion);
                 options.add(after,19122);
@@ -215,7 +215,7 @@ def apply(root):
         a='if (dialogKey.dialogId != UserObject.VERIFY && dialogKey.dialogId != UserObject.OAUTH) {'
         s=once(s,a,a+'''
                 int makuActions = dialogKey.story || waitingForPasscode || copybutton!=null ? 0 :
-                        org.telegram.makugram.Port120.actions(builder,currentAccount,internalId,lastMessageObject,makuCopyPreview!=null,makuCopyPreview);''')
+                        org.telegram.ventrygram.Port120.actions(builder,currentAccount,internalId,lastMessageObject,makuCopyPreview!=null,makuCopyPreview);''')
         return once(s,'if (!waitingForPasscode && !dialogKey.story && (lastMessageObject == null', 'if (makuActions+(wearReplyAction!=null?1:0)<3 && !waitingForPasscode && !dialogKey.story && (lastMessageObject == null')
 
     edit("messenger/MessagesController",controller)
@@ -224,29 +224,29 @@ def apply(root):
     edit("messenger/PushListenerController", lambda s: revoke_session(s, 'UserConfig.getInstance(accountFinal)',
          'MessagesController.getInstance(accountFinal)', ' ' * 36))
     edit("messenger/ApplicationLoader", lambda s: once(s, '                FeedReports.resume(a);',
-         '                FeedReports.resume(a);\n                org.telegram.makugram.RecentReads.enforceRetention(user.id);'))
+         '                FeedReports.resume(a);\n                org.telegram.ventrygram.RecentReads.enforceRetention(user.id);'))
     edit("ui/Stories/StoriesController",stories)
     edit("ui/ChatActivity",chat)
     edit("messenger/NotificationsController",notifications)
     edit("messenger/NotificationDismissReceiver",lambda s:once(s,'long dialogId = intent.getLongExtra','if ('+PORT+'handle(context,intent,currentAccount)) return;\n        long dialogId = intent.getLongExtra'))
     def streamer_cell(s):
         s=once(s,'if (makuMaskedDialogUser()) {\n            nameString =',
-            'if (makuMaskedDialogUser() || org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount)) {\n            nameString =')
-        s=once(s,'if (isDialogCell && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && !isTopic\n                && org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), currentAccount, message)) {',
-            'if (org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount) || (isDialogCell && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && !isTopic\n                && org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(), currentAccount, message))) {')
-        return s.replace('if (makuMaskedDialogUser()) {','if (makuMaskedDialogUser() || org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount)) {')
+            'if (makuMaskedDialogUser() || org.telegram.ventrygram.VentrySettings.streamerForAccount(getContext(),currentAccount)) {\n            nameString =')
+        s=once(s,'if (isDialogCell && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && !isTopic\n                && org.telegram.ventrygram.VentrySettings.shouldConcealMessage(getContext(), currentAccount, message)) {',
+            'if (org.telegram.ventrygram.VentrySettings.streamerForAccount(getContext(),currentAccount) || (isDialogCell && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && !isTopic\n                && org.telegram.ventrygram.VentrySettings.shouldConcealMessage(getContext(), currentAccount, message))) {')
+        return s.replace('if (makuMaskedDialogUser()) {','if (makuMaskedDialogUser() || org.telegram.ventrygram.VentrySettings.streamerForAccount(getContext(),currentAccount)) {')
     edit("ui/Cells/DialogCell",streamer_cell)
     edit("ui/Components/ChatAvatarContainer",lambda s:once(s,'value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);',
-        'if (org.telegram.makugram.MakuSettings.streamerForAccount(getContext(),currentAccount)) value = org.telegram.makugram.MakuSettings.hiddenUserLabel();\n            value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);'))
+        'if (org.telegram.ventrygram.VentrySettings.streamerForAccount(getContext(),currentAccount)) value = org.telegram.ventrygram.VentrySettings.hiddenUserLabel();\n            value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);'))
     edit("ui/Cells/DialogCell",lambda s:once(s,'drawReactionMention = reactionMentionCount > 0;', 'drawReactionMention = reactionMentionCount > 0 && !'+PORT+'flag(currentAccount,"disableReactionNotifications",false);'))
     edit("ui/ProfileActivity",lambda s:once(s,'ru ? "ID · нажмите для копирования" : "ID · tap to copy", true);','(ru ? "ID · нажмите для копирования" : "ID · tap to copy") + '+PORT+'registration(currentAccount,userId), true);'))
     edit("ui/Cells/ChatMessageCell",lambda s:once(s,'viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));',
         '''if (messageObject.messageOwner.post && messageObject.messageOwner.forwards > 0
-                    && org.telegram.makugram.Port120.flag(messageObject.currentAccount,"showChannelForwards",true)) {
+                    && org.telegram.ventrygram.Port120.flag(messageObject.currentAccount,"showChannelForwards",true)) {
                 currentViewsString += "  ↗ " + LocaleController.formatShortNumber(messageObject.messageOwner.forwards,null);
             }
             viewsTextWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentViewsString));'''))
-    edit("ui/DialogsActivity",lambda s:once(s,'public void onResume() {\n        super.onResume();','public void onResume() {\n        super.onResume();\n        if (!onlySelect && folderId==0) org.telegram.makugram.PortUpdater.check(this,false);'))
+    edit("ui/DialogsActivity",lambda s:once(s,'public void onResume() {\n        super.onResume();','public void onResume() {\n        super.onResume();\n        if (!onlySelect && folderId==0) org.telegram.ventrygram.PortUpdater.check(this,false);'))
 
 
 def plan(checkout,updates,additions,extensions):

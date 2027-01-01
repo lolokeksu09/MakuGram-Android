@@ -42,7 +42,7 @@ class NativeSettingsTest(unittest.TestCase):
             self.assertIn(f'openVentrySection(owner, "{option}")', result)
         for guard in ('isPaused()', 'getParentActivity() == null', 'owner <= 0',
                       'getUserConfig().getClientUserId() != owner', 'currentAccount != UserConfig.selectedAccount'):
-            self.assertLess(result.index(guard), result.index('MakuSettingsActivity.forSection('))
+            self.assertLess(result.index(guard), result.index('VentrySettingsActivity.forSection('))
 
     def test_refuse_drift_or_double_patch(self):
         for changed in (self.base.replace('19001', '19002'), self.base.replace('getVersionName()', 'null'),

@@ -57,11 +57,11 @@ class ChatDesignTest(unittest.TestCase):
             probe.write_text(probe_source.replace('// MEMBERS', members), encoding='utf-8')
             cp = work + os.pathsep + str(jar) if jar.is_file() else work
             subprocess.run(['javac', '--release', '17', '-cp', cp, '-d', work, str(probe)], check=True)
-            subprocess.run(['java', '-ea', '-cp', cp, 'org.telegram.makugram.Probe'], check=True)
+            subprocess.run(['java', '-ea', '-cp', cp, 'org.telegram.ventrygram.Probe'], check=True)
 
 
 PROBE = """
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import android.graphics.drawable.Drawable;
 class VentryStyle {
     static boolean enabled;

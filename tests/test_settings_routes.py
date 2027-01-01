@@ -5,16 +5,16 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 def exercise(body, *dependencies):
     with tempfile.TemporaryDirectory() as work:
         path = Path(work) / 'SettingsProbe.java'
-        path.write_text('package org.telegram.makugram;\n' + body, encoding='utf-8')
+        path.write_text('package org.telegram.ventrygram;\n' + body, encoding='utf-8')
         subprocess.run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', work, path,
                         *(SRC / (name + '.java') for name in dependencies)], check=True)
-        subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.SettingsProbe'], check=True)
+        subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.SettingsProbe'], check=True)
 
 
 class SettingsRoutes(unittest.TestCase):
@@ -46,7 +46,7 @@ class SettingsProbe {
 ''', 'SettingsCategorySearch', 'VentrySearch')
 
     def test_filter_and_search_survive_view_rebuild_but_not_account_switch(self):
-        src = (SRC / 'MakuSettingsActivity.java').read_text()
+        src = (SRC / 'VentrySettingsActivity.java').read_text()
         state = src[src.index('    private final java.util.IdentityHashMap<EditText'):src.index('    @Override public boolean isSwipeBackEnabled')]
         form = src[src.index('                CheckBox hideDialogs ='):src.index('                label(tr("Введите ID из профиля')]
         home = src[src.index('                categorySearch.addTextChangedListener'):src.index('            case MESSAGES:')]

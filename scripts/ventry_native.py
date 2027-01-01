@@ -12,5 +12,5 @@ def apply(root):
         if patch:
             source = patch(source)
         anchor = '    public boolean onFragmentCreate() {'
-        source = once(source, anchor, anchor + '\n        org.telegram.makugram.VentryStyle.activate(currentAccount);')
+        source = once(source, anchor, anchor + '\n        org.telegram.ventrygram.VentryStyle.activate(currentAccount);')
         file.write_text(source, encoding='utf-8')

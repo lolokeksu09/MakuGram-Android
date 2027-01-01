@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 
 import java.math.BigDecimal;
 

@@ -12,11 +12,11 @@ class CurrencySourceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as output:
             subprocess.run([
                 "javac", "--release", "17", "-d", output,
-                "src/org/telegram/makugram/CurrencySource.java",
+                "src/org/telegram/ventrygram/CurrencySource.java",
                 "tests/currency-ui/MessageObject.java",
                 "tests/currency-ui/CurrencySourceCheck.java",
             ], cwd=ROOT, check=True)
-            subprocess.run(["java", "-cp", output, "org.telegram.makugram.CurrencySourceCheck"], check=True)
+            subprocess.run(["java", "-cp", output, "org.telegram.ventrygram.CurrencySourceCheck"], check=True)
 
 
 if __name__ == "__main__":

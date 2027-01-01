@@ -19,8 +19,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
-import org.telegram.makugram.VentryFeed;
-import org.telegram.makugram.MakuSettingsActivity;
+import org.telegram.ventrygram.VentryFeed;
+import org.telegram.ventrygram.VentrySettingsActivity;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
@@ -218,8 +218,8 @@ final class FeedCheck {
     private void section(String section) throws Exception {
         await("navigate " + section, () -> {
             if (host.isPaused() || host.getVisibleDialog()!=null) return false;
-            var next = MakuSettingsActivity.forSection(0, OWNER, null, section);
-            if (!host.presentFragment(next,host instanceof MakuSettingsActivity,true)) return false;
+            var next = VentrySettingsActivity.forSection(0, OWNER, null, section);
+            if (!host.presentFragment(next,host instanceof VentrySettingsActivity,true)) return false;
             host=next;
             return true;
         });

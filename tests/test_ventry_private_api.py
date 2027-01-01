@@ -63,14 +63,14 @@ class PrivateApiTest(unittest.TestCase):
             with zipfile.ZipFile(folder / 'legacy.apk','w') as archive:
                 archive.writestr("assets/ventry/telegram-api-v1",b"12345\n"+b'a'*32)
             subprocess.run(['javac', '--release', '17', '-cp', str(java), '-d', work,
-                            str(ROOT / 'src/org/telegram/makugram/TelegramAppConfig.java'), str(probe)], check=True)
+                            str(ROOT / 'src/org/telegram/ventrygram/TelegramAppConfig.java'), str(probe)], check=True)
             subprocess.run(['java', '-ea', '-cp', work + os.pathsep + str(java),
-                            'org.telegram.makugram.Probe', APP+'.web',VERSION,CERT,str(len(samples))],
+                            'org.telegram.ventrygram.Probe', APP+'.web',VERSION,CERT,str(len(samples))],
                            cwd=work, check=True)
 
 
 PROBE = """
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 class VentryBuildMaterial {
     public static byte[] key() {
         byte[] key=new byte[32];

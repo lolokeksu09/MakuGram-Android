@@ -2,9 +2,9 @@
 """Studio 3.0 native layout. Applied to pinned, staged sources via design20."""
 from features120 import JAVA, once
 
-STYLE = 'org.telegram.makugram.VentryStyle'
+STYLE = 'org.telegram.ventrygram.VentryStyle'
 ACCOUNT = 'org.telegram.messenger.UserConfig.selectedAccount'
-COMPACT = 'org.telegram.makugram.CompactDialogPolicy'
+COMPACT = 'org.telegram.ventrygram.CompactDialogPolicy'
 
 
 def repeated(source, anchor, replacement, expected):

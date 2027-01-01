@@ -2,7 +2,7 @@
 """Install Ventry Control hooks on the checked Telegram 13.5 overlay, after ventry_native."""
 from features120 import JAVA, once
 
-PREFIX = 'org.telegram.makugram.'
+PREFIX = 'org.telegram.ventrygram.'
 FOCUS = PREFIX + 'VentryFocus.'
 INSIGHTS = PREFIX + 'VentryInsights.'
 
@@ -18,8 +18,8 @@ def dialogs(source):
     source = effect(source, 'Stories', 'STORIES', 2)
     source = effect(source, 'Compose', 'COMPOSE', 1)
     anchor = '    private boolean ventryMainChats() {'
-    source = once(source, anchor, '''    private final org.telegram.makugram.VentryFocus.Watch ventryFocusWatch = new org.telegram.makugram.VentryFocus.Watch();
-    private final org.telegram.makugram.VentryControl.HeaderPress ventryHeaderPress = new org.telegram.makugram.VentryControl.HeaderPress();
+    source = once(source, anchor, '''    private final org.telegram.ventrygram.VentryFocus.Watch ventryFocusWatch = new org.telegram.ventrygram.VentryFocus.Watch();
+    private final org.telegram.ventrygram.VentryControl.HeaderPress ventryHeaderPress = new org.telegram.ventrygram.VentryControl.HeaderPress();
 
     private void ventryRefreshFocus() {
         updateStoriesVisibility(false);
@@ -90,13 +90,13 @@ def launch(source):
     anchor = '    protected void onResume() {\n        super.onResume();'
     source = once(source, anchor, anchor + f'\n        {INSIGHTS}resume(UserConfig.selectedAccount);')
     anchor = '    protected void onPause() {\n        super.onPause();'
-    source = once(source, anchor, anchor + f'\n        {INSIGHTS}pause();\n        org.telegram.makugram.VentryTools.leaveWindow();')
+    source = once(source, anchor, anchor + f'\n        {INSIGHTS}pause();\n        org.telegram.ventrygram.VentryTools.leaveWindow();')
     anchor = '        UserConfig.selectedAccount = account;\n        UserConfig.getInstance(0).saveConfig(false);'
     return once(source, anchor, anchor + f'\n        if (isResumed) {INSIGHTS}resume(account);')
 
 
 def chat(source):
-    anchor = '''                if (!isPaused() && !org.telegram.makugram.MakuDialogs.canStay(this, currentAccount, dialog_id))
+    anchor = '''                if (!isPaused() && !org.telegram.ventrygram.VentryDialogs.canStay(this, currentAccount, dialog_id))
                     finishFragment(false);
             });
             return;

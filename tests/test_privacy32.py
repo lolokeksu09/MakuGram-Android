@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 
@@ -18,7 +18,7 @@ class Privacy32(unittest.TestCase):
             policy = policy.replace('import android.content.SharedPreferences;', '')
             (folder/'VentryVaultPin.java').write_text(policy)
             (folder/'Probe.java').write_text('''
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.util.*;
 class SharedPreferences {
     final Map<String,Object> data = new HashMap<>();
@@ -40,9 +40,9 @@ class Probe {
         SharedPreferences owner = new SharedPreferences(), other = new SharedPreferences();
         assert !VentryVaultPin.enabled(owner);
         char[] test = "014592".toCharArray();
-        String key = MakuDialogPolicy.enroll(test);
-        assert MakuDialogPolicy.matches(test,key);
-        assert !MakuDialogPolicy.matches("114592".toCharArray(),key);
+        String key = VentryDialogPolicy.enroll(test);
+        assert VentryDialogPolicy.matches(test,key);
+        assert !VentryDialogPolicy.matches("114592".toCharArray(),key);
         assert !VentryVaultPin.valid("12345".toCharArray());
         assert !VentryVaultPin.valid("1234567890123".toCharArray());
         assert !VentryVaultPin.valid("aaa123".toCharArray());
@@ -64,7 +64,7 @@ class Probe {
         }
         VentryVaultPin.passed(owner);
         assert VentryVaultPin.waitMs(owner,1)==0;
-        String next = MakuDialogPolicy.enroll(test);
+        String next = VentryDialogPolicy.enroll(test);
         assert !key.equals(next);
         assert VentryVaultPin.replace(owner,key,next);
         assert !VentryVaultPin.replace(owner,key,null);
@@ -73,8 +73,8 @@ class Probe {
     }
 }
 ''')
-            subprocess.run(['javac','--release','17','-d',work,'Probe.java','VentryVaultPin.java',str(SRC/'MakuDialogPolicy.java')],cwd=work,check=True)
-            subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Probe'],check=True)
+            subprocess.run(['javac','--release','17','-d',work,'Probe.java','VentryVaultPin.java',str(SRC/'VentryDialogPolicy.java')],cwd=work,check=True)
+            subprocess.run(['java','-ea','-cp',work,'org.telegram.ventrygram.Probe'],check=True)
 
     def test_no_bypass_or_backup(self):
         vault = (SRC/'VentryVault.java').read_text()
@@ -92,11 +92,11 @@ class Probe {
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             code = (SRC/'VentryGhostPeers.java').read_text()
-            code = code[:code.index('    private final MakuSettingsActivity')] + '}'
+            code = code[:code.index('    private final VentrySettingsActivity')] + '}'
             code = '\n'.join(line for line in code.splitlines() if not line.startswith(('import org.telegram.', 'import android.')))
             (folder/'VentryGhostPeers.java').write_text(code)
             (folder/'Probe.java').write_text('''
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.util.*;
 class VentryGhost { static final String KEY = "v20ReadExceptions"; }
 class ApplicationLoader { static Object applicationContext = new Object(); }
@@ -156,15 +156,15 @@ class Probe {
 }
 ''')
             subprocess.run(['javac','--release','17','-d',work,'Probe.java','VentryGhostPeers.java'],cwd=work,check=True)
-            subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Probe'],check=True)
+            subprocess.run(['java','-ea','-cp',work,'org.telegram.ventrygram.Probe'],check=True)
 
     def test_overlay_scope(self):
         import ghost32
         msg = '\n'.join(
-            ['org.telegram.makugram.Port120.ghost(currentAccount, "ghostMarkRead") && !DialogObject.isEncryptedDialog('+peer+')'
+            ['org.telegram.ventrygram.Port120.ghost(currentAccount, "ghostMarkRead") && !DialogObject.isEncryptedDialog('+peer+')'
              for peer in ('did','did','dialogId','dialogId','dialogId','messageObject.getDialogId()')]
-            + ['org.telegram.makugram.VentryGhost.blockRead(currentAccount, '+peer+')' for peer in ('dialogId','task.dialogId')]
-            + ['org.telegram.makugram.Port120.ghost(currentAccount, "hideActivity")'])
+            + ['org.telegram.ventrygram.VentryGhost.blockRead(currentAccount, '+peer+')' for peer in ('dialogId','task.dialogId')]
+            + ['org.telegram.ventrygram.Port120.ghost(currentAccount, "hideActivity")'])
         patched = ghost32.messages(msg)
         self.assertEqual(patched.count('VentryGhostPeers.read('),8)
         self.assertIn('VentryGhostPeers.read(currentAccount, task.dialogId)',patched)

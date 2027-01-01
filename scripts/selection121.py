@@ -27,7 +27,7 @@ ALBUM = '''    private boolean makuWholeExpandedAlbums() {
                 for (MessageObject part : group.messages) {
                     if (part == null || part.getGroupId() != groupId || !ids.add(part.getId())
                             || selectedMessagesIds[0].get(part.getId()) != part
-                            || !org.telegram.makugram.MakuSettings.ordinaryViewerMedia(part)) return false;
+                            || !org.telegram.ventrygram.VentrySettings.ordinaryViewerMedia(part)) return false;
                 }
             }
             previous = groupId;
@@ -69,7 +69,7 @@ CHECK_DIRECT = '''        if ((makuLargeSelection() || makuWithoutAuthor)
             final long owner = makuWithoutAuthor ? expectedOwner : getUserConfig().getClientUserId();
             final ArrayList<MessageObject> chosen = makuWithoutAuthor ? expectedBatch : makuExpandedSnapshot();
             if (chosen == null || currentAccount != fragment.getCurrentAccount()) return false;
-            return org.telegram.makugram.SelectionForward.confirm(fragment,dids,owner,chosen,makuWithoutAuthor,
+            return org.telegram.ventrygram.SelectionForward.confirm(fragment,dids,owner,chosen,makuWithoutAuthor,
                     message,notify,scheduleDate,scheduleRepeatPeriod,
                     () -> getParentActivity() != null && currentAccount == UserConfig.selectedAccount
                             && owner == getUserConfig().getClientUserId() && forwardingMessage == expected
@@ -93,9 +93,9 @@ def chat(text):
                    '    private boolean makuExpandedSelectionValid()', [
         ('&& !isPeerNoForwards() && !getMessagesController().isFrozen()', '''&& !isPeerNoForwards() && !getMessagesController().isFrozen()
                 && currentAccount == UserConfig.selectedAccount && getUserConfig().getClientUserId() > 0
-                && !org.telegram.makugram.MakuDialogs.isSecret(currentAccount,dialog_id)'''),
+                && !org.telegram.ventrygram.VentryDialogs.isSecret(currentAccount,dialog_id)'''),
         ('&& message.contentType == ChatItemType.MESSAGE && message.getGroupId() == 0', '''&& message.contentType == ChatItemType.MESSAGE && !message.deleted && !message.preview && !message.scheduled
-                && (message.getGroupId() == 0 || org.telegram.makugram.MakuSettings.ordinaryViewerMedia(message))'''),
+                && (message.getGroupId() == 0 || org.telegram.ventrygram.VentrySettings.ordinaryViewerMedia(message))'''),
         ('&& message.canForwardMessage()', '''&& !message.isRestrictedMessage && !message.isPaid() && !message.isSecretMedia()
                 && !message.isPaidSuggestedPostProtected() && !message.hasMediaSpoilers()
                 && !message.isEditing() && !message.isSending() && !message.isSendError()
@@ -118,7 +118,7 @@ def chat(text):
                         if (hasUnselected) {''')])
     text = section(text, '    private boolean makuForwardContext()', '    private ArrayList<MessageObject> makuForwardGroupSnapshot(', [
         ('&& !getMessagesController().isFrozen()', '''&& !getMessagesController().isFrozen() && currentAccount == UserConfig.selectedAccount
-                && !org.telegram.makugram.MakuDialogs.isSecret(currentAccount,dialog_id)'''),
+                && !org.telegram.ventrygram.VentryDialogs.isSecret(currentAccount,dialog_id)'''),
         ('&& !message.isSponsored() && !message.isEphemeral()', '''&& !message.isSponsored() && !message.isEphemeral() && !message.isRestrictedMessage
                 && !message.isPaid() && !message.isPaidSuggestedPostProtected() && !message.hasMediaSpoilers()
                 && !message.isEditing() && !message.isSending() && !message.isSendError()
@@ -154,7 +154,7 @@ def chat(text):
         ('        if ((messagePreviewParams == null && (!fragment.isQuote', CHECK_DIRECT + '        if ((messagePreviewParams == null && (!fragment.isQuote')])
     text = section(text, '    private MessageObject makuSelectableViewerMedia(', '    public int makuViewerSelectionState(', [
         ('|| isPeerNoForwards() || message.messageOwner.noforwards', '''|| isPeerNoForwards() || currentAccount != UserConfig.selectedAccount
-                || getMessagesController().isFrozen() || org.telegram.makugram.MakuDialogs.isSecret(currentAccount,dialog_id)
+                || getMessagesController().isFrozen() || org.telegram.ventrygram.VentryDialogs.isSecret(currentAccount,dialog_id)
                 || message.deleted || message.isRestrictedMessage || message.isPaid() || message.hasMediaSpoilers()
                 || message.messageOwner.ttl_period > 0 || message.messageOwner.noforwards'''),
         ('|| loaded.messageOwner.noforwards || !loaded.canForwardMessage()', '''|| loaded.messageOwner.noforwards || !loaded.canForwardMessage()
@@ -178,7 +178,7 @@ def viewer(text):
 
 def sender(text):
     return once(text, 'if (arr.size() == 100 || a == messages.size() - 1 ||',
-        '''if (arr.size() == 100 || org.telegram.makugram.SelectionForward.closeBeforeAlbum(messages,a,arr.size())
+        '''if (arr.size() == 100 || org.telegram.ventrygram.SelectionForward.closeBeforeAlbum(messages,a,arr.size())
                         || a == messages.size() - 1 ||''')
 
 

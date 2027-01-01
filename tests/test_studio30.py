@@ -27,7 +27,7 @@ class Studio30Tests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     patch(already)
             native = (screen + bubble).replace(studio30.STYLE, 'VentryStyle').replace(studio30.ACCOUNT, 'UserConfig.selectedAccount')
-            probe = PROBE.replace('SharedPreferences p = MakuSettings.settings;', CHECK)
+            probe = PROBE.replace('SharedPreferences p = VentrySettings.settings;', CHECK)
             (folder/'StudioTest.java').write_text(probe + native)
             subprocess.run(['javac', '--release', '17', 'VentryStudioData.java', 'VentryStyle.java',
                             'CompactDialogPolicy.java', 'StudioTest.java'], cwd=work, check=True)
@@ -79,7 +79,7 @@ class Bubble {
 """
 
 CHECK = r"""
-        SharedPreferences p = MakuSettings.settings;
+        SharedPreferences p = VentrySettings.settings;
         VentryStudioData data = VentryStudioData.defaults(5, 0);
         String oldTheme = "VentryGram Theme 1\npreset=5\naccent=0\nradius=20\nopacity=64\navatar=54\nmotion=110\n";
         assert parse(oldTheme).legacy;

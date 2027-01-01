@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / "src/org/telegram/makugram"
+SRC = Path(__file__).resolve().parents[1] / "src/org/telegram/ventrygram"
 
 
 class StudioPreviewTest(unittest.TestCase):
@@ -17,10 +17,10 @@ class StudioPreviewTest(unittest.TestCase):
             method = style[style.index("    private static double channel("):style.index("    private static int tone(")]
             (scratch / "VentryStudioData.java").write_text(data)
             (scratch / "StudioPreviewCheck.java").write_text(
-                "package org.telegram.makugram;\nclass VentryStyle {\n" + palette + method + "}\n" + CHECK)
+                "package org.telegram.ventrygram;\nclass VentryStyle {\n" + palette + method + "}\n" + CHECK)
             subprocess.run(["javac", "--release", "17", "-d", work, "VentryStudioData.java",
                             "StudioPreviewCheck.java"], cwd=work, check=True)
-            subprocess.run(["java", "-ea", "-cp", work, "org.telegram.makugram.StudioPreviewCheck"],
+            subprocess.run(["java", "-ea", "-cp", work, "org.telegram.ventrygram.StudioPreviewCheck"],
                            cwd=work, check=True)
 
     def test_preview_controls_are_local(self):
@@ -28,7 +28,7 @@ class StudioPreviewTest(unittest.TestCase):
         for tag in ("studio-list", "studio-chat", "studio-show-list", "studio-show-chat", "studio-reset", "studio-night"):
             self.assertIn('"' + tag + '"', studio)
         view = studio[studio.index("    private final class Preview"):studio.index("    private void save(")]
-        for token in ("MakuSettings.prefs", ".edit()", "MessagesController", "UserConfig", "getUser("):
+        for token in ("VentrySettings.prefs", ".edit()", "MessagesController", "UserConfig", "getUser("):
             self.assertNotIn(token, view)
         self.assertIn("update(saved.copy())", studio)
         self.assertIn("!saved.matches(draft)", studio)

@@ -2,7 +2,7 @@
 """Extend the existing, audited private-peer projection and fragment gates in staging."""
 from pathlib import Path
 
-PACKAGE = Path('TMessagesProj/src/main/java/org/telegram/makugram')
+PACKAGE = Path('TMessagesProj/src/main/java/org/telegram/ventrygram')
 
 
 def once(text, anchor, replacement):
@@ -44,7 +44,7 @@ def dialogs(text):
 def settings(text):
     if 'VentryVault.pause(this)' in text:
         raise ValueError('Vault lifecycle already applied')
-    anchor = '        if (org.telegram.makugram.VentryBackup.result(this,requestCode,resultCode,data)) return;'
+    anchor = '        if (org.telegram.ventrygram.VentryBackup.result(this,requestCode,resultCode,data)) return;'
     text = once(text, anchor, '        if (VentryVault.result(this, requestCode, resultCode)) return;\n' + anchor)
     text = once(text, '|| page == Page.VAULT) refreshV3();',
                 '|| (page == Page.VAULT && !VentryVault.awaiting(this))) refreshV3();\n        VentryVault.resume(this);')
@@ -64,20 +64,20 @@ def launch(text):
     for event, pausing in [('Pause', 'true'), ('Resume', 'false')]:
         anchor = '    protected void on' + event + '() {\n        super.on' + event + '();'
         text = once(text, anchor, anchor + '''
-        ventryPauseGuard = org.telegram.makugram.VentryVault.recents(this, UserConfig.selectedAccount, ''' + pausing + ''');
+        ventryPauseGuard = org.telegram.ventrygram.VentryVault.recents(this, UserConfig.selectedAccount, ''' + pausing + ''');
         if (flagSecureReason != null) flagSecureReason.invalidate();''')
     account = '        UserConfig.selectedAccount = account;\n        UserConfig.getInstance(0).saveConfig(false);'
     return once(text, account, account + '''
-        org.telegram.makugram.VentryVault.recents(this, account, false);''')
+        org.telegram.ventrygram.VentryVault.recents(this, account, false);''')
 
 
 def chat(text):
     anchor = '    public void onFragmentDestroy() {'
-    return once(text, anchor, anchor + '\n        org.telegram.makugram.VentryVault.release(this);')
+    return once(text, anchor, anchor + '\n        org.telegram.ventrygram.VentryVault.release(this);')
 
 
 def apply(root):
-    paths = [(root / PACKAGE / 'MakuDialogs.java', dialogs), (root / PACKAGE / 'MakuSettingsActivity.java', settings)]
+    paths = [(root / PACKAGE / 'VentryDialogs.java', dialogs), (root / PACKAGE / 'VentrySettingsActivity.java', settings)]
     ui = root / PACKAGE.parent / 'ui'
     if ui.is_dir():
         paths.extend([(ui / 'LaunchActivity.java', launch), (ui / 'ChatActivity.java', chat)])

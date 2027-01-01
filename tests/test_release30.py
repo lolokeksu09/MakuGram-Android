@@ -4,27 +4,35 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 
 class ReleaseSurface(unittest.TestCase):
     def test_release_docs_and_links(self):
         app = (SRC / 'VentryRelease.java').read_text(encoding='utf-8')
-        version = re.search(r'String VERSION = "([0-9.]+)"', app)[1]
+        version = re.search(r'String VERSION = "([0-9.]+v)"', app)[1]
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
         self.assertIn('VentryGram-' + version + '-arm64.apk', readme)
-        self.assertIn('## ' + version + '\n', (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'))
+        notes = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'^## (.+)$', notes, re.M), [version])
+        self.assertIn(version, readme)
+        self.assertNotRegex(readme + notes, r'(?<!GPL-)(?<!\d)[23]\.[0-9]')
+        changes = (SRC / 'VentrySupport.java').read_text(encoding='utf-8')
+        self.assertIn('VentryRelease.VERSION', changes.split('static void history(')[1])
+        self.assertNotRegex(changes, r'"[0-9]+\.[0-9]+[^"]* · ')
+        self.assertNotIn('История версий', changes)
         docs = [*ROOT.glob('*.md'), ROOT / 'src/README.md',
                 *(ROOT / 'docs').rglob('*.md'), *(ROOT / 'quality').rglob('*.md')]
         for doc in docs:
             text = doc.read_text(encoding='utf-8')
+            self.assertNotIn('makugram', text.casefold(), doc)
             links = re.findall(r'\]\(([^ )]+)\)', text)
             links += re.findall(r'<img\b[^>]*\bsrc="([^"]+)"', text)
             links += re.findall(r'<a\b[^>]*\bhref="([^"]+)"', text)
             for link in links:
                 if not link.startswith(('https://', 'http://', '#')):
                     self.assertTrue((doc.parent / link.split('#')[0]).exists(), (doc, link))
-        settings = (SRC / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        settings = (SRC / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         links = re.findall(r'/blob/main/([^"]+\.md)', settings)
         self.assertCountEqual(links, ['CHANGELOG.md', 'docs/PRIVACY.md'])
         for link in links:
@@ -43,12 +51,12 @@ class ReleaseSurface(unittest.TestCase):
         self.assertGreaterEqual(len(targets), 38)
         bindings = {'STUDIO': 'VentryStudio', 'BACKUP': 'VentryBackup', 'SUPPORT': 'VentrySupport',
                     'INSIGHTS': 'VentryInsights', 'DOWNLOADS': 'VentryDownloads', 'FOCUS': 'VentryFocus',
-                    'SIDE': 'MakuDialogs', 'CONTEXT': 'MakuSettingsActivity', 'UPDATES': 'MakuSettingsActivity',
+                    'SIDE': 'VentryDialogs', 'CONTEXT': 'VentrySettingsActivity', 'UPDATES': 'VentrySettingsActivity',
                     'TRANSLATE': 'VentryChatActions', 'MESSAGES': 'VentryChatActions', 'MENU': 'VentryChatActions',
-                    'FEEDS': 'VentryChatActions', 'DESIGN': 'MakuSettingsActivity', 'CLEAN':'MakuSettingsActivity',
-                    'ABOUT': 'MakuSettingsActivity', 'HISTORY':'VentrySupport', 'DIAGNOSTICS':'VentryTools'}
+                    'FEEDS': 'VentryChatActions', 'DESIGN': 'VentrySettingsActivity', 'CLEAN':'VentrySettingsActivity',
+                    'ABOUT': 'VentrySettingsActivity', 'HISTORY':'VentrySupport', 'DIAGNOSTICS':'VentryTools'}
         delegated = {
-            ('SIDE', 'streamerShortcut'): 'MakuDialogs',
+            ('SIDE', 'streamerShortcut'): 'VentryDialogs',
             ('NOTICES', 'v36-background-connection'): 'VentryDelivery',
             ('PERFORMANCE', 'check-options'): 'VentryTools',
             ('BACKUP', 'back-options'): 'VentryBackup',
@@ -64,7 +72,7 @@ class ReleaseSurface(unittest.TestCase):
             ('VAULT', 'v32-pin-policy'): 'VentryVault',
         }
         self.assertTrue(delegated.keys() <= set(targets))
-        settings = (SRC / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        settings = (SRC / 'VentrySettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('case WORKSPACE: VentryDiscovery.render(this); VentryChatActions.render(this);', settings)
         self.assertIn('case VAULT: VentryVault.render(this);', settings)
         self.assertIn('VentryGhost.render(this);', settings)
@@ -84,7 +92,7 @@ class ReleaseSurface(unittest.TestCase):
                 self.assertIn('"studio-accent-" + id', source)
                 continue
             if section == 'SIDE':
-                self.assertIn('MakuDialogs.menu(this, getCurrentAccount(), tag)', settings)
+                self.assertIn('VentryDialogs.menu(this, getCurrentAccount(), tag)', settings)
                 self.assertIn('list.findViewWithTag(target)', source)
                 if tag == 'gridDefault120':
                     self.assertIn('option.setTag("gridDefault120")', source)
@@ -107,7 +115,7 @@ class ReleaseSurface(unittest.TestCase):
             rows = re.findall(r'new Entry\("' + section + r'", "[^"]+", "[^"]+", "([^"]+)"\)', index)
             self.assertEqual(len(set(rows)), count, section)
             self.assertEqual(len(rows), count)
-        settings = (SRC / 'MakuSettingsActivity.java').read_text()
+        settings = (SRC / 'VentrySettingsActivity.java').read_text()
         self.assertIn('tag.startsWith("hideSelection")',settings)
         self.assertIn('tag.startsWith("format_")',settings)
 

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 sys.path.insert(0, str(ROOT / 'scripts'))
 import media120
 import vault20
@@ -14,7 +14,7 @@ import vault20
 
 class Vault20(unittest.TestCase):
     def test_fragment_identity_account_relock_and_peer_projection(self):
-        java = """package org.telegram.makugram;
+        java = """package org.telegram.ventrygram;
 import java.util.*;
 public class VaultTest {
     public static void main(String[] args) {
@@ -40,26 +40,26 @@ public class VaultTest {
         assert VentryVaultPolicy.fresh(1,120001);
         assert !VentryVaultPolicy.fresh(1,120002);
         assert !VentryVaultPolicy.fresh(100,50);
-        assert !MakuDialogPolicy.folderCandidate(200, 200, true, false);
-        assert !MakuDialogPolicy.folderCandidate(200, 777000, true, false);
-        assert !MakuDialogPolicy.folderCandidate(200, -987, true, true);
-        assert MakuDialogPolicy.folderCandidate(200, -987, true, false);
+        assert !VentryDialogPolicy.folderCandidate(200, 200, true, false);
+        assert !VentryDialogPolicy.folderCandidate(200, 777000, true, false);
+        assert !VentryDialogPolicy.folderCandidate(200, -987, true, true);
+        assert VentryDialogPolicy.folderCandidate(200, -987, true, false);
     }
 }"""
         with tempfile.TemporaryDirectory() as work:
             runner = Path(work) / 'VaultTest.java'
             runner.write_text(java, encoding='utf-8')
             subprocess.run(['javac', '-d', work, SRC / 'VentryVaultPolicy.java',
-                            SRC / 'MakuDialogPolicy.java', runner], check=True)
-            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.VaultTest'], check=True)
+                            SRC / 'VentryDialogPolicy.java', runner], check=True)
+            subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.ventrygram.VaultTest'], check=True)
 
     def test_integration_fail_closed_and_preserve_legacy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             stage = root / vault20.PACKAGE
             stage.mkdir(parents=True)
-            dialogs = stage / 'MakuDialogs.java'
-            settings = stage / 'MakuSettingsActivity.java'
+            dialogs = stage / 'VentryDialogs.java'
+            settings = stage / 'VentrySettingsActivity.java'
             before = (SRC / dialogs.name).read_text(encoding='utf-8')
             dialogs.write_text(before, encoding='utf-8')
             original = (SRC / settings.name).read_text(encoding='utf-8')
@@ -75,7 +75,7 @@ public class VaultTest {
             self.assertIn('VentryVaultPolicy.combine(folders, VentryVault.ids(p))', d)
             self.assertIn('VentryVault.lock();', d)
             self.assertIn('VentryVault.cancelChallenge();', d)
-            self.assertLess(d.index('return VentryVault.canStay('), d.index('MakuDialogPolicy.Access access = grants.get(page)'))
+            self.assertLess(d.index('return VentryVault.canStay('), d.index('VentryDialogPolicy.Access access = grants.get(page)'))
             self.assertLess(d.index('VentryVault.denied();'), d.index('self.pin(folder'))
             self.assertIn('putStringSet(SECRET, total)', d)
             self.assertIn('VentryVault.result(this, requestCode, resultCode)', s)
@@ -94,7 +94,7 @@ public class VaultTest {
         self.assertIn('target.setCurrentAccount(account)', text)
         for anchor in ('VentryChatActions.protectDialog(next, prefs)', 'createConfirmDeviceCredentialIntent', 'onAuthenticationSucceeded',
                        'code != Activity.RESULT_OK', 'challenge != pending', 'content.get() == host.content',
-                       'MakuSettings.matchesHiddenPeer', 'notifications.hideNotifications()'):
+                       'VentrySettings.matchesHiddenPeer', 'notifications.hideNotifications()'):
             self.assertIn(anchor, text)
         self.assertNotIn('sendRequest(', text)
         self.assertNotIn('putString(', text)

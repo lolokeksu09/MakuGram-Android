@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 
 class StudioTest(unittest.TestCase):
@@ -49,7 +49,7 @@ class SharedPreferences {
 class ApplicationLoader { static Object applicationContext=new Object(); }
 class UserConfig { static int selectedAccount=0; }
 class Port120 { static long owner(int id) { return id==0?1:0; } }
-class MakuSettings {
+class VentrySettings {
     static SharedPreferences settings = new SharedPreferences();
     static SharedPreferences prefs(Object c,long id){return settings;}
 }
@@ -73,7 +73,7 @@ class StudioTest {
         return sum+.05;
     }
     public static void main(String[] args) throws Exception {
-        SharedPreferences p = MakuSettings.settings;
+        SharedPreferences p = VentrySettings.settings;
         VentryStyle.activate(0);
         assert p.settings.isEmpty() && VentryStyle.themeStamp()==0 && !VentryStyle.custom(0);
         assert VentryStyle.duration(0,200)==200 && VentryStyle.radius(0,18)==18;
@@ -145,9 +145,9 @@ STUBS = {
         public class AndroidUtilities {public static int dp(float x){return 1;}
         public static boolean isInternalUri(android.net.Uri u){return true;}
         public static void runOnUIThread(Runnable r){} }''',
-    'MakuSettingsActivity.java': '''package org.telegram.makugram;
+    'VentrySettingsActivity.java': '''package org.telegram.ventrygram;
         import android.content.*; import android.widget.*;
-        abstract class MakuSettingsActivity {
+        abstract class VentrySettingsActivity {
             long userId; LinearLayout content; int studioScene;
             abstract void themeOptions(SharedPreferences p);
             abstract void listOptions(SharedPreferences p);
@@ -159,7 +159,7 @@ STUBS = {
             abstract String tr(String ru,String en); abstract TextView label(String t,boolean h);
             abstract void showDialog(android.app.Dialog d); abstract void button(String t,Runnable r); abstract void refreshV3();
         }
-        class MakuSettings {static SharedPreferences prefs(Context c,long user){return null;}}
+        class VentrySettings {static SharedPreferences prefs(Context c,long user){return null;}}
         class Port120 {static long owner(int a){return 0;}}
         class VentryTools {static boolean lite(Context c, long user){return false;}}'''
 }

@@ -28,8 +28,8 @@ def glass(source):
     // Create at most one drawable per mode / view tree. No per-frame settings or power queries.
     private void ventryRefreshTabs() {
         if (tabsView == null || ventryWatcher == null || contentView == null) return;
-        int mode = org.telegram.makugram.VentryStyle.glassMode(currentAccount,
-                org.telegram.makugram.VentryTools.lite(currentAccount));
+        int mode = org.telegram.ventrygram.VentryStyle.glassMode(currentAccount,
+                org.telegram.ventrygram.VentryTools.lite(currentAccount));
         if (ventryMode == mode) return;
         ventryMode = mode;
         if (ventryBackgrounds[mode] == null) {

@@ -4,22 +4,22 @@ from features120 import once
 
 
 def profile(source):
-    source = once(source, 'return dp(org.telegram.makugram.VentryStyle.profile(currentAccount) ? 25 : 50);',
+    source = once(source, 'return dp(org.telegram.ventrygram.VentryStyle.profile(currentAccount) ? 25 : 50);',
                   'return dp(ventryProfileAccent() != 0 ? 25 : 50);')
     source = once(source, '''    public int getThemedColor(int key) {
         if ((key == Theme.key_profile_actionBackground || key == Theme.key_windowBackgroundWhiteBlueText)
-                && org.telegram.makugram.VentryStyle.profile(currentAccount)) {
-            return org.telegram.makugram.VentryStyle.accent(currentAccount);
+                && org.telegram.ventrygram.VentryStyle.profile(currentAccount)) {
+            return org.telegram.ventrygram.VentryStyle.accent(currentAccount);
         }''', '''    private int ventryProfileAccent() {
-        if (!myProfile || peerColor != null || !org.telegram.makugram.VentryStyle.profile(currentAccount)) return 0;
-        return org.telegram.makugram.VentryStyle.accent(currentAccount, Theme.isCurrentThemeDark());
+        if (!myProfile || peerColor != null || !org.telegram.ventrygram.VentryStyle.profile(currentAccount)) return 0;
+        return org.telegram.ventrygram.VentryStyle.accent(currentAccount, Theme.isCurrentThemeDark());
     }
 
     public int getThemedColor(int key) {
         if (key == Theme.key_windowBackgroundWhiteBlueText || key == Theme.key_profile_actionBackground) {
             final int accent = ventryProfileAccent();
             if (accent != 0) return key == Theme.key_profile_actionBackground
-                    ? org.telegram.makugram.VentryStyle.accent(currentAccount, false) : accent;
+                    ? org.telegram.ventrygram.VentryStyle.accent(currentAccount, false) : accent;
         }''')
     # Reuse the native cached gradient and glass pipeline. The selected tint never
     # overwrites the user's server-side color, default button color or peer animations.

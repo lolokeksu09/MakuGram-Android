@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import filter120 as impl
 
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 
 
 class FilterTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class FilterTests(unittest.TestCase):
             folder = pathlib.Path(work)
             (folder/'SearchProjection.java').write_text(impl.projection((SRC/'SearchProjection.java').read_text()))
             (folder/'FilterCheck.java').write_text("""
-import org.telegram.makugram.*;
+import org.telegram.ventrygram.*;
 import java.util.*;
 public class FilterCheck {
     static void check(boolean yes) { if (!yes) throw new AssertionError(); }
@@ -49,10 +49,10 @@ public class FilterCheck {
             subprocess.run(['java', '-cp', work, 'FilterCheck'], check=True)
 
     def test_filter_boundary(self):
-        original = (SRC/'MakuSettings.java').read_text()
+        original = (SRC/'VentrySettings.java').read_text()
         updated = impl.settings(original)
         self.assertIn('if (search) return rejectSearch(context, account, m)', updated)
-        self.assertIn('MakuDialogs.isSecret(account, did)', updated)
+        self.assertIn('VentryDialogs.isSecret(account, did)', updated)
         self.assertIn('DialogObject.isEncryptedDialog(m.getDialogId())', updated)
         self.assertIn('message.messageOwner.via_bot_id', updated)
         self.assertIn('!ordinaryHiddenPresentation(account, message)', updated)

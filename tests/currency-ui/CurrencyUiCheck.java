@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 
 import android.app.Activity;
 import android.content.ClipboardManager;
@@ -29,7 +29,7 @@ public final class CurrencyUiCheck extends Activity {
     private boolean valid = true;
     private final MessageObject live = new MessageObject();
     private int step, attempts;
-    private static final String TAG = "MakuCurrencyCheck";
+    private static final String TAG = "VentryCurrencyCheck";
 
     private static void check(boolean ok, String label) {
         if (!ok) throw new AssertionError(label);

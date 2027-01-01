@@ -5,7 +5,7 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-J = ROOT / 'src/org/telegram/makugram'
+J = ROOT / 'src/org/telegram/ventrygram'
 
 class Chat31(unittest.TestCase):
     def test_scoped_live_edit_history(self):
@@ -13,7 +13,7 @@ class Chat31(unittest.TestCase):
             folder = Path(work)
             (folder/'VentryRevisions.java').write_text((J/'VentryRevisions.java').read_text())
             (folder/'Test.java').write_text("""
-package org.telegram.makugram;
+package org.telegram.ventrygram;
 import java.util.*;
 public class Test {
     public static void main(String[] args) {
@@ -42,7 +42,7 @@ public class Test {
     }
 }""")
             subprocess.run(['javac','--release','17','-d',work,'Test.java','VentryRevisions.java'],cwd=work,check=True)
-            subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Test'],cwd=work,check=True)
+            subprocess.run(['java','-ea','-cp',work,'org.telegram.ventrygram.Test'],cwd=work,check=True)
 
     def test_history_guards_and_no_storage(self):
         src=(J/'VentryEdits.java').read_text()

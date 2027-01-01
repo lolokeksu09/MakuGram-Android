@@ -47,7 +47,7 @@ CHECK = r"""
         reject(theme.replace("navTint=","other="));
         reject(theme.replace("Theme 3","Theme 2"));
         reject(theme+"junk");
-        SharedPreferences p=MakuSettings.settings;
+        SharedPreferences p=VentrySettings.settings;
         p.settings.put("studioPreset",5);
         p.settings.put("studioInTint",style.inTint);
         p.settings.put("studioOutTint",style.outTint);

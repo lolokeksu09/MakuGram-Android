@@ -1,4 +1,4 @@
-"""MakuGram 1.2 media menu, backdrop lifecycle and system file picker callbacks."""
+"""VentryGram media menu, backdrop lifecycle and system file picker callbacks."""
 from pathlib import Path
 
 JAVA = Path('TMessagesProj/src/main/java/org/telegram')
@@ -15,7 +15,7 @@ VISIBLE = '        contentView.backgroundView.setVisibility(visible ? View.VISIB
 CHAT = [
     (MENU, '''            if (chatMode == MODE_DEFAULT && !isSecretChat() && !isInPreviewMode()) {
                 boolean makuRuMedia = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage());
-                if (org.telegram.makugram.LiveWallpaper.enabled(currentAccount)) headerItem.lazilyAddSubItem(21812, android.R.drawable.ic_menu_gallery, makuRuMedia ? "Живые обои" : "Live wallpaper");
+                if (org.telegram.ventrygram.LiveWallpaper.enabled(currentAccount)) headerItem.lazilyAddSubItem(21812, android.R.drawable.ic_menu_gallery, makuRuMedia ? "Живые обои" : "Live wallpaper");
                 if (!isPeerNoForwards()) {
                     headerItem.lazilyAddSubItem(21813, android.R.drawable.ic_menu_edit, makuRuMedia ? "Создать картинку" : "Create quote image");
                 }
@@ -23,20 +23,20 @@ CHAT = [
 ''' + MENU),
     (CLICK, '''                } else if (id == 21812 || id == 21813) {
                     if (chatMode == MODE_DEFAULT && !isSecretChat() && !isInPreviewMode()) {
-                        if (id == 21812) org.telegram.makugram.LiveWallpaper.show(ChatActivity.this,currentAccount);
-                        else org.telegram.makugram.QuoteCreator.open(ChatActivity.this);
+                        if (id == 21812) org.telegram.ventrygram.LiveWallpaper.show(ChatActivity.this,currentAccount);
+                        else org.telegram.ventrygram.QuoteCreator.open(ChatActivity.this);
                     }
 ''' + CLICK),
-    (RESULT, RESULT + '\n        if (org.telegram.makugram.LiveWallpaper.result(this,requestCode,resultCode,data)) return;'),
-    (RESUME, RESUME + '\n        if (chatMode == MODE_DEFAULT && !isInPreviewMode()) org.telegram.makugram.LiveWallpaper.attach(this);'),
-    (REMOVE, REMOVE + '\n        org.telegram.makugram.LiveWallpaper.detach(this);'),
-    (PAUSE, PAUSE + '\n        org.telegram.makugram.LiveWallpaper.pause(this);'),
-    (INSETS, INSETS.replace('== backgroundView', '== backgroundView || child instanceof org.telegram.makugram.LiveBackdrop')),
-    (TOPICS_PUSH, TOPICS_PUSH + ' && !(child instanceof org.telegram.makugram.LiveBackdrop)'),
+    (RESULT, RESULT + '\n        if (org.telegram.ventrygram.LiveWallpaper.result(this,requestCode,resultCode,data)) return;'),
+    (RESUME, RESUME + '\n        if (chatMode == MODE_DEFAULT && !isInPreviewMode()) org.telegram.ventrygram.LiveWallpaper.attach(this);'),
+    (REMOVE, REMOVE + '\n        org.telegram.ventrygram.LiveWallpaper.detach(this);'),
+    (PAUSE, PAUSE + '\n        org.telegram.ventrygram.LiveWallpaper.pause(this);'),
+    (INSETS, INSETS.replace('== backgroundView', '== backgroundView || child instanceof org.telegram.ventrygram.LiveBackdrop')),
+    (TOPICS_PUSH, TOPICS_PUSH + ' && !(child instanceof org.telegram.ventrygram.LiveBackdrop)'),
     (CLIP, CLIP + '''
             for (int i = 0; i < contentView.getChildCount(); i++) {
                 View makuChild = contentView.getChildAt(i);
-                if (makuChild instanceof org.telegram.makugram.LiveBackdrop) {
+                if (makuChild instanceof org.telegram.ventrygram.LiveBackdrop) {
                     makuChild.setClipBounds(clipBoundsTmp);
                     break;
                 }
@@ -44,24 +44,24 @@ CHAT = [
     (VISIBLE, VISIBLE + '''
         for (int i = 0; i < contentView.getChildCount(); i++) {
             View makuChild = contentView.getChildAt(i);
-            if (makuChild instanceof org.telegram.makugram.LiveBackdrop && makuChild.getVisibility() != View.GONE)
+            if (makuChild instanceof org.telegram.ventrygram.LiveBackdrop && makuChild.getVisibility() != View.GONE)
                 makuChild.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
         }'''),
 ]
 
-SET = 'public final class MakuSettingsActivity extends BaseFragment {'
+SET = 'public final class VentrySettingsActivity extends BaseFragment {'
 SETTINGS = [(SET, SET + '''
     @Override public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
-        if (org.telegram.makugram.VentryStudio.onActivityResult(this,requestCode,resultCode,data)) return;
-        if (org.telegram.makugram.VentryBackup.result(this,requestCode,resultCode,data)) return;
-        if (org.telegram.makugram.PortUpdater.result(this,requestCode,resultCode,data)) return;
-        if (!org.telegram.makugram.LiveWallpaper.result(this,requestCode,resultCode,data))
+        if (org.telegram.ventrygram.VentryStudio.onActivityResult(this,requestCode,resultCode,data)) return;
+        if (org.telegram.ventrygram.VentryBackup.result(this,requestCode,resultCode,data)) return;
+        if (org.telegram.ventrygram.PortUpdater.result(this,requestCode,resultCode,data)) return;
+        if (!org.telegram.ventrygram.LiveWallpaper.result(this,requestCode,resultCode,data))
             super.onActivityResultFragment(requestCode,resultCode,data);
     }''')]
 
 
 def patch(text, operations):
-    if 'org.telegram.makugram.LiveWallpaper.result(' in text:
+    if 'org.telegram.ventrygram.LiveWallpaper.result(' in text:
         raise ValueError('Media overlay already applied')
     for before, after in operations:
         if text.count(before) != 1:
@@ -71,10 +71,10 @@ def patch(text, operations):
 
 
 def fit_video(text):
-    helper = '        return org.telegram.makugram.MakuSettings.photoFitScale(parentActivity, currentAccount, message, bitmapWidth, bitmapHeight, nativeFit);'
+    helper = '        return org.telegram.ventrygram.VentrySettings.photoFitScale(parentActivity, currentAccount, message, bitmapWidth, bitmapHeight, nativeFit);'
     text = patch(text, [(helper, '''        if (message != null && message.type == MessageObject.TYPE_VIDEO) {
             if (usedSurfaceView || pipAnimationInProgress || switchingInlineMode) return nativeFit;
-            return org.telegram.makugram.LiveWallpaper.videoFit(parentActivity,currentAccount,message,bitmapWidth,bitmapHeight,nativeFit);
+            return org.telegram.ventrygram.LiveWallpaper.videoFit(parentActivity,currentAccount,message,bitmapWidth,bitmapHeight,nativeFit);
         }
 ''' + helper)])
     old = 'if (!isCurrentVideo && !drawTextureView) '
@@ -94,7 +94,7 @@ GRID_ANCHOR = '''        paddingTop += insetsTop;
         paddingTop += listAdditionalH;'''
 GRID = [(GRID_ANCHOR, '''        if (!cameraOpened && !noGalleryPermissions && parentAlert.makuExpandMediaSendDialog()) {
             int freeHeight = Math.min(availableHeight, parentAlert.makuMediaAvailableHeight(parentAlert.getWindowHeight()));
-            paddingTop = org.telegram.makugram.MediaSendLayoutPolicy.previewPadding(
+            paddingTop = org.telegram.ventrygram.MediaSendLayoutPolicy.previewPadding(
                     paddingTop, availableWidth, availableHeight, freeHeight, parentAlert.isLandscapeSheet(),
                     dp(420), dp(600));
         }
@@ -125,12 +125,12 @@ ENTRY = [
                                             && chatMode == MODE_DEFAULT && currentEncryptedChat == null
                                             && info.videoEditedInfo == null && info.ttl == 0 && info.stars == 0
                                             && photoEntry.path != null && !photoEntry.isFiltered && !photoEntry.isCropped && !photoEntry.isPainted
-                                            && org.telegram.makugram.MakuSettings.sendMediaHighQuality(getContext(),getUserConfig().getClientUserId());'''),
+                                            && org.telegram.ventrygram.VentrySettings.sendMediaHighQuality(getContext(),getUserConfig().getClientUserId());'''),
     (GROUP, GROUP + '''
                 if (!forceDocument && chatMode == MODE_DEFAULT && currentEncryptedChat == null && editingMessageObject == null
                         && entry.editedInfo == null && !info.isLivePhoto && entry.path != null && entry.ttl == 0
                         && !entry.isFiltered && !entry.isPainted && !entry.isCropped
-                        && org.telegram.makugram.MakuSettings.sendMediaHighQuality(getContext(),getUserConfig().getClientUserId())) {
+                        && org.telegram.ventrygram.VentrySettings.sendMediaHighQuality(getContext(),getUserConfig().getClientUserId())) {
                     if (entry.isVideo) info.makuBestVideoPreset = true;
                     else if (entry.highQuality == null) info.highQuality = true;
                 }'''),
@@ -139,7 +139,7 @@ ENTRY = [
 
 def apply(root):
     chat = root / JAVA / 'ui/ChatActivity.java'
-    settings = root / JAVA / 'makugram/MakuSettingsActivity.java'
+    settings = root / JAVA / 'ventrygram/VentrySettingsActivity.java'
     chat_text = patch(chat.read_text(), CHAT + ENTRY)
     settings_text = patch(settings.read_text(), SETTINGS)
     viewer = root / JAVA / 'ui/PhotoViewer.java'

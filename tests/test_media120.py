@@ -7,8 +7,8 @@ import media120
 class MediaTest(unittest.TestCase):
     def test_geometry_and_storage(self):
         with tempfile.TemporaryDirectory() as output:
-            subprocess.run(['javac', '-source', '17', '-target', '17', '-d', output, ROOT / 'src/org/telegram/makugram/LiveCrop.java', ROOT / 'tests/org/telegram/makugram/LiveCropTest.java'], check=True)
-            subprocess.run(['java', '-cp', output, 'org.telegram.makugram.LiveCropTest'], check=True)
+            subprocess.run(['javac', '-source', '17', '-target', '17', '-d', output, ROOT / 'src/org/telegram/ventrygram/LiveCrop.java', ROOT / 'tests/org/telegram/ventrygram/LiveCropTest.java'], check=True)
+            subprocess.run(['java', '-cp', output, 'org.telegram.ventrygram.LiveCropTest'], check=True)
 
     def test_chat_overlay(self):
         original = '\n'.join(a for a, _ in media120.CHAT)
@@ -29,10 +29,10 @@ class MediaTest(unittest.TestCase):
         patched = media120.patch(source, media120.CHAT)
         push = next(line for line in patched.splitlines() if 'final float push =' in line)
         self.assertIn('!isBackgroundChild(child)', push)
-        self.assertIn('&& !(child instanceof org.telegram.makugram.LiveBackdrop)', push)
+        self.assertIn('&& !(child instanceof org.telegram.ventrygram.LiveBackdrop)', push)
         self.assertTrue(push.endswith('? getTopicsPanelPush() : 0;'))
         clip = patched.split(media120.CLIP, 1)[1].split('clipBoundsTmp.offset(', 1)[0]
-        self.assertIn('makuChild instanceof org.telegram.makugram.LiveBackdrop', clip)
+        self.assertIn('makuChild instanceof org.telegram.ventrygram.LiveBackdrop', clip)
         self.assertEqual(clip.count('makuChild.setClipBounds(clipBoundsTmp);'), 1)
         for anchor in (media120.TOPICS_PUSH, media120.CLIP):
             with self.assertRaises(ValueError):
@@ -40,7 +40,7 @@ class MediaTest(unittest.TestCase):
 
 
     def test_video_fit_for_main_and_blurred_views(self):
-        helper = '        return org.telegram.makugram.MakuSettings.photoFitScale(parentActivity, currentAccount, message, bitmapWidth, bitmapHeight, nativeFit);'
+        helper = '        return org.telegram.ventrygram.VentrySettings.photoFitScale(parentActivity, currentAccount, message, bitmapWidth, bitmapHeight, nativeFit);'
         gate = 'if (!isCurrentVideo && !drawTextureView) '
         fixture = '\n'.join([helper,
             gate+'scale = makuPhotoFitScale(currentMessageObject, width, height, scale);',
@@ -57,7 +57,7 @@ class MediaTest(unittest.TestCase):
             media120.fit_video(hooked)
 
     def test_picker_callback(self):
-        settings = (ROOT / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text()
+        settings = (ROOT / 'src/org/telegram/ventrygram/VentrySettingsActivity.java').read_text()
         hooked = media120.patch(settings,media120.SETTINGS)
         self.assertEqual(hooked.count('LiveWallpaper.result('),1)
         self.assertIn('super.onActivityResultFragment(', hooked)

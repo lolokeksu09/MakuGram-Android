@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""VentryGram v3. Extend the existing Android views without replacing their controllers."""
+"""VentryGram. Extend the existing Android views without replacing their controllers."""
 from features120 import JAVA, once
 
 
@@ -7,15 +7,15 @@ def profile(source):
     source = once(source, '''        return dp(50);
     }
 
-    private void updateTtlIcon()''', '''        return dp(org.telegram.makugram.VentryStyle.profile(currentAccount) ? 25 : 50);
+    private void updateTtlIcon()''', '''        return dp(org.telegram.ventrygram.VentryStyle.profile(currentAccount) ? 25 : 50);
     }
 
     private void updateTtlIcon()''')
     return once(source, '''    public int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);''', '''    public int getThemedColor(int key) {
         if ((key == Theme.key_profile_actionBackground || key == Theme.key_windowBackgroundWhiteBlueText)
-                && org.telegram.makugram.VentryStyle.profile(currentAccount)) {
-            return org.telegram.makugram.VentryStyle.accent(currentAccount);
+                && org.telegram.ventrygram.VentryStyle.profile(currentAccount)) {
+            return org.telegram.ventrygram.VentryStyle.accent(currentAccount);
         }
         return Theme.getColor(key, resourcesProvider);''')
 
@@ -27,7 +27,7 @@ def cell(source):
     private boolean ventryRegularAvatar;
     private boolean makuCompactLayout;''')
     source = once(source, '        boolean compact = makuCompactEligible();', '''        boolean compact = makuCompactEligible();
-        final int nextPinTint = org.telegram.makugram.VentryStyle.pinTint(currentAccount);
+        final int nextPinTint = org.telegram.ventrygram.VentryStyle.pinTint(currentAccount);
         if (ventryPinTint != nextPinTint) {
             ventryPinTint = nextPinTint;
             if (ventryRegularAvatar && !isTopic && customDialog == null) {
@@ -61,23 +61,23 @@ def dialogs(source):
     # Re-read per-account options after returning from Settings, including the floating controls.
     resume = '    public void onResume() {\n        super.onResume();'
     source = once(source, resume, resume + '''
-        org.telegram.makugram.VentryStyle.activate(currentAccount);
+        org.telegram.ventrygram.VentryStyle.activate(currentAccount);
         updateFloatingButtonVisibility(false);''')
-    disabled = 'if (org.telegram.makugram.MakuSettings.disableStories(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {'
-    source = once(source, disabled, '''if (org.telegram.makugram.Port120.flag(currentAccount,"v3CleanStories",false)) {
+    disabled = 'if (org.telegram.ventrygram.VentrySettings.disableStories(org.telegram.messenger.ApplicationLoader.applicationContext, getUserConfig().getClientUserId())) {'
+    source = once(source, disabled, '''if (org.telegram.ventrygram.Port120.flag(currentAccount,"v3CleanStories",false)) {
             onlySelfStories = false;
             newVisibility = false;
         } else ''' + disabled)
     source = once(source, 'floatingButton3.setButtonVisible(isVisible, animated);', '''floatingButton3.setButtonVisible(isVisible && (onlySelect ||
-                    !org.telegram.makugram.Port120.flag(currentAccount,"v3CleanCompose",false)), animated);''')
+                    !org.telegram.ventrygram.Port120.flag(currentAccount,"v3CleanCompose",false)), animated);''')
     return once(source, 'floatingButtonStories.setButtonVisible(isVisible, animated);', '''floatingButtonStories.setButtonVisible(isVisible &&
-                    !org.telegram.makugram.Port120.flag(currentAccount,"v3CleanStories",false), animated);''')
+                    !org.telegram.ventrygram.Port120.flag(currentAccount,"v3CleanStories",false), animated);''')
 
 
 def search(source):
     return once(source, '''    private boolean hasHints() {
         return !searchWas && !makuHints(currentAccount).isEmpty()''', '''    private boolean hasHints() {
-        return !searchWas && !org.telegram.makugram.Port120.flag(currentAccount,"v3CleanSearch",false)
+        return !searchWas && !org.telegram.ventrygram.Port120.flag(currentAccount,"v3CleanSearch",false)
                 && !makuHints(currentAccount).isEmpty()''')
 
 
@@ -86,7 +86,7 @@ def theme(source):
     return once(source, '        return getColorFromTable(currentColors, key, isDefault);', '''        final int ventryBase = getColorFromTable(currentColors, key, isDefault);
         if ((key == key_windowBackgroundWhite || key == key_windowBackgroundGray || key == key_actionBarDefault)
                 && Color.red(ventryBase) < 80 && Color.green(ventryBase) < 80 && Color.blue(ventryBase) < 80
-                && org.telegram.makugram.VentryStyle.activeBlack() && currentTheme != null && currentTheme.isDark()) {
+                && org.telegram.ventrygram.VentryStyle.activeBlack() && currentTheme != null && currentTheme.isDark()) {
             return ventryBase & 0xFF000000;
         }
         return ventryBase;''')

@@ -5,11 +5,11 @@ FLAGS = 'if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {'
 FOLD = '''final java.util.HashSet<Integer> makuFolded = new java.util.HashSet<>();
             if (chatMode == MODE_DEFAULT && !suggestEdit && selectedObject != null && !selectedObject.isSponsored()) {
                 for (Integer idToFold : options) {
-                    if (idToFold != null && org.telegram.makugram.Port120.flag(currentAccount,"menuHide"+idToFold,false))
+                    if (idToFold != null && org.telegram.ventrygram.Port120.flag(currentAccount,"menuHide"+idToFold,false))
                         makuFolded.add(idToFold);
                 }
                 if (optionsView == null && !isEphemeral && currentEncryptedChat == null) {
-                    org.telegram.makugram.VentryPriority.promote(currentAccount, options, items, icons, makuFolded);
+                    org.telegram.ventrygram.VentryPriority.promote(currentAccount, options, items, icons, makuFolded);
                 }
             }
             if (!makuFolded.isEmpty() || isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {'''
@@ -59,7 +59,7 @@ def menu(s):
                 makuOtherActions.setOrientation(LinearLayout.VERTICAL);''')
     s=once(s, ROW, HIDDEN)
     s=once(s, AFTER, PANEL+AFTER)
-    s=once(s, 'int order = 6;', '''final boolean makuFormatting = org.telegram.makugram.Port120.flag(UserConfig.selectedAccount,"promoteFormattingMenu",false);
+    s=once(s, 'int order = 6;', '''final boolean makuFormatting = org.telegram.ventrygram.Port120.flag(UserConfig.selectedAccount,"promoteFormattingMenu",false);
         int order = makuFormatting ? Menu.NONE : 6;''')
     # Keep Android's category intact. Start at the first public ordering value
     # and let the platform decide how many buttons fit in the text toolbar.
@@ -71,12 +71,12 @@ def menu(s):
                 if (m != null && m.getGroupId()==R.id.menu_groupbolditalic) m.setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM);
             }
         }''')
-    supplement=''.join('                if ('+x+'Item != null && org.telegram.makugram.Port120.flag(currentAccount,"hideSelection'+x.title()+'",false)) '+x+'Item.setVisibility(View.GONE);\n' for x in SELECTION_ITEMS)
+    supplement=''.join('                if ('+x+'Item != null && org.telegram.ventrygram.Port120.flag(currentAccount,"hideSelection'+x.title()+'",false)) '+x+'Item.setVisibility(View.GONE);\n' for x in SELECTION_ITEMS)
     return once(s, SELECTION, SELECTION.replace('            }\n        }\n        updateSelectedMessageReactions();',supplement+'            }\n        }\n        updateSelectedMessageReactions();'))
 
 
 def currency(s):
-    s=once(s,'private org.telegram.makugram.CurrencyDialogs makuCurrencyDialogs;', '''private org.telegram.makugram.CurrencyDialogs makuCurrencyDialogs;
+    s=once(s,'private org.telegram.ventrygram.CurrencyDialogs makuCurrencyDialogs;', '''private org.telegram.ventrygram.CurrencyDialogs makuCurrencyDialogs;
     private int makuCurrencyMessageId;''')
     s=once(s,'makuCurrencyDialogs = null;', 'makuCurrencyDialogs = null;\n        makuCurrencyMessageId = 0;')
     s=once(s,'makuCurrencyDialogs = dialogs;', 'makuCurrencyDialogs = dialogs;\n        makuCurrencyMessageId = sourceId;')
@@ -86,7 +86,7 @@ def currency(s):
                 if (messageObject.setMakuCurrencyLinksEnabled(false)) messageObject.forceUpdate = true;
             }
 ''' + a)
-    a='            boolean currency = org.telegram.makugram.MakuSettings.currencyConverter(getContext(), getUserConfig().getClientUserId());'
+    a='            boolean currency = org.telegram.ventrygram.VentrySettings.currencyConverter(getContext(), getUserConfig().getClientUserId());'
     return once(s,a,a+'''
             if (currency && chatListView != null && chatAdapter != null) {
                 // Invalidate only attached amount rows. A new layout binds spans
@@ -108,7 +108,7 @@ def currency(s):
 TEXT_ITEMS = ('undo', 'redo', 'cut', 'copy', 'paste', 'pasteAsPlainText', 'selectAll')
 FORMATS = ('quote', 'spoiler', 'bold', 'italic', 'mono', 'strike', 'underline', 'link', 'date', 'regular')
 DIALOG_ITEMS = (('read', 'Read'), ('clear', 'ListClear'), ('block', 'Block'), ('addToFolder', 'Folder'))
-MENU_FLAG = 'org.telegram.makugram.Port120.flag(currentAccount,"hideMenu%s",false)'
+MENU_FLAG = 'org.telegram.ventrygram.Port120.flag(currentAccount,"hideMenu%s",false)'
 
 
 def extra_actions(s):
@@ -124,7 +124,7 @@ def extra_actions(s):
     rows = [anchor]
     for item in TEXT_ITEMS:
         key = 'paste' if item == 'pasteAsPlainText' else item
-        rows.append(f'''        if (org.telegram.makugram.Port120.flag(currentAccount,"format_{key}",false)) {{
+        rows.append(f'''        if (org.telegram.ventrygram.Port120.flag(currentAccount,"format_{key}",false)) {{
             android.view.MenuItem makuItem = menu.findItem(android.R.id.{item});
             if (makuItem != null) makuItem.setVisible(false);
         }}''')
@@ -142,7 +142,7 @@ def extra_actions(s):
         }''')
     for action in FORMATS:
         anchor = 'menu.add(R.id.menu_groupbolditalic, R.id.menu_' + action + ', order++,'
-        s = once(s, anchor, 'if (!org.telegram.makugram.Port120.flag(UserConfig.selectedAccount,"format_' + action + '",false)) ' + anchor)
+        s = once(s, anchor, 'if (!org.telegram.ventrygram.Port120.flag(UserConfig.selectedAccount,"format_' + action + '",false)) ' + anchor)
     return s
 
 
@@ -236,7 +236,7 @@ MENU_METHODS = '''    private static final int MAKU_SELECT_MESSAGE = 19123;
                 || message.preview || message.scheduled || message.isSending() || message.isSendError() || message.isSponsored()
                 || message.type == MessageObject.TYPE_JOINED_CHANNEL || message.isEphemeral() || message.isSecretMedia()
                 || message.isHiddenSensitive() || message.isPaidSuggestedPostProtected() || isPeerNoForwards()
-                || message.messageOwner.noforwards || org.telegram.makugram.MakuSettings.hideOrdinaryHistoryMessage(
+                || message.messageOwner.noforwards || org.telegram.ventrygram.VentrySettings.hideOrdinaryHistoryMessage(
                     getContext(), currentAccount, currentChat != null, message)) return false;
         int type = getMessageType(message);
         return type >= 2 && type != 20;
@@ -247,7 +247,7 @@ MENU_METHODS = '''    private static final int MAKU_SELECT_MESSAGE = 19123;
                 && chatActivityEnterView.getEditField() == field && getParentActivity().getCurrentFocus() == field
                 && field.isAttachedToWindow() && field.isShown() && field.isEnabled() && field.isFocused()
                 && field.hasWindowFocus() && field.getKeyListener() != null
-                && !org.telegram.makugram.Port120.flag(currentAccount, "format_delete", false);
+                && !org.telegram.ventrygram.Port120.flag(currentAccount, "format_delete", false);
     }
 
     private void makuExtendDraftMenu(Menu menu) {

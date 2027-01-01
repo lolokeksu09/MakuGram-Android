@@ -76,7 +76,7 @@ MEDIA_HELPERS = '''
                 || profileActivity.getCurrentAccount() != UserConfig.selectedAccount
                 || profileActivity.getMessagesController().isFrozen()
                 || profileActivity.getMessagesController().isPeerNoForwards(dialog_id)
-                || org.telegram.makugram.MakuDialogs.isSecret(profileActivity.getCurrentAccount(),dialog_id)) return false;
+                || org.telegram.ventrygram.VentryDialogs.isSecret(profileActivity.getCurrentAccount(),dialog_id)) return false;
         int tab = getSelectedTab();
         long owner = profileActivity.getUserConfig().getClientUserId();
         if (dialog_id < 0) {
@@ -86,14 +86,14 @@ MEDIA_HELPERS = '''
         }
         return tab >= TAB_PHOTOVIDEO && tab <= TAB_GIF && owner > 0 && dialog_id != owner
                 && dialog_id != 777000L && dialog_id != 489000L && dialog_id != 489001L
-                && org.telegram.makugram.MakuSettings.increaseMessageSelectLimit(getContext(),owner);
+                && org.telegram.ventrygram.VentrySettings.increaseMessageSelectLimit(getContext(),owner);
     }
 
     private boolean makuLoadedMedia(MessageObject media, boolean deleting) {
         int acc = profileActivity.getCurrentAccount();
         if (media == null || media.messageOwner == null || media.currentAccount != acc || media.deleted
                 || media.getDialogId() != dialog_id || media.getId() <= 0
-                || (media.getGroupId() != 0 && !org.telegram.makugram.MakuSettings.ordinaryViewerMedia(media))
+                || (media.getGroupId() != 0 && !org.telegram.ventrygram.VentrySettings.ordinaryViewerMedia(media))
                 || media.contentType != org.telegram.ui.Cells.Messages.ChatItemType.MESSAGE || media.preview || media.scheduled || media.isQuickReply()
                 || media.isSecretMedia() || media.isEphemeral() || media.isPaid() || media.isSponsored()
                 || media.isStory() || media.isSending() || media.isEditing() || media.isSendError()
@@ -113,9 +113,9 @@ MEDIA_HELPERS = '''
                 loaded = true;
                 break;
             }
-        return loaded && !org.telegram.makugram.MakuSettings.shouldConcealMessage(getContext(),acc,media)
-                && !org.telegram.makugram.MakuSettings.isFullyHiddenIncomingMessage(getContext(),acc,media)
-                && !org.telegram.makugram.MakuSettings.hideOrdinaryHistoryMessage(getContext(),acc,dialog_id < 0,media);
+        return loaded && !org.telegram.ventrygram.VentrySettings.shouldConcealMessage(getContext(),acc,media)
+                && !org.telegram.ventrygram.VentrySettings.isFullyHiddenIncomingMessage(getContext(),acc,media)
+                && !org.telegram.ventrygram.VentrySettings.hideOrdinaryHistoryMessage(getContext(),acc,dialog_id < 0,media);
     }
 
     private ArrayList<MessageObject> makuSharedSelection(boolean deleting, boolean complete) {
@@ -128,7 +128,7 @@ MEDIA_HELPERS = '''
             result.add(media);
         }
         SharedMediaData photos = sharedMediaData[TAB_PHOTOVIDEO];
-        if (complete && !org.telegram.makugram.SelectionForward.wholeAlbums(result,photos.messages,
+        if (complete && !org.telegram.ventrygram.SelectionForward.wholeAlbums(result,photos.messages,
                 photos.filterType == FILTER_PHOTOS_AND_VIDEOS && !isGridZooming() && !photos.loadingAfterFastScroll,
                 photos.startReached,photos.endReached[0])) return null;
         return result;
@@ -209,7 +209,7 @@ def shared(text):
                     final long destination = dids.get(0).dialogId;
                     if (dids.size() != 1 || destination == makuOwner || message != null
                             || !notify || scheduleDate != 0 || scheduleRepeatPeriod != 0) {
-                        return org.telegram.makugram.SelectionForward.confirm(fragment1,dids,makuOwner,
+                        return org.telegram.ventrygram.SelectionForward.confirm(fragment1,dids,makuOwner,
                                 makuConfirmedSelection,false,message,notify,scheduleDate,scheduleRepeatPeriod,
                                 () -> makuSameMediaSelection(makuConfirmedSelection,makuOwner,false),
                                 () -> closeActionMode(false));

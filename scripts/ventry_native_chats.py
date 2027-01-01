@@ -9,7 +9,7 @@ MEMBERS = '''    private boolean ventryMainChats() {
     }
 
     private boolean ventryChatsStyled() {
-        return ventryMainChats() && org.telegram.makugram.VentryStyle.chats(currentAccount);
+        return ventryMainChats() && org.telegram.ventrygram.VentryStyle.chats(currentAccount);
     }
 
     private int ventryComposeColor(int key) {
@@ -17,7 +17,7 @@ MEMBERS = '''    private boolean ventryMainChats() {
             final boolean dark = resourceProvider != null ? resourceProvider.isDark() : Theme.isCurrentThemeDark();
             if (key == Theme.key_chats_actionIcon) return dark ? 0xff101521 : 0xffffffff;
             if (key == Theme.key_featuredStickers_addButton || key == Theme.key_featuredStickers_addButtonPressed) {
-                final int accent = org.telegram.makugram.VentryStyle.accent(currentAccount, dark);
+                final int accent = org.telegram.ventrygram.VentryStyle.accent(currentAccount, dark);
                 return key == Theme.key_featuredStickers_addButton ? accent
                         : ColorUtils.blendARGB(accent, dark ? 0xffffffff : 0xff000000, 0.14f);
             }

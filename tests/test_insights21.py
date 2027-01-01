@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class InsightsTest(unittest.TestCase):
@@ -202,12 +202,12 @@ public class AndroidUtilities {
 }''',
 'Theme': '''package org.telegram.ui.ActionBar;
 public class Theme {public static int key_windowBackgroundWhite,key_windowBackgroundWhiteBlackText;}''',
-'Fixture': '''package org.telegram.makugram;
+'Fixture': '''package org.telegram.ventrygram;
 import android.widget.*;
 class VentryControl { static android.content.SharedPreferences prefs(int a){return null;} }
 class VentryStyle {static int surface(int a,int c){return c;} static int text(int a,int c){return c;}
    static int radius(int a,int fallback){return fallback;} }
-class MakuSettingsActivity {
+class VentrySettingsActivity {
     LinearLayout content;
     int getCurrentAccount(){return 0;}
     int getThemedColor(int key){return 0;}

@@ -2,7 +2,7 @@
 """Layer peer protections over the existing Ghost guards, never relax a global rule."""
 from features120 import JAVA, once
 
-PREFIX = 'org.telegram.makugram.'
+PREFIX = 'org.telegram.ventrygram.'
 PEERS = PREFIX + 'VentryGhostPeers.'
 READ = PREFIX + 'Port120.ghost(currentAccount, "ghostMarkRead")'
 ACTIVITY = PREFIX + 'Port120.ghost(currentAccount, "hideActivity")'

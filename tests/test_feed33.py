@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 class Feed33(unittest.TestCase):
@@ -29,7 +29,7 @@ public class SharedPreferences {
     }
 }''')
             probe = Path(out) / 'Probe.java'
-            probe.write_text('''package org.telegram.makugram;
+            probe.write_text('''package org.telegram.ventrygram;
 import android.content.SharedPreferences;
 import java.util.*;
 public class Probe {
@@ -83,7 +83,7 @@ public class Probe {
 }''')
             subprocess.run(['javac','--release','17','-d',out,probe,prefs,SRC/'FeedPolicy.java',
                             SRC/'FeedGroups.java'],check=True)
-            subprocess.run(['java','-ea','-cp',out,'org.telegram.makugram.Probe'],check=True)
+            subprocess.run(['java','-ea','-cp',out,'org.telegram.ventrygram.Probe'],check=True)
 
     def test_groups_and_frame_budget_attached(self):
         feed=(SRC/'VentryFeed.java').read_text()

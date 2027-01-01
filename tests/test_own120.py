@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import own120
 
-SRC = ROOT / 'src/org/telegram/makugram'
+SRC = ROOT / 'src/org/telegram/ventrygram'
 JAVA = (SRC / 'OwnHistory.java').read_text(encoding='utf-8')
 
 
@@ -18,7 +18,7 @@ class OwnHistoryTest(unittest.TestCase):
         # Compile the actual Android-independent nested class, without an Android SDK.
         a = JAVA.index('    static final class Ledger {')
         b = JAVA.index('    private static final Set<String> WRITES', a)
-        code = '''package org.telegram.makugram;
+        code = '''package org.telegram.ventrygram;
 import java.util.*;
 public class OwnLedgerCheck {
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
@@ -67,7 +67,7 @@ public class OwnLedgerCheck {
             path.write_text(code, encoding='utf-8')
             subprocess.run(['javac','--release','17','-encoding','UTF-8','-d',work,
                             str(SRC/'DiscoveryPolicy.java'),str(SRC/'OwnMessagePeriod.java'),str(path)],check=True)
-            subprocess.run(['java','-cp',work,'org.telegram.makugram.OwnLedgerCheck'],check=True)
+            subprocess.run(['java','-cp',work,'org.telegram.ventrygram.OwnLedgerCheck'],check=True)
 
     def test_read_only_before_consent(self):
         self.assertNotIn('deleteHistory',JAVA)
@@ -210,8 +210,8 @@ public class BoundedCheck {
 
     def test_media_and_keyword_privacy(self):
         tools = (SRC/'ChannelTools.java').read_text(encoding='utf-8')
-        for guard in ['MakuSettings.rejectSearch(', 'MakuSettings.shouldConcealMessage(',
-                      'MakuSettings.rejectRow(', 'm.noforwards', 'MakuDialogs.isSecret(account, did)',
+        for guard in ['VentrySettings.rejectSearch(', 'VentrySettings.shouldConcealMessage(',
+                      'VentrySettings.rejectRow(', 'm.noforwards', 'VentryDialogs.isSecret(account, did)',
                       'TL_messageEntitySpoiler', 'TL_messageMediaPaidMedia', 'shown.isHiddenSensitive()',
                       'p.preview.clear()', 'p.hits = null', 'if (visualGeneration != token || !active()) return;']:
             self.assertIn(guard, tools)
@@ -266,7 +266,7 @@ public class BoundedCheck {
             own120.controller('    protected void processNewChannelDifferenceParams(int pts, int pts_count, long channelId) {')
         with self.assertRaises(ValueError):
             own120.chat('no pinned scope')
-        s = (SRC/'MakuSettingsActivity.java').read_text(encoding='utf-8')
+        s = (SRC/'VentrySettingsActivity.java').read_text(encoding='utf-8')
         self.assertIn('search Telegram by date', own120.settings(s))
         with self.assertRaises(ValueError):
             own120.settings(s+s)

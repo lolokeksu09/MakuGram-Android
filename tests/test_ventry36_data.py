@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+SRC = Path(__file__).resolve().parents[1] / 'src/org/telegram/ventrygram'
 
 
 def section(name, start, end=None):
@@ -21,11 +21,11 @@ class DataLifecycle36(unittest.TestCase):
             main.write_text(java)
             subprocess.run(['javac', '--release', '17', '-d', output, main,
                             *(SRC / item for item in sources)], check=True)
-            subprocess.run(['java', '-ea', '-cp', output, 'org.telegram.makugram.' + name], check=True)
+            subprocess.run(['java', '-ea', '-cp', output, 'org.telegram.ventrygram.' + name], check=True)
 
     def test_stop_queue_at_both_stages_and_timeout(self):
-        session = section('MakuModeration.java', '    private static final class Session {')
-        self.run_java('ModerationCase', '''package org.telegram.makugram;
+        session = section('VentryModeration.java', '    private static final class Session {')
+        self.run_java('ModerationCase', '''package org.telegram.ventrygram;
 import java.util.*;
 import java.util.function.*;
 public class ModerationCase {
@@ -126,7 +126,7 @@ public class ModerationCase {
         event = section('VentryFeed.java', '        if (event==NotificationCenter.messagesDeleted &&',
                         '    private boolean rightsPending;')
         changed = section('VentryFeed.java', '    private boolean changed(MessageObject message)', '    private void load(')
-        self.run_java('FeedCase', '''package org.telegram.makugram;
+        self.run_java('FeedCase', '''package org.telegram.ventrygram;
 import java.util.*;
 public class FeedCase {
     static class NotificationCenter {static int messagesDeleted=1, replaceMessagesObjects=2;}
@@ -221,7 +221,7 @@ public class FeedCase {
         watch = section('VentryPowerWatch.java', 'final class VentryPowerWatch')
         methods = section('VentryTools.java', '    private static final java.util.Map<BaseFragment',
                           '    static void render(').replace('org.telegram.ui.ChatActivity', 'ChatActivity')
-        self.run_java('PowerCase', '''package org.telegram.makugram;
+        self.run_java('PowerCase', '''package org.telegram.ventrygram;
 import java.util.*;
 class Build {static class VERSION {static int SDK_INT=35;}}
 class PowerManager {
@@ -303,7 +303,7 @@ public class PowerCase {
         wifi = section(downloads, '        wifi.setOnCheckedChangeListener', '        host.label(')
         sync = section('VentryTools.java', '    private boolean syncingOptions;', '    private int conflicts()')
         self.assertNotIn('host.openSetting("PERFORMANCE"', (SRC / 'VentryTools.java').read_text())
-        self.run_java('PreferenceCase', '''package org.telegram.makugram;
+        self.run_java('PreferenceCase', '''package org.telegram.ventrygram;
 import java.util.*;
 import java.util.function.*;
 public class PreferenceCase {
@@ -329,7 +329,7 @@ public class PreferenceCase {
         void apply(){}
         boolean getBoolean(String key,boolean fallback){return getOrDefault(key,fallback);}
     }
-    static class MakuSettings {
+    static class VentrySettings {
         static SharedPreferences values=new SharedPreferences();
         static SharedPreferences prefs(Object context,long id){return values;}
         static boolean streamerForAccount(Object context,int a){return true;}
@@ -355,7 +355,7 @@ public class PreferenceCase {
     void refreshConflicts(){}
     void refresh(){}
     long nextSample;
-    boolean wifiOnly(){return MakuSettings.values.getBoolean(WIFI,false);}
+    boolean wifiOnly(){return VentrySettings.values.getBoolean(WIFI,false);}
     void install(){
 ''' + wifi + '''
     }
@@ -364,18 +364,18 @@ public class PreferenceCase {
         var c=new PreferenceCase();c.install();
         assert c.attached() && !c.current();
         c.wifi.setChecked(true);
-        assert c.wifiOnly() && c.wifi.isChecked() && MakuSettings.values.writes==1;
+        assert c.wifiOnly() && c.wifi.isChecked() && VentrySettings.values.writes==1;
         UserConfig.selectedAccount=1;
         c.wifi.setChecked(false);
-        assert c.wifiOnly() && c.wifi.isChecked() && MakuSettings.values.writes==1;
+        assert c.wifiOnly() && c.wifi.isChecked() && VentrySettings.values.writes==1;
         UserConfig.selectedAccount=0;
         c.option(MANUAL,"lite","lite");
-        MakuSettings.values.put(MANUAL,true);
+        VentrySettings.values.put(MANUAL,true);
         c.syncOptions();
-        assert c.host.option.isChecked() && MakuSettings.values.writes==1;
-        MakuSettings.values.put(MANUAL,false);
+        assert c.host.option.isChecked() && VentrySettings.values.writes==1;
+        VentrySettings.values.put(MANUAL,false);
         c.syncOptions();
-        assert !c.host.option.isChecked() && MakuSettings.values.writes==1;
+        assert !c.host.option.isChecked() && VentrySettings.values.writes==1;
     }
 }
 ''')

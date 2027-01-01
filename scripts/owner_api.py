@@ -55,7 +55,7 @@ def material_dex(key, parent):
         work = Path(tmp)
         source = work / (MATERIAL + '.java')
         literal = ','.join(str(b if b < 128 else b - 256) for b in key)
-        source.write_text('package org.telegram.makugram;\n'
+        source.write_text('package org.telegram.ventrygram;\n'
                           f'public final class {MATERIAL} {{\n'
                           f'    private {MATERIAL}() {{}}\n'
                           '    public static byte[] key() { return new byte[]{' + literal + '}; }\n'
@@ -66,7 +66,7 @@ def material_dex(key, parent):
         sp.run(['d8', '--release', '--min-api', '23', '--output', work, source.with_suffix('.class')],
                check=True, capture_output=True)
         dex = (work / 'classes.dex').read_bytes()
-        if not dex.startswith(b'dex\n') or b'Lorg/telegram/makugram/VentryBuildMaterial;' not in dex:
+        if not dex.startswith(b'dex\n') or b'Lorg/telegram/ventrygram/VentryBuildMaterial;' not in dex:
             raise ValueError('Invalid material class')
         return dex
 
