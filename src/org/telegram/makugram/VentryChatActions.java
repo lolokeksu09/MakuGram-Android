@@ -451,7 +451,7 @@ public final class VentryChatActions {
         page.action(R.drawable.msg_saved, page.tr("Закладки сообщений", "Message bookmarks"), () -> launch(page, VentryChatActions::bookmarks)).setTag(BOOKS);
         page.action(R.drawable.msg_list, page.tr("История правок", "Edit history"), () ->
                 launch(page, tools -> tools.changeHistory(page))).setTag(VentryEdits.KEY);
-        page.label(editSummary(page)).setTag("edits-summary");
+        page.label(editSummary(page), false).setTag("edits-summary");
     }
 
     private static String editSummary(MakuSettingsActivity page) {

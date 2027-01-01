@@ -33,6 +33,36 @@ class Settings34(unittest.TestCase):
                 [SRC/(name+'.java') for name in ('SettingsCategorySearch','VentrySearch','VentryShortcuts','VentryBackupData')], check=True)
             subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Settings34Probe'], check=True)
 
+    def test_history_status_row(self):
+        # Compile the actual row against the host signature and require a non-heading status.
+        host=(SRC/'MakuSettingsActivity.java').read_text()
+        actions=(SRC/'VentryChatActions.java').read_text()
+        signature=re.search(r'TextView label\([^)]+\)',host).group()
+        row=re.search(r'page\.label\(editSummary\(page\).*?;',actions).group()
+        code="""
+        class HistoryRow {
+            static class TextView { String tag; void setTag(String value){ tag=value; } }
+            TextView view = new TextView();
+            String editSummary(HistoryRow page){ return "status"; }
+            %s {
+                assert !heading && "status".equals(text);
+                return view;
+            }
+            void render(HistoryRow page) { %s }
+            public static void main(String[] args) {
+                HistoryRow page = new HistoryRow();
+                page.render(page);
+                assert "edits-summary".equals(page.view.tag);
+            }
+        }
+        """ % (signature, row)
+        with tempfile.TemporaryDirectory() as work:
+            probe=Path(work)/'HistoryRow.java'
+            probe.write_text(code)
+            subprocess.run(['java','-ea','--source','17',probe],check=True)
+        self.assertIn('form.findViewWithTag("edits-summary")', actions)
+        self.assertIn('summary.setText(editSummary(page))', actions)
+
     def test_independent_saves(self):
         src=(SRC/'MakuSettingsActivity.java').read_text()
         currency=src.split('button(tr("Сохранить валюты",',1)[1].split('}).setTag("save-',1)[0]
