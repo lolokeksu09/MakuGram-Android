@@ -7,7 +7,7 @@ import sys
 
 
 def collect(status, directory):
-    frames = {str(i): '' for i in range(1,7)}
+    frames = {str(i): '' for i in range(1,4)}
     for line in status.splitlines():
         if line.startswith("INSTRUMENTATION_STATUS: frame="):
             page, offset, value = line.split('=',1)[1].split('/',2)
@@ -20,8 +20,8 @@ def collect(status, directory):
                 print(line[:200])
         raise ValueError('Welcome check did not finish')
     images = [base64.b64decode(v, validate=True) for v in frames.values()]
-    if len(set(images)) != 6:
-        raise ValueError('Expected six different welcome frames')
+    if len(set(images)) != len(frames):
+        raise ValueError('Expected three different welcome frames')
     for n, data in enumerate(images, 1):
         if (not data.startswith(b'\x89PNG\r\n\x1a\n') or not data.endswith(b'IEND\xaeB`\x82')
                 or struct.unpack('>II', data[16:24]) != (1080,1920)):

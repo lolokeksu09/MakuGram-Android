@@ -20,12 +20,10 @@ class Ventry33(unittest.TestCase):
         for token in ["runOnUIThread(finish, 20_000L)", "cancelRunOnUIThread(finish)",
                       "if (closed) return;", "sessionOwner != host.userId", "lastCapture = null;"]:
             self.assertIn(token,src)
-    def test_only_visible_intro_uses_gl(self):
-        src=(ROOT/'scripts/fast31.py').read_text()
-        for token in ['ventryReveal > 0f && textureView.getParent() == null',
-                      'ventrySetDrawing(ventryResumed && ventryReveal > 0f)',
-                      'if (!initied || !ventryDrawing)', 'cancelRunnable(drawRunnable)',
-                      'ventrySetDrawing(false)', 'postInvalidateOnAnimation', 'ventryShineUntil']:
+    def test_welcome_has_no_render_loop(self):
+        src=(ROOT/'scripts/welcome.py').read_text()
+        for token in ['postInvalidateOnAnimation', 'ventryShineUntil', 'ventryResumed = false',
+                      'areAnimatorsEnabled()', 'image.setImageResource(page.image)', 'EGLThread', 'TextureView']:
             self.assertIn(token,src)
     def test_global_cleanup_requires_explicit_choice(self):
         source=(SRC/'VentryDownloads.java').read_text()

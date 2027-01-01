@@ -30,7 +30,7 @@ class WelcomePagerTest(unittest.TestCase):
         import base64, runpy, struct
         collect = runpy.run_path(str(pathlib.Path(__file__).parent / "offline/welcome_frames.py"))["collect"]
         images = [b"\x89PNG\r\n\x1a\n" + bytes(8) + struct.pack(">II",1080,1920) +
-                  bytes([n]) + b"IEND\xaeB`\x82" for n in range(6)]
+                  bytes([n]) + b"IEND\xaeB`\x82" for n in range(3)]
         lines = []
         for n, data in enumerate(images, 1):
             b64 = base64.b64encode(data).decode()

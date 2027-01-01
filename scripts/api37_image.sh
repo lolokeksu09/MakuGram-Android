@@ -113,7 +113,7 @@ adb -s emulator-5556 shell dumpsys meminfo dev.ventry.gram.web > "$work/preview-
 grep -E 'TOTAL PSS:|TOTAL RSS:' "$work/preview-memory" || true
 adb -s emulator-5556 shell dumpsys gfxinfo dev.ventry.gram.web > "$work/preview-frames"
 grep -E 'Total frames rendered|Janky frames|percentile:' "$work/preview-frames" | head -n 8 || true
-# The first swipe is the first EGL initialization in 3.3. Keep launch metrics separate.
+# Keep launch metrics separate from pager navigation.
 python3 - <<'PY'
 import re, subprocess, time
 def command(*args):
@@ -139,7 +139,7 @@ PY
 bash tests/offline/welcome.sh "$work"
 VENTRY_API=37 bash tests/offline/run.sh candidate
 test -s ventry-ui-37/home.png
-cp "$work"/intro-0[1-6].png ventry-ui-37/
+cp "$work"/intro-0[1-3].png ventry-ui-37/
 # Isolated read/upgrade and detached message checks on the already running device.
 ANDROID_SERIAL=emulator-5556 bash scripts/check_currency_android.sh
 ANDROID_SERIAL=emulator-5556 bash scripts/check_currency_ui.sh

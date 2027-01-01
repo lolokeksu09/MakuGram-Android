@@ -49,12 +49,13 @@ class TestVentryIcon(unittest.TestCase):
                 self.assertEqual(ref, '@drawable/ventry_' + child.tag)
                 ET.parse(self.res / (ref[1:] + '.xml'))
             self.assertEqual(ET.parse(res / f'mipmap-anydpi-v23/{name}.xml').getroot().tag, 'vector')
-        for name, dp in [('ventry_mark', 48), ('ventry_glyph', 24), ('tg_splash_320', 288),
+        for name, dp in [('ventry_mark', 48), ('ventry_feed', 134), ('ventry_translate', 134), ('ventry_glyph', 24), ('tg_splash_320', 288),
                          ('ventry_foreground', 108), ('ventry_monochrome', 108)]:
             vector = ET.parse(self.res / f'drawable/{name}.xml').getroot()
             self.assertEqual(vector.get(ANDROID + 'width'), f'{dp}dp')
             self.assertEqual(vector.get(ANDROID + 'height'), f'{dp}dp')
-            colors = {child.get(ANDROID + 'fillColor') for child in vector.iter('path')}
+            colors = {child.get(ANDROID + attr) for child in vector.iter('path')
+                      for attr in ('fillColor', 'strokeColor') if child.get(ANDROID + attr)}
             if name in ('ventry_glyph', 'ventry_monochrome'):
                 self.assertEqual(colors, {'#FFFFFF'})
             else:

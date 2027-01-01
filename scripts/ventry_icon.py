@@ -85,6 +85,8 @@ def plan(root, updates, additions):
         'monochrome': vector(108, mono=True),
         'mark': vector(48, 1.27, TILE),
         'glyph': vector(24, 1.65, mono=True),
+        **{name: (Path(__file__).resolve().parents[1] / 'resources/drawable' / f'ventry_{name}.xml').read_bytes()
+           for name in ('feed', 'translate')},
     }
     additions.extend((root / RES / f'drawable/ventry_{name}.xml', data)
                      for name, data in drawables.items())

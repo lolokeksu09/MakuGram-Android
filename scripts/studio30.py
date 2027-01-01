@@ -181,32 +181,6 @@ def tabs(source):
                 'final float cy = dpf2(10) + (ventryMainTab ? (1f - textView.getAlpha()) * dp(7) : 0);')
 
 
-def intro(source):
-    # Preserve the upstream GL surface and the onboarding pager for pages 2–6.
-    mark = '        frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));'
-    source = once(source, mark, mark + '''
-        textureView.setAlpha(0f);
-        android.widget.ImageView ventryMark = new android.widget.ImageView(context);
-        ventryMark.setImageResource(R.drawable.ventry_mark);
-        ventryMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        frameLayout2.addView(ventryMark, LayoutHelper.createFrame(134, 134, Gravity.CENTER));
-        if (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            ventryMark.setScaleX(.83f);
-            ventryMark.setScaleY(.83f);
-            ventryMark.animate().scaleX(1f).scaleY(1f).setDuration(380)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        }''')
-    mark = '                bottomPages.setPageOffset(position, positionOffset);'
-    source = once(source, mark, mark + '''
-                float reveal = position == 0 ? Math.min(1f, 1.65f * positionOffset) : 1f;
-                ventryMark.setAlpha(1f - reveal);
-                textureView.setAlpha(reveal);''')
-    source = once(source, 'startMessagingButtonBackground.setColors(new int[]{getThemedColor(Theme.key_featuredStickers_addButton), getThemedColor(Theme.key_featuredStickers_addButton2)});',
-                  'startMessagingButtonBackground.setColors(new int[]{0xff234bd6, 0xff4860dd});')
-    return once(source, 'startMessagingButtonBackground.setColors(new int[]{buttonColor1, buttonColor2});',
-                'startMessagingButtonBackground.setColors(new int[]{0xff234bd6, 0xff4860dd});')
-
-
 def profile(source):
     mark = '    private int getHeaderOnlyExtraHeight() {'
     source = once(source, mark, f'''    private boolean ventryCompactHeader() {{
@@ -229,6 +203,6 @@ def apply(root):
                         ('Components/glass/GlassTabView', tabs),
                         ('Components/glass/GlassTabView', studio32.icons), ("MainTabsActivity", studio33.glass),
                         ("MainTabsActivity", studio32.bar),
-                        ('IntroActivity', intro), ('ProfileActivity', profile)]:
+                        ('ProfileActivity', profile)]:
         path = ui / (name + '.java')
         path.write_text(patch(path.read_text(encoding='utf-8')), encoding='utf-8')

@@ -11,6 +11,8 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.MotionEvent;
+import android.view.InputDevice;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -21,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 
 /** CI only. A real foreground Activity and compositor frames, before any login or fixtures. */
 public final class WelcomeCheck extends Instrumentation {
-    private static final String[] TITLES = {"VentryGram","Быстрый","Бесплатный","Мощный","Безопасный","Облачный"};
+    private static final String[] TITLES = {"VentryGram","Лента каналов","Перевод в чате"};
     private Activity activity;
     private static final String TARGET = "dev.ventry.gram.web";
 
@@ -53,18 +55,49 @@ public final class WelcomeCheck extends Instrumentation {
                 if (!root.hasWindowFocus() || find(root, "Начать общение") == null) return false;
                 View pager = find(root, null);
                 if (pager == null) return false;
+                var adapter = pager.getClass().getMethod("getAdapter");
+                int count = (int) adapter.getReturnType().getMethod("getCount").invoke(adapter.invoke(pager));
+                if (count != TITLES.length) throw new AssertionError("Page count " + count);
                 int selected = (int) pager.getClass().getMethod("getCurrentItem").invoke(pager);
-                if (selected != index) {
-                    pager.getClass().getMethod("setCurrentItem", int.class, boolean.class).invoke(pager, index, true);
-                    return false;
-                }
-                return find(pager, TITLES[index]) != null;
+                return selected == index && find(pager, TITLES[index]) != null;
             });
             runOnMainSync(ready);
             if (ready.get(3, TimeUnit.SECONDS)) return;
             SystemClock.sleep(350);
         }
         throw new IllegalStateException("Missing visible welcome page " + (index + 1));
+    }
+
+    // Route a complete gesture through the foreground window, without forcing a pager index.
+    private void swipe(boolean forward) throws Exception {
+        offline();
+        FutureTask<Rect> bounds = new FutureTask<>(() -> {
+            Rect visible = new Rect();
+            View pager = find(activity.getWindow().getDecorView(), null);
+            if (!activity.hasWindowFocus() || pager == null || !pager.getGlobalVisibleRect(visible)) {
+                throw new AssertionError("Pager not visible");
+            }
+            return visible;
+        });
+        runOnMainSync(bounds);
+        Rect r = bounds.get(3, TimeUnit.SECONDS);
+        long down = SystemClock.uptimeMillis();
+        for (int step = 0; step <= 16; step++) {
+            float fraction = (forward ? step : 16 - step) / 16f;
+            float x = r.left + r.width() * (.85f - .70f * fraction);
+            int action = step == 0 ? MotionEvent.ACTION_DOWN :
+                    step == 16 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+            MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                    x, r.top + .38f * r.height(), 0);
+            event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try {
+                sendPointerSync(event);
+            } finally {
+                event.recycle();
+            }
+            SystemClock.sleep(20);
+        }
+        SystemClock.sleep(850);
     }
 
     private void offline() {
@@ -83,8 +116,9 @@ public final class WelcomeCheck extends Instrumentation {
             if (launch == null) throw new IllegalStateException("Missing Preview launcher");
             activity = startActivitySync(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             for (int i = 0; i < TITLES.length; i++) {
+                if (i > 0) swipe(true);
                 page(i);
-                SystemClock.sleep(i < 2 ? 6000 : 3500);
+                SystemClock.sleep(i == 0 ? 2500 : 600);
                 offline();
                 page(i);
                 Bitmap shot = getUiAutomation().takeScreenshot();
@@ -101,7 +135,10 @@ public final class WelcomeCheck extends Instrumentation {
                     sendStatus(1, part);
                 }
             }
-            page(0);
+            for (int i = TITLES.length - 2; i >= 0; i--) {
+                swipe(false);
+                page(i);
+            }
             report.putString("welcome", "PASS");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable t) {

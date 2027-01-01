@@ -2,6 +2,7 @@
 """VentryGram 2 — adapt native controls without replacing Telegram's layout or touch handling."""
 from features120 import JAVA, once
 import studio30
+import welcome
 
 STYLE = 'org.telegram.makugram.VentryStyle'
 ACCOUNT = 'org.telegram.messenger.UserConfig.selectedAccount'
@@ -131,17 +132,6 @@ def strip(source):
     return once(source, 'sHeight / 2f, sHeight / 2f, selectorPaint);','radius, radius, selectorPaint);')
 
 
-def intro(source):
-    # Leave Telegram's native texture renderer and the language switch intact.
-    old = '''        SpannableStringBuilder ssb = new SpannableStringBuilder(LocaleController.getString(R.string.Page1Title));
-        ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        titles[0] = ssb;'''
-    return once(source, old, '''        titles[0] = "VentryGram";
-        messages[0] = "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage())
-                ? "Неофициальный клиент на базе Telegram API. Настройте чаты и оформление под себя."
-                : "An unofficial client built with the Telegram API. Make your chats and appearance your own.";''')
-
-
 def login(source):
     mark = '            titleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneNewNumber : R.string.YourNumber));'
     return once(source, mark, mark + '''
@@ -197,7 +187,7 @@ def profile(source):
 
 def apply(root):
     for name, patch in (('ActionBar/Theme', theme), ('Cells/DialogCell', cell), ('Components/glass/GlassTabView', tabs),
-                        ('MainTabsLayout', strip), ('IntroActivity', intro), ('LoginActivity', login), ('ProfileActivity', profile),
+                        ('MainTabsLayout', strip), ('IntroActivity', welcome.intro), ('LoginActivity', login), ('ProfileActivity', profile),
                         ('ActionBar/ActionBarPopupWindow', popup)):
         file = root / JAVA / 'ui' / (name + '.java')
         file.write_text(patch(file.read_text(encoding='utf-8')), encoding='utf-8')
