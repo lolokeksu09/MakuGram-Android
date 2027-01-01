@@ -113,14 +113,30 @@ adb -s emulator-5556 shell dumpsys meminfo dev.ventry.gram.web > "$work/preview-
 grep -E 'TOTAL PSS:|TOTAL RSS:' "$work/preview-memory" || true
 adb -s emulator-5556 shell dumpsys gfxinfo dev.ventry.gram.web > "$work/preview-frames"
 grep -E 'Total frames rendered|Janky frames|percentile:' "$work/preview-frames" | head -n 8 || true
-# Keep the measured launch separate from the first swipe, which initializes EGL.
-python3 - "$work" <<'PYCODE'
-import pathlib, sys
-sys.path.insert(0, "scripts")
-import emulator_smoke as smoke
-smoke.SERIAL = "emulator-5556"
-smoke.welcome_pages(pathlib.Path(sys.argv[1]))
-PYCODE
+# The first swipe is the first EGL initialization in 3.3. Keep launch metrics separate.
+python3 - <<'PY'
+import re, subprocess, time
+def command(*args):
+    return subprocess.check_output(['adb','-s','emulator-5556','shell',*args],timeout=45,text=True).strip()
+package='dev.ventry.gram.web'
+pid=command('pidof',package)
+width,height=map(int,re.findall(r'(\d+)x(\d+)',command('wm','size'))[-1])
+def swipe(x1,x2):
+    y=str(height//2)
+    command('input','swipe',str(x1),y,str(x2),y,'420')
+    time.sleep(4)
+    if not pid or command('pidof',package)!=pid:
+        raise RuntimeError('Preview exited or restarted on welcome pager swipe')
+    if not any(package+'/' in line and ('ResumedActivity' in line or 'mCurrentFocus' in line)
+               for line in command('dumpsys','activity','activities').splitlines()):
+        raise RuntimeError('Preview left the foreground after swipe')
+swipe(width*4//5,width//5)
+swipe(width//5,width*4//5)
+print('Intro swipe and return: unchanged foreground process')
+PY
+# A successful input command does not prove a page changed. Confirm each actual
+# pager index and visible title on this same test package in a fresh process.
+bash tests/offline/welcome.sh "$work"
 VENTRY_API=37 bash tests/offline/run.sh candidate
 test -s ventry-ui-37/home.png
 cp "$work"/intro-0[1-6].png ventry-ui-37/

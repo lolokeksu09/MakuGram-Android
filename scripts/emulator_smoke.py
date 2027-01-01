@@ -56,39 +56,6 @@ def boot_ready(package=PACKAGE, *, api="35"):
     print(f"Emulator preflight PASS: fresh API {api} x86_64 device, package manager ready.")
 
 
-def welcome_pages(directory):
-    """Keep the original frames from the clean preview only, before account fixtures."""
-    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
-    pid = shell("pidof", PREVIEW_PACKAGE)
-
-    def verify():
-        if not pid or shell("pidof", PREVIEW_PACKAGE) != pid or not foreground(
-                shell("dumpsys", "activity", "activities"), PREVIEW_PACKAGE):
-            raise RuntimeError("Welcome pager left the foreground or restarted")
-
-    def swipe(start, end):
-        y = str(height // 2)
-        shell("input", "swipe", str(start), y, str(end), y, "480")
-        time.sleep(4)
-        verify()
-
-    left, right = width // 5, width * 4 // 5
-    verify()
-    for page in range(1, 7):
-        if page > 1:
-            swipe(right, left)
-        png = adb("exec-out", "screencap", "-p")
-        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise RuntimeError("Invalid welcome screenshot")
-        verify()
-        with (directory / f"intro-{page:02}.png").open("xb") as file:
-            file.write(png)
-        print("Welcome page", page, hashlib.sha256(png).hexdigest(), flush=True)
-    for _ in range(5):
-        swipe(left, right)
-    print("Intro swipe and return: unchanged foreground process")
-
-
 def main(directory, preview=False, *, api="35"):
     directory = pathlib.Path(directory)
     meta = json.loads((directory / "BUILD_METADATA.json").read_text())
