@@ -114,8 +114,10 @@
 
 ## 2.0
 
-Появились Control, Studio, Focus, Vault и Insights. [Подробности](docs/VENTRYGRAM_2.md).
+Появились Control, Studio, Focus, Vault и Insights. [Подробности](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/VENTRYGRAM_2.md).
 
 ## 1.0 и более ранние сборки
 
-Оформление чатов и профиля, перенос возможностей Desktop, локальная установка обновлений. [История разработки](docs/history/PORT_HISTORY.md).
+Оформление чатов и профиля, перенос возможностей Desktop, локальная установка обновлений. [История разработки](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/history/PORT_HISTORY.md).
+
+[Материалы ранних версий](https://github.com/lolokeksu09/MakuGram-Android/tree/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/history) включают инструкции и результаты проверок для Port 097, 098, 099 и 120.

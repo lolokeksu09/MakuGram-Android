@@ -14,19 +14,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bash test.sh
-      - run: python3 tests/test_overlay.py
-      - run: python3 tests/test_build_metadata.py
-      - run: python3 tests/test_apk_layout.py
-      - run: python3 tests/test_verify_candidate.py
-      - run: python3 tests/test_port_inventory.py
-      - run: python3 tests/test_gradle_network_retry.py
-      - run: python3 tests/test_google_repo_first.py
-      - run: bash -n prepare.sh scripts/create-repo.sh
-      - run: bash -n scripts/run_emulator_smoke.sh
-      - run: bash -n scripts/seal_test_candidate.sh
+      - name: Check shell scripts
+        run: git ls-files -z -- '*.sh' | xargs -0 -n 1 bash -n
       - run: python3 -m py_compile scripts/emulator_smoke.py
-      - run: python3 tests/test_emulator_preflight.py
+      - name: Run Java and Python tests
+        run: bash test.sh
       - name: Check overlay against exact upstream source
         run: |
           git init "$RUNNER_TEMP/telegram"

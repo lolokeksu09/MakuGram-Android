@@ -1,8 +1,29 @@
-# Functional port acceptance — Desktop 1.1.2
+# Functional port acceptance
+
+See [the feature ledger](feature-state.json) for the current status and [the quality gate](README.md) for closure rules. Observations below apply only to their named revisions.
+
+## Device checklist
+
+Use a dedicated emulator or isolated test profile and test account, exact APK hash, package, version, signer, API level and device identity. Do not uninstall or overwrite a real installation. Capture screenshots and app-scoped logs without private data.
+
+| Area | Acceptance |
+|---|---|
+| Startup and settings | Open settings, search categories, navigate back, check Russian/English, large text, light/dark, rotation. |
+| Messages | Verify incoming spam, outgoing exclusion, cached translation search, forwarding allowed media and native restrictions. |
+| Hidden users | Separate MASK and FULL with synthetic users; toggle, restore, account switch; verify original messages preserved. |
+| Media | Portrait/landscape, photo dimensions, explicit quality, caption/IME, selection, protected-content exclusions. |
+| Moderation | Controlled test group only, explicit confirmation, denied permissions, interruption, skipped/unconfirmed results; no real user moderation. |
+| Privacy | Verify local phone/ID/avatar masking and generic notifications, malformed preference recovery, account isolation; no claim of complete streaming protection. |
+| Lifecycle | Pause/resume, process restart, account change, malformed settings; preserve stored data. |
+| Build | Verify actual APK and signer; install only in isolated environment; no production update claim for ephemeral signer. |
+
+Do not merge or publish solely because source CI is green. Production signing and update compatibility require separate authorization and evidence.
+
+## Desktop 1.1.2 baseline
 
 Desktop exact reference: [2f4898f](https://github.com/MarkAdderly/MakuGram/tree/2f4898f1616d620193bc5d3fe10ad8cfb4618e78); original audited 1.1.0: d66b02157f6402bb1da3c80b4f3efbfac9e0ed11. Latest compared to Telegram Desktop v7.5.2: 76 commits / 112 changed files; settings constructor: 41 keys (new disableNewsFeed). The historical 40-key test stays pinned to its original revision; do not silently relabel it as latest. The 37/41 coverage figure includes partial analogs and is not parity.
 
-## Active functional slice: CURRENCY (Port 081)
+## Port 081 — currency acceptance criteria
 Desktop source: Telegram/SourceFiles/makugram/currency_converter.cpp (recognition, clickable amounts, copy rows, common + custom targets, cached provider rates); Android: CurrencyAmounts, CurrencyInlineSpan, CurrencyTargetsDialog, CurrencyRates, MakuSettingsActivity, native MessageObject/ChatMessageCell/ChatActivity overlay.
 - [x] Recognize supported suffix/prefix aliases, grouped numbers, multipliers; preserve current bounded parser and intentional exclusion of ambiguous ¥ and unsupported stablecoin pricing.
 - [ ] Ordinary visible original text: native clickable presentation span; correct amount on tap; multi-amount context-menu fallback; no synthetic URL or TL mutation.

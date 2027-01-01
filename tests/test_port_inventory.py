@@ -12,7 +12,7 @@ EXPECTED = set("""alwaysZoomMediaToScreen autoRefreshChannelSubscribers bypassRe
 
 class InventoryTest(unittest.TestCase):
     def test_exact_desktop_inventory(self):
-        matrix = (ROOT / "PORT_MATRIX.md").read_text(encoding="utf-8")
+        matrix = (ROOT / "quality" / "PORT_MATRIX.md").read_text(encoding="utf-8")
         rows = re.findall(r"^\|\s*`([^`]+)`\s*\|[^|]*\|\s*([WPR])\s*\|", matrix, re.MULTILINE)
         self.assertEqual(len(rows), len(EXPECTED))
         self.assertEqual({name for name, status in rows}, EXPECTED)

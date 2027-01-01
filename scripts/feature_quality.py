@@ -13,7 +13,8 @@ REPO = "lolokeksu09/MakuGram-Android"
 STATE = "quality/feature-state.json"
 FEATURES = ("CURRENCY", "RELEASE", "HIDDEN", "STREAMER", "MESSAGES", "SPAM",
             "MEDIA", "MODERATION", "PROFILE", "APPEARANCE", "PRIVACY", "QA")
-GOVERNANCE = {STATE, "AGENTS.md", "FEATURE_PORTS.md", "ACCEPTANCE.md",
+# Old paths are still needed when replaying the first-parent history.
+GOVERNANCE = {STATE, "AGENTS.md", "FEATURE_PORTS.md", "quality/FEATURE_PORTS.md", "ACCEPTANCE.md",
               "VERIFICATION.txt", "quality/README.md", "scripts/feature_quality.py",
               "tests/test_feature_quality.py", ".github/workflows/feature-quality.yml"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")

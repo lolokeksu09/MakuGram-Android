@@ -1,5 +1,5 @@
 __pycache__/
-*.pyc
+*.py[cod]
 *.class
 *.apk
 *.keystore
@@ -28,6 +28,15 @@ keystore.properties
 candidate/
 preview/
 ventry-ui/
+/ventry-ui-*/
+/build/
+/out/
 *.aab
 *.apks
 .pytest_cache/
+.venv/
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db

@@ -14,8 +14,12 @@ class ReleaseSurface(unittest.TestCase):
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
         self.assertIn('VentryGram-' + version + '-arm64.apk', readme)
         self.assertIn('## ' + version + '\n', (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'))
-        for doc in [ROOT / 'README.md', ROOT / 'CHANGELOG.md', *(ROOT / 'docs').rglob('*.md')]:
-            for link in re.findall(r'\]\(([^ )]+)\)', doc.read_text(encoding='utf-8')):
+        docs = [*ROOT.glob('*.md'), *(ROOT / 'docs').rglob('*.md'), *(ROOT / 'quality').rglob('*.md')]
+        for doc in docs:
+            text = doc.read_text(encoding='utf-8')
+            links = re.findall(r'\]\(([^ )]+)\)', text)
+            links += re.findall(r'<img\b[^>]*\bsrc="([^"]+)"', text)
+            for link in links:
                 if not link.startswith(('https://', 'http://', '#')):
                     self.assertTrue((doc.parent / link.split('#')[0]).exists(), (doc, link))
         settings = (SRC / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
