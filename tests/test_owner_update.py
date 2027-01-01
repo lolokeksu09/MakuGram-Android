@@ -14,14 +14,13 @@ import owner_update as owner
 class SigningTest(unittest.TestCase):
     def setUp(self):
         # Hosted runners install the SDK without adding the build-tools to PATH.
-        directory = Path(os.environ["ANDROID_HOME"]) / "build-tools"
-        for tools in sorted(directory.glob("*"), key=lambda p: tuple(
-                int(x) for x in p.name.split("-")[0].split(".") if x.isdigit()), reverse=True):
-            if all(os.access(tools / binary, os.X_OK) for binary in ("aapt2", "aapt", "apksigner")):
-                sdk_path = patch.dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
-                sdk_path.start()
-                self.addCleanup(sdk_path.stop)
-                break
+        # Match the exact version in android-debug.yml, not the newest SDK preview.
+        tools = Path(os.environ["ANDROID_HOME"]) / "build-tools" / "36.0.0"
+        for binary in ("aapt2", "aapt", "apksigner"):
+            self.assertTrue(os.access(tools / binary, os.X_OK), f"Missing {tools / binary}")
+        sdk_path = patch.dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
+        sdk_path.start()
+        self.addCleanup(sdk_path.stop)
 
     def test_two_versions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -39,7 +38,8 @@ class SigningTest(unittest.TestCase):
                 raw = root/"raw.apk"
                 apk = root/f"{code}.apk"
                 sp.run(["aapt2", "link", "-I", sdk, "--manifest", manifest, "-o", raw], check=True)
-                sp.run(["apksigner", "sign", "--ks", foreign, "--ks-pass", "stdin", "--out", apk, raw],
+                sp.run(["apksigner", "sign", "--ks", foreign, "--ks-pass", "stdin",
+                        "--v2-signing-enabled", "true", "--out", apk, raw],
                        input=password+"\n", text=True, check=True)
             first = owner.sign(root/"101.apk", root/"first.apk", key, password, {})
             second = owner.sign(root/"102.apk", root/"second.apk", key, password, first)
