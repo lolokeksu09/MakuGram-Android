@@ -16,7 +16,7 @@ class CandidateTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = pathlib.Path(self.temp.name)
-        self.apk = self.directory / "MakuGram-Android-debug.apk"
+        self.apk = self.directory / "VentryGram-Android-debug.apk"
         with zipfile.ZipFile(self.apk, "w") as archive:
             archive.writestr("AndroidManifest.xml", b"fixture")
             archive.writestr("classes.dex", b"dex\n035\x00")

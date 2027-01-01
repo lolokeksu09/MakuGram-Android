@@ -19,7 +19,7 @@ class MetadataTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.apk = pathlib.Path(self.temp.name) / "MakuGram-Android-debug.apk"
+        self.apk = pathlib.Path(self.temp.name) / "VentryGram-Android-debug.apk"
         self.apk.write_bytes(b"fixture APK bytes")
 
     def info(self, badging=BADGING, cert=CERT, sha=SHA, mode="personal-test", run="123", attempt="1"):

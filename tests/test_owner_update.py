@@ -49,6 +49,8 @@ class SigningTest(unittest.TestCase):
             self.assertEqual(owner.local_candidate(root, second), saved)
             with self.assertRaises(ValueError):
                 owner.local_candidate(root, dict(second, certificate=first["certificate"][::-1]))
+            saved = saved.rename(root/"VentryGram-102.apk")
+            self.assertEqual(owner.local_candidate(root, second), saved)
             saved.write_bytes((root/"first.apk").read_bytes())
             with self.assertRaises(ValueError):
                 owner.local_candidate(root, second)

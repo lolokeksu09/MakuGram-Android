@@ -1129,16 +1129,16 @@ class AboutPageSourceTest(unittest.TestCase):
         about += history
         for url in ('https://www.gnu.org/licenses/gpl-3.0.html',
                     'https://github.com/TelegramMessenger/Telegram-Android/tree/6121048fa20114a8a44534ffad0758a5587be63d',
-                    'https://github.com/lolokeksu09/MakuGram-Android/issues/new',
-                    'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/PRIVACY.md',
-                    'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/CHANGELOG.md'):
+                    'https://github.com/lolokeksu09/VentryGram/issues/new',
+                    'https://github.com/lolokeksu09/VentryGram/blob/main/docs/PRIVACY.md',
+                    'https://github.com/lolokeksu09/VentryGram/blob/main/CHANGELOG.md'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/tree/" + VentrySource.REVISION)'), 1)
+        self.assertEqual(about.count('openAboutLink("https://github.com/lolokeksu09/VentryGram/tree/" + VentrySource.REVISION)'), 1)
         self.assertIn('openAboutLink("https://4pda.to/forum/")', about)
         general, credits = about.split('private void showCredits()', 1)
         self.assertIn('open(Page.CREDITS)', general)
         for token in ('makugram', 'adderly', 'youtube.com', 't.me/', 'boosty.to', 'makuadarii'):
-            self.assertNotIn(token, about.replace('lolokeksu09/MakuGram-Android', '').lower())
+            self.assertNotIn(token, about.lower())
         self.assertIn('GNU GPL v3', credits)
         root = pathlib.Path(__file__).resolve().parents[1]
         readme = (root / 'README.md').read_text(encoding='utf-8')
@@ -1175,7 +1175,7 @@ class AboutPageSourceTest(unittest.TestCase):
         self.assertIn('identity.setContentDescription("VentryGram. " + tr(', screen)
         self.assertEqual(screen.count('VentryRelease.VERSION'), 1)
         for token in ('VentryGram 3', 'Telegram 13.', 'UTF-16', 'внутреннем формате', 'штатные',
-                      'в поддерживаемых списках', 'тестовых сборок', 'github.com/lolokeksu09/MakuGram-Android/actions'):
+                      'в поддерживаемых списках', 'тестовых сборок', 'github.com/lolokeksu09/VentryGram/actions'):
             self.assertNotIn(token, screen)
         updater = (src / 'PortUpdater.java').read_text(encoding='utf-8')
         self.assertNotIn('offer(p,user,host,verified,code)', updater)

@@ -25,10 +25,17 @@ class ReleaseSurface(unittest.TestCase):
                 if not link.startswith(('https://', 'http://', '#')):
                     self.assertTrue((doc.parent / link.split('#')[0]).exists(), (doc, link))
         settings = (SRC / 'MakuSettingsActivity.java').read_text(encoding='utf-8')
-        links = re.findall(r'/blob/port/026-forward-without-author/([^"]+\.md)', settings)
+        links = re.findall(r'/blob/main/([^"]+\.md)', settings)
         self.assertCountEqual(links, ['CHANGELOG.md', 'docs/PRIVACY.md'])
         for link in links:
             self.assertTrue((ROOT / link).is_file())
+
+    def test_update_and_build_repository(self):
+        slug = 'lolokeksu09/VentryGram'
+        self.assertIn('https://api.github.com/repos/' + slug + '/releases/latest',
+                      (SRC / 'PortUpdater.java').read_text(encoding='utf-8'))
+        for name in ('feature_quality.py', 'owner_update.py', 'installed_preview.py', 'seal_test_candidate.sh'):
+            self.assertIn(slug, (ROOT / 'scripts' / name).read_text(encoding='utf-8'), name)
 
     def test_local_settings_tags(self):
         index = (SRC / 'VentrySearch.java').read_text(encoding='utf-8')

@@ -9,7 +9,7 @@ import sys
 import urllib.request
 
 BASELINE = "f9e32d0618fce50266a58b9692ea099155cdef75"
-REPO = "lolokeksu09/MakuGram-Android"
+REPO = "lolokeksu09/VentryGram"
 STATE = "quality/feature-state.json"
 FEATURES = ("CURRENCY", "RELEASE", "HIDDEN", "STREAMER", "MESSAGES", "SPAM",
             "MEDIA", "MODERATION", "PROFILE", "APPEARANCE", "PRIVACY", "QA")
@@ -171,7 +171,7 @@ def transition(old, new, changed, verify_close):
 def api(path):
     # Numeric run IDs only; fixed GitHub API origin/repository.
     token = os.environ.get("GITHUB_TOKEN")
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "MakuGram-feature-quality"}
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "VentryGram-feature-quality"}
     if token:
         headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request("https://api.github.com/repos/" + REPO + path, headers=headers)

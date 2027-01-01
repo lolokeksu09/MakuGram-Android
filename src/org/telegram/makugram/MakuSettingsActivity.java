@@ -1559,7 +1559,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     private void history() {
         VentrySupport.history(this);
         action(R.drawable.msg_openin, tr("Полный список изменений на GitHub", "Full changelog on GitHub"),
-                () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/CHANGELOG.md"));
+                () -> openAboutLink("https://github.com/lolokeksu09/VentryGram/blob/main/CHANGELOG.md"));
         Button more = action(R.drawable.msg_list, tr("Открыть функции из описания", "Explore these features"), this::toggleHistoryLinks);
         more.setTag("history-links");
         int start = content.getChildCount();
@@ -1697,13 +1697,13 @@ public final class MakuSettingsActivity extends BaseFragment {
         updateControls();
         action(R.drawable.msg_recent, tr("Что нового", "What’s new"), () -> open(Page.HISTORY)).setTag("about-history");
         label(tr("О проекте", "Project"), true);
-        action(R.drawable.msg_openin, tr("Конфиденциальность", "Privacy"), () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/PRIVACY.md"));
+        action(R.drawable.msg_openin, tr("Конфиденциальность", "Privacy"), () -> openAboutLink("https://github.com/lolokeksu09/VentryGram/blob/main/docs/PRIVACY.md"));
         action(R.drawable.msg_discussion, tr("Помощь и обратная связь", "Help and feedback"), () -> open(Page.SUPPORT));
         action(R.drawable.msg_info, tr("Лицензии и исходный код", "Licenses and source code"), () -> open(Page.CREDITS));
     }
 
     void openIssues() {
-        openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/issues/new");
+        openAboutLink("https://github.com/lolokeksu09/VentryGram/issues/new");
     }
 
     void updateCheckLabel() {
@@ -1740,7 +1740,7 @@ public final class MakuSettingsActivity extends BaseFragment {
         label(tr("Лицензия", "License"), true);
         action(R.drawable.msg_openin, "GNU GPL v3", () -> openAboutLink("https://www.gnu.org/licenses/gpl-3.0.html"));
         label(tr("Исходный код", "Source code"), true);
-        action(R.drawable.ventry_glyph, "VentryGram", () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/tree/" + VentrySource.REVISION));
+        action(R.drawable.ventry_glyph, "VentryGram", () -> openAboutLink("https://github.com/lolokeksu09/VentryGram/tree/" + VentrySource.REVISION));
         action(R.drawable.msg_openin, "Telegram Android", () -> openAboutLink("https://github.com/TelegramMessenger/Telegram-Android/tree/6121048fa20114a8a44534ffad0758a5587be63d"));
     }
 

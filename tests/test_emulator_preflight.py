@@ -97,7 +97,7 @@ class StartupContractTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.directory = pathlib.Path(temp.name)
-        self.apk = self.directory / "MakuGram-Android-debug.apk"
+        self.apk = self.directory / "VentryGram-Android-debug.apk"
         self.apk.write_bytes(b"fixture APK")
         self.meta = {
             "package": smoke.PACKAGE,
@@ -182,7 +182,7 @@ class StartupContractTest(unittest.TestCase):
 
     def test_preview_requires_both_packages_to_coexist(self):
         alt = smoke.PREVIEW_PACKAGE
-        self.apk = self.apk.rename(self.directory / "MakuGram-Preview.apk")
+        self.apk = self.apk.rename(self.directory / "VentryGram-Preview.apk")
         self.meta.update(package=alt, build_mode="preview-emulator")
         self.write_meta()
         with self.assertRaisesRegex(RuntimeError, "identity"):
@@ -342,7 +342,7 @@ esac
     def test_reject_foreign_or_changed_build(self):
         d = self.root / "candidate"
         d.mkdir()
-        (d / "MakuGram-Android-debug.apk").write_bytes(b"fixture")
+        (d / "VentryGram-Android-debug.apk").write_bytes(b"fixture")
         m = dict(build_mode="emulator-test", abis=["x86_64"], package=smoke.PACKAGE,
                  overlay_commit="a"*40, run_id=9, signing="ephemeral-debug", apk_sha256="0"*64)
         for override, reason in ((dict(abis=["arm64-v8a"]), "Isolated emulator test"),

@@ -20,7 +20,7 @@ if (m['build_mode'],m['abis'],m['package']) != ('emulator-test',['x86_64'],'dev.
     raise SystemExit('Isolated emulator test build required')
 if m['overlay_commit'] != os.environ['GITHUB_SHA'] or m['run_id'] != int(os.environ['GITHUB_RUN_ID']) or m['signing'] != 'ephemeral-debug':
     raise SystemExit('Different CI build')
-with (candidate/'MakuGram-Android-debug.apk').open('rb') as f:
+with (candidate/'VentryGram-Android-debug.apk').open('rb') as f:
     if hashlib.file_digest(f,'sha256').hexdigest() != m['apk_sha256']:
         raise SystemExit('Candidate changed since smoke test')
 PY

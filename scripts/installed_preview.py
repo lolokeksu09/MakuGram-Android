@@ -25,7 +25,7 @@ def digest(path):
 
 
 def fetch(data, path):
-    api = 'repos/lolokeksu09/MakuGram-Android/actions/artifacts/' + str(int(data['artifact']))
+    api = 'repos/lolokeksu09/VentryGram/actions/artifacts/' + str(int(data['artifact']))
     meta = json.loads(sp.check_output(['gh', 'api', api]))
     require(meta['workflow_run']['head_sha'] == data['revision'] and not meta['expired']
             and meta['name'] == data['name']

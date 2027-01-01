@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Termux owner-only signing for isolated MakuGram ARM64 debug candidates."""
+"""Termux owner-only signing for isolated VentryGram ARM64 debug candidates."""
 import argparse
 import fcntl
 import getpass
@@ -15,7 +15,7 @@ import tempfile
 import zipfile
 
 PACKAGE = "dev.ventry.makugram.web"
-REPO = "lolokeksu09/MakuGram-Android"
+REPO = "lolokeksu09/VentryGram"
 BRANCH = "port/026-forward-without-author"
 ROOT = Path.home() / ".makugram-owner"
 ALIAS = "makugram-test"
@@ -77,7 +77,9 @@ def download(folder):
             continue
         endpoint = base + "/runs/" + str(run["id"]) + "/artifacts"
         for item in json.loads(output("gh", "api", endpoint))["artifacts"]:
-            if item["name"] != "makugram-handset-encrypted-" + run["head_sha"] or item["expired"]:
+            if item["expired"] or item["name"] not in (
+                    "ventrygram-handset-encrypted-" + run["head_sha"],
+                    "makugram-handset-encrypted-" + run["head_sha"]):
                 continue
             archive = folder / "download.zip"
             with archive.open("xb") as stream:
@@ -90,13 +92,15 @@ def download(folder):
 def unpack(folder, archive, revision, run):
     encrypted = folder / "candidate.age"
     with zipfile.ZipFile(archive) as z, encrypted.open("xb") as dst:
-        with z.open("MakuGram-Android-test.tar.age") as src:
+        # Seven-day artifacts can predate the repository rename.
+        prefix = "VentryGram" if "VentryGram-Android-test.tar.age" in z.namelist() else "MakuGram"
+        with z.open(prefix + "-Android-test.tar.age") as src:
             shutil.copyfileobj(src, dst)
     bundle = folder / "candidate.tar"
     sp.run(["age", "-d", "-i", Path.home()/".ssh/makugram_delivery", "-o", bundle, encrypted], check=True)
     apk = folder / "candidate.apk"
     with tarfile.open(bundle) as tar:
-        for name, path in [("BUILD_METADATA.json", folder/"meta.json"), ("MakuGram-Android-debug.apk", apk)]:
+        for name, path in [("BUILD_METADATA.json", folder/"meta.json"), (prefix + "-Android-debug.apk", apk)]:
             entry = tar.getmember(name)
             require(entry.isfile(), "Invalid archive entry")
             with tar.extractfile(entry) as src, path.open("xb") as dst:
@@ -113,7 +117,9 @@ def unpack(folder, archive, revision, run):
 def local_candidate(root, state):
     code = state.get("version")
     require(type(code) is int and code > 0, "Нет подписанной версии")
-    path = root/f"MakuGram-{code}.apk"
+    path = root/f"VentryGram-{code}.apk"
+    if not path.exists() and not path.is_symlink():
+        path = root/f"MakuGram-{code}.apk"
     require(path.is_file() and not path.is_symlink() and digest(path) == state["sha256"],
             "Файл отсутствует или контрольная сумма изменилась")
     require(inspect(path) == (code, state["certificate"]), "Версия или подпись не совпадает")
@@ -156,7 +162,7 @@ def main():
         signed = folder/"signed.apk"
         result = sign(apk, signed, key, password, previous)
         result.update(commit=revision, run=run)
-        target = ROOT / ("MakuGram-" + str(result["version"]) + ".apk")
+        target = ROOT / ("VentryGram-" + str(result["version"]) + ".apk")
         require(not target.exists(), "Уже есть локальный файл этой версии")
         signed.rename(target)
         record = folder/"state.json"

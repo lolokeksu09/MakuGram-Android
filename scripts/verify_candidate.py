@@ -34,7 +34,7 @@ def main():
     parser.add_argument("expected_signer")
     args = parser.parse_args()
     preview = MODES[args.mode][0] == PREVIEW_PACKAGE
-    apk = args.directory / ("MakuGram-Preview.apk" if preview else "MakuGram-Android-debug.apk")
+    apk = args.directory / ("VentryGram-Preview.apk" if preview else "VentryGram-Android-debug.apk")
     try:
         badging = subprocess.check_output([str(args.tools / "aapt"), "dump", "badging", str(apk)], text=True)
         certs = subprocess.check_output([str(args.tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk)], text=True)

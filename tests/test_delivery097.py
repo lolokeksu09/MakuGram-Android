@@ -50,7 +50,7 @@ class Delivery(unittest.TestCase):
         self.assertIn("steps.config.outputs.mode == 'personal-test'",step)
         self.assertIn("steps.config.outputs.direct_apk == 'true'",step)
         self.assertIn('archive: false',step)
-        self.assertIn('path: candidate/MakuGram-Android-debug.apk\n',step)
+        self.assertIn('path: candidate/VentryGram-Android-debug.apk\n',step)
         self.assertNotIn('secrets.',step)
 
     def test_paired_jobs_have_distinct_delivery_permissions(self):
@@ -69,8 +69,16 @@ class Delivery(unittest.TestCase):
         step=wf.split('      - name: Upload verified Preview APK',1)[1].split('      - ',1)[0]
         for guard in ("steps.config.outputs.mode == 'personal-test'","steps.config.outputs.preview == 'true'",
                       "steps.config.outputs.direct_apk == 'true'","steps.config.outputs.upload == 'false'",
-                      "archive: false","path: preview/MakuGram-Preview.apk"):
+                      "archive: false","path: preview/VentryGram-Preview.apk"):
             self.assertIn(guard,step)
+
+    def test_public_build_names(self):
+        wf = (ROOT / '.github/workflows/android-debug.yml').read_text()
+        self.assertIn("name: ventrygram-android-", wf)
+        self.assertIn("name: ventrygram-handset-encrypted-", wf)
+        self.assertIn("path: preview/VentryGram-Preview.apk", wf)
+        self.assertEqual(wf.count("'[ventry-preview]'"), 2)
+        self.assertIn('[ventry-preview]', (ROOT / 'docs/BUILD.md').read_text())
 
     def test_login_hooks_fail_closed(self):
         with self.assertRaises(ValueError):

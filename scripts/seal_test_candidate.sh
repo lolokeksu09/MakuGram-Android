@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 : "${RUNNER_TEMP:?CI runner required}" "${GITHUB_SHA:?CI revision required}"
-[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == lolokeksu09/MakuGram-Android && "${GITHUB_REF:-}" == refs/heads/port/026-forward-without-author ]] || { echo "Unexpected handoff context"; exit 1; }
+[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == lolokeksu09/VentryGram && "${GITHUB_REF:-}" == refs/heads/port/026-forward-without-author ]] || { echo "Unexpected handoff context"; exit 1; }
 recipients="$RUNNER_TEMP/maku-handoff-recipients.txt"
 case "${1:-}" in
   prepare)
@@ -38,10 +38,10 @@ assert meta["signing"] == "ephemeral-debug" and meta["update_eligible"] is False
 PY
     (cd candidate && sha256sum --check SHA256SUMS.txt)
     mkdir -p sealed
-    tar -C candidate -cf - MakuGram-Android-debug.apk BUILD_METADATA.json BUILD_INFO.txt SHA256SUMS.txt SIGNER.txt manifest.txt |
-      age -R "$recipients" -o sealed/MakuGram-Android-test.tar.age
-    test -s sealed/MakuGram-Android-test.tar.age
-    (cd sealed && sha256sum MakuGram-Android-test.tar.age > SHA256SUMS.txt)
+    tar -C candidate -cf - VentryGram-Android-debug.apk BUILD_METADATA.json BUILD_INFO.txt SHA256SUMS.txt SIGNER.txt manifest.txt |
+      age -R "$recipients" -o sealed/VentryGram-Android-test.tar.age
+    test -s sealed/VentryGram-Android-test.tar.age
+    (cd sealed && sha256sum VentryGram-Android-test.tar.age > SHA256SUMS.txt)
     echo "Encrypted ARM64 test candidate prepared. Plaintext APK is not uploaded."
     ;;
   *) echo "Usage: seal_test_candidate.sh prepare|seal"; exit 1 ;;

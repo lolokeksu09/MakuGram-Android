@@ -25,7 +25,7 @@ if (m['build_mode'],m['package'],m['overlay_commit'],m['run_id'],m['signing'],m[
         sys.argv[1], 'dev.ventry.makugram.web', os.environ['GITHUB_SHA'], int(os.environ['GITHUB_RUN_ID']),
         'ephemeral-debug', os.environ['EXPECTED_SIGNER']):
     raise SystemExit('Not a matching isolated candidate')
-with (src/'MakuGram-Android-debug.apk').open('rb') as f:
+with (src/'VentryGram-Android-debug.apk').open('rb') as f:
     if hashlib.file_digest(f,'sha256').hexdigest() != m['apk_sha256']:
         raise SystemExit('Original candidate changed')
 if 'APP_PACKAGE=dev.ventry.makugram' not in (root/'gradle.properties').read_text().splitlines():
@@ -48,13 +48,13 @@ python3 scripts/ventry_build.py "$root"
 mapfile -t apks < <(find "$root/TMessagesProj_AppStandalone/build/outputs/apk" -type f -name '*.apk')
 [[ ${#apks[@]} == 1 ]]
 mkdir preview
-apk=preview/MakuGram-Preview.apk
+apk=preview/VentryGram-Preview.apk
 cp "${apks[0]}" "$apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk" > preview/SIGNER.txt
 "$tools/aapt" dump badging "$apk" > preview/manifest.txt
 grep -Fq "versionCode='$version'" preview/manifest.txt
 grep -Fq "application-label:'VentryGram'" preview/manifest.txt
-(cd preview && sha256sum MakuGram-Preview.apk | tee SHA256SUMS.txt)
+(cd preview && sha256sum VentryGram-Preview.apk | tee SHA256SUMS.txt)
 python3 scripts/build_metadata.py "$apk" preview/manifest.txt preview/SIGNER.txt \
   "$GITHUB_SHA" "$mode" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > preview/BUILD_METADATA.json
 python3 scripts/verify_candidate.py preview "$tools" "$GITHUB_SHA" "$mode" \

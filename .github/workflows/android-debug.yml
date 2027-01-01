@@ -57,7 +57,7 @@ jobs:
           ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' &&
           !contains(github.event.head_commit.message, '[maku-handset]') &&
           ((contains(github.event.head_commit.message, '[maku-emulator]') && contains(github.event.head_commit.message, '[maku-apk]') ||
-          contains(github.event.head_commit.message, '[ventry-ui17]') && contains(github.event.head_commit.message, '[ventry-arm64]') && contains(github.event.head_commit.message, '[maku-preview]')) &&
+          contains(github.event.head_commit.message, '[ventry-ui17]') && contains(github.event.head_commit.message, '[ventry-arm64]') && (contains(github.event.head_commit.message, '[ventry-preview]') || contains(github.event.head_commit.message, '[maku-preview]'))) &&
           '["emulator","normal"]' ||
           contains(github.event.head_commit.message, '[maku-cache-pair]') && contains(github.event.head_commit.message, '[maku-acceptance]') &&
           !contains(github.event.head_commit.message, '[maku-emulator]') && !contains(github.event.head_commit.message, '[maku-apk]') &&
@@ -89,7 +89,7 @@ jobs:
         env:
           PORT_LEG: ${{ matrix.pass }}
           PORT_ANDROID17_ONLY: ${{ matrix.pass == 'emulator' && contains(github.event.head_commit.message, '[ventry-ui17]') && !contains(github.event.head_commit.message, '[maku-emulator]') }}
-          PORT_PREVIEW: ${{ contains(github.event.head_commit.message, '[maku-preview]') }}
+          PORT_PREVIEW: ${{ (contains(github.event.head_commit.message, '[ventry-preview]') || contains(github.event.head_commit.message, '[maku-preview]')) }}
           PORT_HANDOFF: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-handset]') }}
           PORT_APK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && (contains(github.event.head_commit.message, '[maku-apk]') || contains(github.event.head_commit.message, '[ventry-arm64]')) }}
           PORT_EMULATOR: ${{ github.event_name == 'push' && github.ref == 'refs/heads/port/026-forward-without-author' && contains(github.event.head_commit.message, '[maku-emulator]') }}
@@ -315,22 +315,22 @@ jobs:
           mapfile -t apks < <(find "$RUNNER_TEMP/telegram/TMessagesProj_AppStandalone/build/outputs/apk" -type f -name '*.apk')
           test "${#apks[@]}" = 1
           mkdir -p candidate
-          cp "${apks[0]}" candidate/MakuGram-Android-debug.apk
+          cp "${apks[0]}" candidate/VentryGram-Android-debug.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify --verbose --print-certs candidate/MakuGram-Android-debug.apk | tee candidate/SIGNER.txt
-          "$tools/aapt" dump badging candidate/MakuGram-Android-debug.apk > candidate/manifest.txt
+          "$tools/apksigner" verify --verbose --print-certs candidate/VentryGram-Android-debug.apk | tee candidate/SIGNER.txt
+          "$tools/aapt" dump badging candidate/VentryGram-Android-debug.apk > candidate/manifest.txt
           grep -q "^package: name='dev.ventry.makugram.web'" candidate/manifest.txt
-          (cd candidate && sha256sum MakuGram-Android-debug.apk > SHA256SUMS.txt)
+          (cd candidate && sha256sum VentryGram-Android-debug.apk > SHA256SUMS.txt)
           if [[ "$BUILD_MODE" == personal-test ]]; then
             grep -qx "native-code: 'arm64-v8a'" candidate/manifest.txt
-            python3 -c 'import zipfile; z=zipfile.ZipFile("candidate/MakuGram-Android-debug.apk"); abis={n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}; print("Packaged ABIs:", sorted(abis)); assert abis == {"arm64-v8a"}'
+            python3 -c 'import zipfile; z=zipfile.ZipFile("candidate/VentryGram-Android-debug.apk"); abis={n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}; print("Packaged ABIs:", sorted(abis)); assert abis == {"arm64-v8a"}'
           fi
           printf 'Upstream: 6121048fa20114a8a44534ffad0758a5587be63d\nOverlay: %s\nMode: %s\n' "$GITHUB_SHA" "$BUILD_MODE" > candidate/BUILD_INFO.txt
           if [[ "$BUILD_MODE" == personal-test ]]; then
             printf '%s\n' 'Private test only; sample API ID is server-limited; Firebase push disabled; do not distribute; use a test account only.' >> candidate/BUILD_INFO.txt
           fi
-          python3 scripts/build_metadata.py candidate/MakuGram-Android-debug.apk candidate/manifest.txt candidate/SIGNER.txt "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/BUILD_METADATA.json
-          python3 scripts/check_apk_layout.py candidate/MakuGram-Android-debug.apk candidate/BUILD_METADATA.json
+          python3 scripts/build_metadata.py candidate/VentryGram-Android-debug.apk candidate/manifest.txt candidate/SIGNER.txt "$GITHUB_SHA" "$BUILD_MODE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > candidate/BUILD_METADATA.json
+          python3 scripts/check_apk_layout.py candidate/VentryGram-Android-debug.apk candidate/BUILD_METADATA.json
       - name: Independently verify candidate before upload
         if: steps.config.outputs.compile_only == 'false'
         env:
@@ -406,7 +406,7 @@ jobs:
         if: steps.config.outputs.direct_apk == 'true' && steps.config.outputs.mode == 'personal-test' && steps.config.outputs.upload == 'false' && steps.config.outputs.sealed_upload != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: candidate/MakuGram-Android-debug.apk
+          path: candidate/VentryGram-Android-debug.apk
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -414,7 +414,7 @@ jobs:
         if: steps.config.outputs.mode == 'personal-test' && steps.config.outputs.preview == 'true' && steps.config.outputs.direct_apk == 'true' && steps.config.outputs.upload == 'false' && steps.config.outputs.sealed_upload != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: preview/MakuGram-Preview.apk
+          path: preview/VentryGram-Preview.apk
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -449,16 +449,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.config.outputs.sealed_upload == 'true' && steps.recipients.outputs.ready == 'true' && steps.seal.outcome == 'success'
         with:
-          name: makugram-handset-encrypted-${{ github.sha }}
+          name: ventrygram-handset-encrypted-${{ github.sha }}
           path: |
-            sealed/MakuGram-Android-test.tar.age
+            sealed/VentryGram-Android-test.tar.age
             sealed/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: steps.config.outputs.compile_only == 'false' && steps.config.outputs.upload == 'true'
         with:
-          name: makugram-android-${{ steps.config.outputs.mode }}-${{ github.sha }}
+          name: ventrygram-android-${{ steps.config.outputs.mode }}-${{ github.sha }}
           path: candidate/
           if-no-files-found: error
           retention-days: 7

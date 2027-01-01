@@ -8,7 +8,7 @@ final class VentryRelease {
     private VentryRelease() {}
     static final String VERSION = "3.6";
     static final String PACKAGE = "dev.ventry.gram.web";
-    private static final String DOWNLOAD = "https://github.com/lolokeksu09/MakuGram-Android/releases/download/";
+    private static final String DOWNLOAD = "https://github.com/lolokeksu09/VentryGram/releases/download/";
     private static final String PART = "(?:0|[1-9][0-9]{0,8})";
     private static final Pattern STABLE = Pattern.compile("v?" + PART + "\\." + PART + "(?:\\." + PART + ")?");
 

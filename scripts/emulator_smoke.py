@@ -61,7 +61,7 @@ def main(directory, preview=False, *, api="35"):
     meta = json.loads((directory / "BUILD_METADATA.json").read_text())
     package = PREVIEW_PACKAGE if preview else PACKAGE
     mode = "preview-emulator" if preview else "emulator-test"
-    apk = directory / ("MakuGram-Preview.apk" if preview else "MakuGram-Android-debug.apk")
+    apk = directory / ("VentryGram-Preview.apk" if preview else "VentryGram-Android-debug.apk")
     if meta["package"] != package or meta["build_mode"] != mode or meta["abis"] != ["x86_64"]:
         raise RuntimeError("Unexpected emulator candidate identity")
     with apk.open("rb") as stream:

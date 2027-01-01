@@ -21,7 +21,7 @@ When application or build inputs change, reset active acceptance PASS results to
 
 ## Historical evidence
 
-- [Desktop inventory](PORT_MATRIX.md) covers all 40 original keys. [Full matrix and port notes](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/PORT_MATRIX.md) include the incremental changes.
-- [Early acceptance runs](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/ACCEPTANCE.md) and [build and device records](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/VERIFICATION.txt) cover ports 067–081.
-- [Original feature plan](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/FEATURE_PORTS.md) records the historical state of the checklist.
+- [Desktop inventory](PORT_MATRIX.md) covers all 40 original keys. [Full matrix and port notes](https://github.com/lolokeksu09/VentryGram/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/PORT_MATRIX.md) include the incremental changes.
+- [Early acceptance runs](https://github.com/lolokeksu09/VentryGram/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/ACCEPTANCE.md) and [build and device records](https://github.com/lolokeksu09/VentryGram/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/VERIFICATION.txt) cover ports 067–081.
+- [Original feature plan](https://github.com/lolokeksu09/VentryGram/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/FEATURE_PORTS.md) records the historical state of the checklist.
 - [Build instructions](../docs/BUILD.md) and the [changelog](../CHANGELOG.md) cover ongoing development.

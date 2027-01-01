@@ -69,7 +69,7 @@ public class Probe {
         assert VentryRelease.newer("1.9", "1.10");
         assert VentryRelease.newer("1.2.9", "1.3");
         assert VentryRelease.newer("1.0", "v2.0");
-        String base="https://github.com/lolokeksu09/MakuGram-Android/releases/download/v1.0/";
+        String base="https://github.com/lolokeksu09/VentryGram/releases/download/v1.0/";
         String apk="VentryGram-1.0-arm64.apk";
         assert VentryRelease.asset("v1.0",apk,base+apk,true);
         assert !VentryRelease.asset("v1.0",apk,base+apk,false);
@@ -82,13 +82,15 @@ public class Probe {
         assert !VentryRelease.candidate("3.0.0", "3.0.2", "v3.0.1");
         assert !VentryRelease.candidate("3.0.0", "3.0.0", null);
         assert VentryRelease.candidate("3.0.0", "3.1.0", null);
-        String url="https://github.com/lolokeksu09/MakuGram-Android/releases/download/v3.1.0/";
+        String url="https://github.com/lolokeksu09/VentryGram/releases/download/v3.1.0/";
         String arm="VentryGram-3.1.0-arm64.apk";
         assert VentryRelease.asset("v3.1.0", arm, url+arm, true);
         assert !VentryRelease.asset("v3.1.0", arm, url+arm, false);
         assert !VentryRelease.asset("3.1.0", arm, url+arm, true);
         assert !VentryRelease.asset("v3.1.0", arm, url+arm+"?extra", true);
         assert !VentryRelease.asset("v3.1.0", arm, url.replace("github.com","example.org")+arm, true);
+        assert !VentryRelease.asset("v3.1.0", arm, url.replace("lolokeksu09","another-owner")+arm, true);
+        assert !VentryRelease.asset("v3.1.0", arm, url.replace("/VentryGram/","/other-client/")+arm, true);
         assert VentryRelease.asset("v3.1.0", "VentryGram-3.1.0.apk", url+"VentryGram-3.1.0.apk", false);
         for (String name : new String[]{"MakuGram-3.1.0.apk","VentryGram-3.1.0-x86.apk","VentryGram-debug.apk",
                 "prefix"+arm,"VentryGram-3.1.0-arm64.apk.zip","VentryGram-3.1.1-arm64.apk","../"+arm}) {

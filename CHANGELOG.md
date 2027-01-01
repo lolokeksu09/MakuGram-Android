@@ -2,6 +2,7 @@
 
 ## В разработке
 
+- Проверка обновлений, исходный код и поддержка переехали на [страницу VentryGram](https://github.com/lolokeksu09/VentryGram). Для перехода со старой версии установите следующий APK поверх неё через «Обновить из файла».
 - При первом запуске VentryGram показывает три экрана с настройкой чатов, лентой каналов и переводом сообщений. Кнопка входа доступна на каждом экране.
 - В списке для создания ленты снова видны подписки, загруженные из памяти устройства. Если список пуст, приложение ищет каналы в чатах и архиве. Кнопка «Загрузить ещё» продолжает поиск и сохраняет название и отметки в открытом окне.
 - В подборе медиа и рейтингах учтены диалоги из кеша. Подписки только из «Новостей» доступны в менеджере каналов, любимых, умных папках, выборе автоперевода, тем, исключений фокуса и защищённых чатов.
@@ -114,10 +115,10 @@
 
 ## 2.0
 
-Появились Control, Studio, Focus, Vault и Insights. [Подробности](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/VENTRYGRAM_2.md).
+Появились Control, Studio, Focus, Vault и Insights. [Подробности](https://github.com/lolokeksu09/VentryGram/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/VENTRYGRAM_2.md).
 
 ## 1.0 и более ранние сборки
 
-Оформление чатов и профиля, перенос возможностей Desktop, локальная установка обновлений. [История разработки](https://github.com/lolokeksu09/MakuGram-Android/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/history/PORT_HISTORY.md).
+Оформление чатов и профиля, перенос возможностей Desktop, локальная установка обновлений. [История разработки](https://github.com/lolokeksu09/VentryGram/blob/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/history/PORT_HISTORY.md).
 
-[Материалы ранних версий](https://github.com/lolokeksu09/MakuGram-Android/tree/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/history) включают инструкции и результаты проверок для Port 097, 098, 099 и 120.
+[Материалы ранних версий](https://github.com/lolokeksu09/VentryGram/tree/a268197fb1ed50a52d03fc9abcc869bed5d233ab/docs/history) включают инструкции и результаты проверок для Port 097, 098, 099 и 120.

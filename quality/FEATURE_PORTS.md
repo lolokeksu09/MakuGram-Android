@@ -52,7 +52,7 @@ No feature is marked complete based only on a source grep, mock test or successf
 
 ## Port 081 — authenticated device acceptance protocol
 
-Exact APK revision: `f9e32d0618fce50266a58b9692ea099155cdef75`, [source CI](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48430159934), [full ARM64 CI](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48430159962), [encrypted artifact](https://github.com/lolokeksu09/MakuGram-Android/actions/runs/48430159962/artifacts/16347956668). Verify decrypted inner SHA256SUMS.txt and record actual APK digest, device/API and package before testing. Do not uninstall or overwrite existing incompatible signer. Use a dedicated test account/profile and synthetic messages only.
+Exact APK revision: `f9e32d0618fce50266a58b9692ea099155cdef75`, [source CI](https://github.com/lolokeksu09/VentryGram/actions/runs/48430159934), [full ARM64 CI](https://github.com/lolokeksu09/VentryGram/actions/runs/48430159962), [encrypted artifact](https://github.com/lolokeksu09/VentryGram/actions/runs/48430159962/artifacts/16347956668). Verify decrypted inner SHA256SUMS.txt and record actual APK digest, device/API and package before testing. Do not uninstall or overwrite existing incompatible signer. Use a dedicated test account/profile and synthetic messages only.
 
 | Case | Action | Expected |
 |---|---|---|
@@ -81,7 +81,7 @@ For the owner test, use only an isolated test profile and test account. Check th
 
 ## Port 085 — standalone conversion
 
-Settings → MakuGram → Messages → Convert an amount. The calculator accepts one complete amount, including an ISO prefix such as USD 12.50, and uses the current target draft without enabling message scanning. Changing targets inside the preview recalculates the same amount without persisting the temporary choice. Small positive cross rates retain significant digits. No amount is sent to the rate service.
+Settings → VentryGram → Messages → Convert an amount. The calculator accepts one complete amount, including an ISO prefix such as USD 12.50, and uses the current target draft without enabling message scanning. Changing targets inside the preview recalculates the same amount without persisting the temporary choice. Small positive cross rates retain significant digits. No amount is sent to the rate service.
 
 On device, test the calculator with chat detection off, reopen settings after a temporary target change, then repeat with the chat converter enabled. Confirm cancellation on navigation. The isolated UI test exercises Android dialogs with synthetic rates and cannot establish authenticated Telegram behavior.
 

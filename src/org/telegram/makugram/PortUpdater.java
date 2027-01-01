@@ -18,7 +18,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.ui.ActionBar.BaseFragment;
 
 public final class PortUpdater {
-    private static final String API="https://api.github.com/repos/lolokeksu09/MakuGram-Android/releases/latest";
+    private static final String API="https://api.github.com/repos/lolokeksu09/VentryGram/releases/latest";
     private static final String CHANNELS=API.substring(0,API.lastIndexOf('/'))+"?per_page=20";
     private static final ExecutorService queue=Executors.newSingleThreadExecutor();
     private static final long LIMIT=UpdatePackage.LIMIT;
