@@ -101,7 +101,7 @@ final class FeedCheck {
         } else {
             // Same shape as MessagesStorage.getDialogs(), including the absent peer.
             row.id = -id;
-            row.folder_id = 1;
+            row.folder_id = chat.in_news ? 0 : 1;
             row.peer = null;
         }
         controller.getAllDialogs().add(row);
@@ -315,7 +315,8 @@ final class FeedCheck {
         select("В архив");
         await("cancel sync", () -> {
             var d=dialog();
-            return d!=null && d.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            if (d==null || find(d.getWindow().getDecorView(), TextView.class, "В архив  ·  1")==null) return false;
+            return d.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
         });
 
         press("Умные папки");
@@ -395,6 +396,24 @@ final class FeedCheck {
         });
         closePopup();
 
+        section("HOME");
+        await("find side-menu shortcut", () -> {
+            EditText search=host.getFragmentView().findViewWithTag("section-search");
+            search.setText("Показывать переключатель в боковом меню");
+            return true;
+        });
+        await("open shortcut result", () -> {
+            View result=host.getFragmentView().findViewWithTag("v3-hit-SIDE");
+            return result!=null && result.isShown() && result.performClick();
+        });
+        await("shortcut on screen", () -> {
+            var d=dialog();
+            if (d==null) return false;
+            View item=d.getWindow().getDecorView().findViewWithTag("streamerShortcut");
+            android.graphics.Rect rect=new android.graphics.Rect();
+            return item!=null && item.getHeight()>0 && item.getGlobalVisibleRect(rect) && rect.height()>=item.getHeight()-1;
+        });
+        closePopup();
         section("MENU");
         press("Боковое меню");
         press("Мой профиль");

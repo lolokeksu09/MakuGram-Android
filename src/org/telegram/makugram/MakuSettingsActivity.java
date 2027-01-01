@@ -1364,6 +1364,26 @@ public final class MakuSettingsActivity extends BaseFragment {
         return container;
     }
 
+    private String menuPath(String tag) {
+        if (tag == null || "v33-menu-first".equals(tag) || "menu-only-hidden".equals(tag)) return title(Page.CONTEXT);
+        if (tag.startsWith("hideSelection")) return tr("Выделение сообщений", "Message selection");
+        if (tag.startsWith("hideMenu")) {
+            return switch (tag) {
+                case "hideMenuRead", "hideMenuFolder", "hideMenuBlock", "hideMenuListClear" ->
+                        tr("Список чатов", "Chat list");
+                default -> tr("Меню чата", "Chat menu");
+            };
+        }
+        if (tag.startsWith("format_") || "promoteFormattingMenu".equals(tag)) {
+            return switch (tag) {
+                case "format_undo", "format_redo", "format_cut", "format_copy", "format_paste", "format_delete", "format_selectAll" ->
+                        tr("Редактор текста", "Text editor");
+                default -> tr("Форматирование", "Formatting");
+            };
+        }
+        return tr("Меню сообщений", "Message menu");
+    }
+
     private String searchPath(Page section, String tag) {
         String group = switch (section) {
             case GHOST, PROFILES, STREAMER, VAULT, HIDDEN_DIALOGS, MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS, PRIVACY -> tr("Приватность", "Privacy");
@@ -1385,9 +1405,9 @@ public final class MakuSettingsActivity extends BaseFragment {
             }
             case PROFILES -> title(Page.GHOST) + tr(" › Режимы и таймер", " › Modes and timer");
             case MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS -> title(Page.HIDDEN_DIALOGS);
-            case SIDE, CONTROL -> title(Page.MENU);
-            case CONTEXT -> title(Page.MENU) + ("hideMenuReport".equals(tag)
-                    ? tr(" › Меню чата", " › Chat menu") : tr(" › Меню сообщений", " › Message menu"));
+            case SIDE -> title(Page.MENU) + tr(" › Боковое меню", " › Side menu");
+            case CONTROL -> title(Page.MENU);
+            case CONTEXT -> title(Page.MENU) + " › " + menuPath(tag);
             case FAVORITES -> title(Page.FEEDS);
             case RECENT -> title(Page.FEEDS) + tr(" › Прочитанные", " › Read posts");
             case TOOLS -> title(Page.FIND);
@@ -1435,7 +1455,11 @@ public final class MakuSettingsActivity extends BaseFragment {
     void openSetting(String section, String label, String tag) {
         if (!accountValid() || UserConfig.selectedAccount != getCurrentAccount() || isPaused()) return;
         Page next = Page.valueOf(section);
-        if (next == Page.SIDE || next == Page.LIVE || next == Page.TOOLS || next == Page.FAVORITES) {
+        if (next == Page.SIDE) {
+            MakuDialogs.menu(this, getCurrentAccount(), tag);
+            return;
+        }
+        if (next == Page.LIVE || next == Page.TOOLS || next == Page.FAVORITES) {
             open(next);
             return;
         }

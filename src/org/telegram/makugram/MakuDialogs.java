@@ -309,7 +309,10 @@ public final class MakuDialogs {
         if (ready(parent, account)) new MakuDialogs(parent, account).favoriteMenu();
     }
     public static void menu(BaseFragment parent, int account) {
-        if (ready(parent, account)) new MakuDialogs(parent, account).customize();
+        menu(parent, account, null);
+    }
+    static void menu(BaseFragment parent, int account, String target) {
+        if (ready(parent, account)) new MakuDialogs(parent, account).customize(target);
     }
     public static void folders(BaseFragment parent, int account) {
         if (ready(parent, account)) new MakuDialogs(parent, account).folderList();
@@ -429,7 +432,7 @@ public final class MakuDialogs {
             list.icon(bar, R.drawable.msg_customize, tr("Изменить меню", "Edit menu"), () -> {
                 if (!valid()) return;
                 parent.dismissCurrentDialog();
-                customize();
+                customize(null);
             });
         }
         list.icon(bar, R.drawable.ic_close_white, tr("Закрыть", "Close"), parent::dismissCurrentDialog);
@@ -483,6 +486,7 @@ public final class MakuDialogs {
         CheckBox item = menuToggle(l);
         item.setMinHeight(dp(48));
         item.setText(title);
+        item.setTag(key);
         item.setChecked(option(account, key));
         if ("archiveShortcut".equals(key) && prefs.getBoolean("v3CleanArchive", false)) {
             item.setEnabled(false);
@@ -496,7 +500,7 @@ public final class MakuDialogs {
         l.addView(item);
     }
 
-    private void customize() {
+    private void customize(String target) {
         PanelList list = new PanelList(host);
         gridOptions(list);
         check(list, "archiveShortcut", tr("Архив над чатами", "Archive above chats"));
@@ -530,6 +534,16 @@ public final class MakuDialogs {
             }
         }
         showMenu(list, true);
+        View row = target == null ? null : list.findViewWithTag(target);
+        if (row != null) row.post(() -> {
+            if (!valid() || !row.isShown() || !row.isAttachedToWindow()) return;
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            row.getDrawingRect(bounds);
+            row.requestRectangleOnScreen(bounds, true);
+            row.setPressed(true);
+            row.postDelayed(() -> row.setPressed(false), 850);
+            row.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+        });
     }
 
     private void preset(String key, String label) {
@@ -797,6 +811,7 @@ public final class MakuDialogs {
         CheckBox option = menuToggle(list);
         option.setMinHeight(dp(48));
         option.setText(tr("Открывать чаты плитками", "Use grid as default chat view"));
+        option.setTag("gridDefault120");
         option.setChecked(prefs.getBoolean("gridDefault120",false));
         option.setOnCheckedChangeListener((button, on) -> {
             if (!valid()) return;

@@ -34,6 +34,10 @@ class SettingsProbe {
         first("Show shortcut in side menu", "SIDE", "streamerShortcut");
         first("Переключатель стримера", "SIDE", "streamerShortcut");
         first("Поделиться выделенными сообщениями", "CONTEXT", "hideSelectionShare");
+        first("Копировать", "CONTEXT", "menuHide3");
+        first("Редактировать", "CONTEXT", "menuHide12");
+        first("Удалить", "CONTEXT", "menuHide1");
+        first("Поделиться", "CONTEXT", "menuHide6");
         first("Edit selected message", "CONTEXT", "hideSelectionEdit");
         first("Редактировать выделенное сообщение", "CONTEXT", "hideSelectionEdit");
         first("Share selected messages", "CONTEXT", "hideSelectionShare");

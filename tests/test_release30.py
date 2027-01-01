@@ -30,11 +30,12 @@ class ReleaseSurface(unittest.TestCase):
         self.assertGreaterEqual(len(targets), 38)
         bindings = {'STUDIO': 'VentryStudio', 'BACKUP': 'VentryBackup', 'SUPPORT': 'VentrySupport',
                     'INSIGHTS': 'VentryInsights', 'DOWNLOADS': 'VentryDownloads', 'FOCUS': 'VentryFocus',
-                    'CONTEXT': 'MakuSettingsActivity', 'UPDATES': 'MakuSettingsActivity',
+                    'SIDE': 'MakuDialogs', 'CONTEXT': 'MakuSettingsActivity', 'UPDATES': 'MakuSettingsActivity',
                     'TRANSLATE': 'VentryChatActions', 'MESSAGES': 'VentryChatActions', 'MENU': 'VentryChatActions',
                     'FEEDS': 'VentryChatActions', 'DESIGN': 'MakuSettingsActivity', 'CLEAN':'MakuSettingsActivity',
                     'ABOUT': 'MakuSettingsActivity', 'HISTORY':'VentrySupport', 'DIAGNOSTICS':'VentryTools'}
         delegated = {
+            ('SIDE', 'streamerShortcut'): 'MakuDialogs',
             ('NOTICES', 'v36-background-connection'): 'VentryDelivery',
             ('PERFORMANCE', 'check-options'): 'VentryTools',
             ('BACKUP', 'back-options'): 'VentryBackup',
@@ -69,7 +70,15 @@ class ReleaseSurface(unittest.TestCase):
             if tag == 'studio-accent-0':
                 self.assertIn('"studio-accent-" + id', source)
                 continue
-            if (section, tag) in delegated:
+            if section == 'SIDE':
+                self.assertIn('MakuDialogs.menu(this, getCurrentAccount(), tag)', settings)
+                self.assertIn('list.findViewWithTag(target)', source)
+                if tag == 'gridDefault120':
+                    self.assertIn('option.setTag("gridDefault120")', source)
+                else:
+                    self.assertIn('check(list, "' + tag + '",', source)
+                    self.assertIn('item.setTag(key)', source)
+            elif (section, tag) in delegated:
                 self.assertIn('.setTag("' + tag + '")', source)
             if tag.startswith('studio-slider-'):
                 self.assertIn(tag[-1], '0123')
@@ -78,6 +87,16 @@ class ReleaseSurface(unittest.TestCase):
                 self.assertIn('"v30Work."', source)
                 tag = tag.split('.', 1)[1]
             self.assertIn('"' + tag + '"', source, (section, tag))
+
+    def test_menu_controls_have_real_targets(self):
+        index = (SRC / 'VentrySearch.java').read_text(encoding='utf-8')
+        for section, count in [('SIDE',21),('CONTEXT',58)]:
+            rows = re.findall(r'new Entry\("' + section + r'", "[^"]+", "[^"]+", "([^"]+)"\)', index)
+            self.assertEqual(len(set(rows)), count, section)
+            self.assertEqual(len(rows), count)
+        settings = (SRC / 'MakuSettingsActivity.java').read_text()
+        self.assertIn('tag.startsWith("hideSelection")',settings)
+        self.assertIn('tag.startsWith("format_")',settings)
 
     def test_support_is_manual(self):
         src = (SRC / 'VentrySupport.java').read_text(encoding='utf-8')
