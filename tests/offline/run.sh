@@ -73,6 +73,7 @@ pages=(
   messages notices media recent appearance context profile moderation about credits
   profiles design clean backup downloads diagnostics performance updates
   control studio focus vault insights workspace support home-expanded
+  menu translate feeds find history home-currency messages-currencies messages-spam
   focus-week insights-week insights-views insights-month insights-hours
   studio-graphite studio-midnight studio-obsidian studio-glacier studio-glass
   home-dark ghost-dark design-dark updates-dark home-compact home-amoled home-search profiles-timed
@@ -97,7 +98,9 @@ for image in directory.glob('*.png'):
 for page in ('home','ghost','design','updates'):
     if (directory/(page+'-dark.png')).read_bytes() == (directory/(page+'.png')).read_bytes():
         raise SystemExit('Dark palette did not change ' + page)
-for page, baseline in [('home-amoled', 'home-dark'), ('profiles-timed', 'profiles'), ('home-search', 'home')]:
+for page, baseline in [('home-amoled', 'home-dark'), ('profiles-timed', 'profiles'), ('home-search', 'home'),
+                       ('home-currency', 'home-search'), ('messages-currencies', 'messages'),
+                       ('messages-spam', 'messages'), ('messages-spam', 'messages-currencies')]:
     if (directory/(page+'.png')).read_bytes() == (directory/(baseline+'.png')).read_bytes():
         raise SystemExit('Expected a distinct capture: ' + page)
 if len({f.read_bytes() for f in directory.glob('studio-*.png')}) != 5:

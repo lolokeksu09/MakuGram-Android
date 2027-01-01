@@ -73,11 +73,14 @@ public final class VentryControl {
         if (!page.accountValid() || p == null) return;
         VentryGhost.status(page);
         if (DesktopOptions.mask(p) != DesktopOptions.ALL) {
-            page.button(page.tr("Невидимка на 15 минут", "Ghost for 15 minutes"), () -> {
-                if (!page.accountValid() || p != prefs(account) || DesktopOptions.mask(p) == DesktopOptions.ALL) return;
-                if (VentryProfiles.timer(account, page.userId, 15)) page.refreshV3();
-                else Toast.makeText(page.content.getContext(), page.tr("Таймер недоступен", "Timer unavailable"), Toast.LENGTH_SHORT).show();
-            });
+            for (int minutes : new int[]{15, 30}) {
+                String timer = page.tr("Невидимка на " + minutes + " минут", "Ghost for " + minutes + " minutes");
+                page.button(timer, () -> {
+                    if (!page.accountValid() || p != prefs(account) || DesktopOptions.mask(p) == DesktopOptions.ALL) return;
+                    if (VentryProfiles.timer(account, page.userId, minutes)) page.refreshV3();
+                    else Toast.makeText(page.content.getContext(), page.tr("Таймер недоступен", "Timer unavailable"), Toast.LENGTH_SHORT).show();
+                });
+            }
         }
         page.action(R.drawable.msg_stories_myhide, page.tr("Невидимка и исключения", "Ghost and exceptions"), () -> page.openV3("GHOST"));
         page.action(R.drawable.msg_secret, page.tr("Профили и таймер", "Profiles and timer"), () -> page.openV3("PROFILES"));
@@ -86,7 +89,8 @@ public final class VentryControl {
         page.label(page.tr("Персональное", "Personal"), true);
         page.action(R.drawable.msg_list, page.tr("Переключить набор", "Quick switch"),
                 () -> page.openSetting("BACKUP", page.tr("Мои наборы", "My presets"), "back-presets"));
-        page.action(R.drawable.msg_discussion, page.tr("Инструменты чатов", "Chat tools"), () -> page.openV3("WORKSPACE"));
+        page.action(R.drawable.msg_discussion, page.tr("Ленты и папки", "Feeds and folders"), () -> page.openV3("FEEDS"));
+        page.action(R.drawable.msg_download, page.tr("Загрузки и кеш", "Downloads and cache"), () -> page.openV3("DOWNLOADS"));
         page.action(R.drawable.msg_colors, "Ventry Studio", () -> page.openV3("STUDIO"));
         page.action(R.drawable.msg_secret, "Ventry Vault", () -> page.openV3("VAULT"));
         page.action(R.drawable.msg_stats, "Ventry Insights", () -> page.openV3("INSIGHTS"));

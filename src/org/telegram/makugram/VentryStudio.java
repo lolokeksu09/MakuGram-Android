@@ -74,6 +74,8 @@ final class VentryStudio {
     private final TextView avatarHint;
     private static final String PREVIOUS = "studioPreviousV3";
     private final HorizontalScrollView rail;
+    private LinearLayout colors;
+    private int themeStart, listStart, dialogStart, profileStart, extrasEnd;
     private VentryStudioData draft;
     private int dayAccent, nightAccent;
     private int request;
@@ -100,15 +102,21 @@ final class VentryStudio {
 
     static void reveal(MakuSettingsActivity host, String tag) {
         VentryStudio studio = current(host);
-        if (studio == null || tag == null || !tag.startsWith("studio-")) return;
-        switch (tag) {
-            case "studio-compact-profile": studio.sample.select(2); break;
-            case "studio-message-editor": case "studio-in-tint": case "studio-out-tint":
-            case "studio-in-radius": case "studio-out-radius": case "studio-spacing": case "studio-clock":
-                studio.sample.select(1); break;
-            case "studio-glass-mode": case "studio-nav-order": case "studio-nav-icons": case "studio-nav-tint":
-            case "studio-avatar-shape": case "studio-density": case "studio-tabs": studio.sample.select(0); break;
-        }
+        if (studio != null) studio.sample.select(sceneFor(tag, host.studioScene));
+    }
+
+    static int sceneFor(String tag, int fallback) {
+        if (tag == null) return fallback;
+        return switch (tag) {
+            case "studio-compact-profile", "v3ProfileStyle" -> 2;
+            case "studio-hex", "studio-slider-0", "studio-slider-1", "studio-slider-3", "studio-accent-0" -> 3;
+            case "studio-message-editor", "studio-in-tint", "studio-out-tint", "v30Work.color.",
+                    "studio-in-radius", "studio-out-radius", "studio-spacing", "studio-clock" -> 1;
+            case "studio-glass-mode", "studio-nav-order", "studio-nav-icons", "studio-nav-tint",
+                    "studio-avatar-shape", "studio-density", "studio-tabs", "studio-slider-2",
+                    "v3ChatStyle", "v21UnreadMark", "studio-preview-size", "studio-row-gap" -> 0;
+            default -> fallback;
+        };
     }
 
     private boolean valid() {
@@ -206,7 +214,7 @@ final class VentryStudio {
             if (right - left != oldRight - oldLeft) showSelectedPreset();
         });
 
-        LinearLayout colors = new LinearLayout(context);
+        colors = new LinearLayout(context);
         String[] colorNames = {host.tr("Синий", "Blue"), host.tr("Фиолетовый", "Violet"), host.tr("Розовый", "Pink"),
                 host.tr("Янтарный", "Amber"), host.tr("Бирюзовый", "Teal")};
         for (int i = 0; i < accents.length; i++) {
@@ -313,6 +321,9 @@ final class VentryStudio {
         update(draft);
         apply.setOnClickListener(v -> save(false));
         page.addView(apply, new LinearLayout.LayoutParams(-1, -2));
+        themeStart = page.getChildCount();
+        SharedPreferences prefs = MakuSettings.prefs(context, host.userId);
+        host.themeOptions(prefs);
         String previous;
         try {
             previous = MakuSettings.prefs(context, host.userId).getString(PREVIOUS, "");
@@ -339,6 +350,14 @@ final class VentryStudio {
         host.button(host.tr("Сохранить тему в файл", "Save theme to file"), () -> pick(EXPORT));
         host.label(host.tr("Файл содержит только оформление. После открытия проверьте тему и нажмите «Применить тему».",
                 "Only appearance is shared. Review an imported theme before tapping Apply theme."), false);
+        listStart = page.getChildCount();
+        host.listOptions(prefs);
+        dialogStart = page.getChildCount();
+        host.chatThemes();
+        profileStart = page.getChildCount();
+        host.profileOptions(prefs);
+        extrasEnd = page.getChildCount();
+        sample.select(host.studioScene);
     }
 
     private static String[] sizes(int max) {
@@ -567,8 +586,26 @@ final class VentryStudio {
         host.showDialog(picker);
     }
 
+    private void range(int start, int end, boolean show) {
+        for (int i = start; i < end; i++) page.getChildAt(i).setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
     private void showOptions(int scene) {
         if (avatarHint == null) return;
+        if (extrasEnd > 0) {
+            host.studioScene = scene;
+            range(themeStart, listStart, scene == 3);
+            range(listStart, dialogStart, scene == 0);
+            range(dialogStart, profileStart, scene == 1);
+            range(profileStart, extrasEnd, scene == 2);
+        }
+        rail.setVisibility(scene == 3 ? View.VISIBLE : View.GONE);
+        colors.setVisibility(scene == 3 ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < sliders.length; i++) {
+            int visible = scene == (i == 2 ? 0 : 3) ? View.VISIBLE : View.GONE;
+            sliders[i].setVisibility(visible);
+            labels[i].setVisibility(visible);
+        }
         messageEditor.setVisibility(scene == 1 ? View.VISIBLE : View.GONE);
         glassHint.setVisibility(scene == 0 && draft.glassMode != 2 ? View.VISIBLE : View.GONE);
         tabOrder.setVisibility(scene == 0 ? View.VISIBLE : View.GONE);
@@ -727,10 +764,12 @@ final class VentryStudio {
         private final VoiceWave wave = new VoiceWave();
         private final String sender = host.tr("Мира", "Mira");
         private final String question = host.tr("В семь у метро?", "Metro at seven?");
+        private final Button themeTab = previewButton(host.tr("Тема", "Theme"), "studio-show-theme");
         private final Button chats = previewButton(host.tr("Чаты", "Chats"), "studio-show-list");
         private final Button dialog = previewButton(host.tr("Диалог", "Chat"), "studio-show-chat");
         private final Button profileTab = previewButton(host.tr("Профиль", "Profile"), "studio-show-profile");
         private final Button night = previewButton("", "studio-night");
+        private final GradientDrawable themeFill = tabFill(themeTab);
         private final GradientDrawable chatsFill = tabFill(chats), dialogFill = tabFill(dialog), profileFill = tabFill(profileTab);
         private boolean previewDark = dark;
         private final LinearLayout list = column(), chat = column();
@@ -758,14 +797,19 @@ final class VentryStudio {
             setTag("studio-preview");
             setPadding(dp(8), dp(6), dp(8), dp(8));
             LinearLayout tabs = new LinearLayout(context);
+            tabs.addView(themeTab, new LayoutParams(0, -2, 1));
             tabs.addView(chats, new LayoutParams(0, -2, 1));
             tabs.addView(dialog, new LayoutParams(0, -2, 1));
             tabs.addView(profileTab, new LayoutParams(0, -2, 1));
-            for (Button tab : new Button[]{chats, dialog, profileTab, night}) {
+            for (Button tab : new Button[]{themeTab, chats, dialog, profileTab, night}) {
                 tab.setMinWidth(0);
                 tab.setMinimumWidth(0);
                 tab.setPadding(dp(4), dp(6), dp(4), dp(6));
                 tab.setTextSize(14);
+                if (android.os.Build.VERSION.SDK_INT >= 26 && tab != night) {
+                    tab.setMaxLines(1);
+                    tab.setAutoSizeTextTypeUniformWithConfiguration(11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+                }
             }
             night.setMinWidth(dp(64));
             night.setBackground(new RippleDrawable(ColorStateList.valueOf(0x308996aa), null, shape(Color.WHITE, 14)));
@@ -775,6 +819,7 @@ final class VentryStudio {
                 describeLighting();
                 refresh();
             });
+            themeTab.setOnClickListener(v -> select(3));
             chats.setOnClickListener(v -> select(0));
             dialog.setOnClickListener(v -> select(1));
             profileTab.setOnClickListener(v -> select(2));
@@ -980,7 +1025,7 @@ final class VentryStudio {
         }
 
         private void select(int selected) {
-            View enter = selected == 0 ? list : selected == 1 ? chat : profile;
+            View enter = selected == 1 ? chat : selected == 2 ? profile : list;
             if (scene != selected && isAttachedToWindow()) {
                 enter.animate().cancel();
                 enter.setAlpha(1f);
@@ -994,7 +1039,8 @@ final class VentryStudio {
                 }
             }
             scene = selected;
-            list.setVisibility(selected == 0 ? VISIBLE : INVISIBLE);
+            themeTab.setSelected(selected == 3);
+            list.setVisibility(selected == 0 || selected == 3 ? VISIBLE : INVISIBLE);
             chat.setVisibility(selected == 1 ? VISIBLE : INVISIBLE);
             profile.setVisibility(selected == 2 ? VISIBLE : INVISIBLE);
             chats.setSelected(selected == 0);
@@ -1046,6 +1092,8 @@ final class VentryStudio {
             int surface = tone(VentryStyle.SURFACE), ink = tone(VentryStyle.TEXT);
             int radius = draft.values[0], size = dp(VentryStyle.avatarFor(draft.values[2], draft.density));
             paint(this, tone(VentryStyle.BACKDROP), radius + 6);
+            themeTab.setTextColor(scene == 3 ? accent : ink);
+            themeFill.setColor(scene == 3 ? surface : Color.TRANSPARENT);
             chats.setTextColor(scene == 0 ? accent : ink);
             dialog.setTextColor(scene == 1 ? accent : ink);
             profileTab.setTextColor(scene == 2 ? accent : ink);

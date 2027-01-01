@@ -82,7 +82,7 @@ final class VentryDownloads {
         empty = host.label("", false);
         host.content.addView(files, new LinearLayout.LayoutParams(-1, -2));
         host.label(tr("Анализ файлов", "File analysis"), true).setTag("downloads-storage");
-        host.action(R.drawable.msg_search, tr("Галерея по размеру и дате", "Gallery by size and date"),
+        host.action(R.drawable.msg_search, tr("Медиагалерея", "Media gallery"),
                 () -> VentryFeed.open(host, true)).setTag("downloads-gallery");
         scanButton = host.action(R.drawable.msg_stats, scanTitle(), this::inspect);
         result = host.label("", false);
@@ -91,7 +91,7 @@ final class VentryDownloads {
                 "Checks up to 256 recent files on this device. Reads up to 512 MB for comparison. Nothing is deleted."), false);
         budget = host.action(R.drawable.msg_speed, budgetTitle(), () -> budget(budget));
         budget.setTag("downloads-budget");
-        host.button(tr("Управление кешем", "Manage cache"), () -> open(new CacheControlActivity()));
+        host.action(R.drawable.msg_settings, tr("Управление кешем", "Manage cache"), () -> open(new CacheControlActivity())).setTag("downloads-cache");
         host.label(tr("Сеть и хранилище", "Network and storage"), true);
         host.toggle(tr("Продолжать только по Wi-Fi или кабелю", "Resume only on Wi-Fi or Ethernet"), wifiOnly())
                 .setOnCheckedChangeListener((view, on) -> {

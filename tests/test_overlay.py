@@ -1121,6 +1121,12 @@ class AboutPageSourceTest(unittest.TestCase):
         source = (pathlib.Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         about = source.split('private void showAbout()', 1)[1].split('private void hiddenManager(', 1)[0]
         self.assertIn('case ABOUT:\n                showAbout();', source)
+        self.assertIn('open(Page.HISTORY)', about)
+        history = source.split('private void history()', 1)[1].split('private TextView ghostHint', 1)[0]
+        self.assertIn('VentrySupport.history(this)', history)
+        self.assertEqual(history.count('openAboutLink("'), 1)
+        self.assertEqual(about.count('action(R.drawable.'), 10)
+        about += history
         for url in ('https://www.gnu.org/licenses/gpl-3.0.html',
                     'https://github.com/TelegramMessenger/Telegram-Android',
                     'https://github.com/lolokeksu09/MakuGram-Android',
@@ -1128,7 +1134,6 @@ class AboutPageSourceTest(unittest.TestCase):
                     'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/PRIVACY.md',
                     'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/CHANGELOG.md'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
-        self.assertEqual(about.count('action(R.drawable.'), 11)
         self.assertIn('openAboutLink("https://4pda.to/forum/")', about)
         general, credits = about.split('private void showCredits()', 1)
         self.assertIn('open(Page.CREDITS)', general)
@@ -1552,13 +1557,17 @@ class SettingsHomeSearchTest(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[1]
         source = (root / 'src/org/telegram/makugram/MakuSettingsActivity.java').read_text(encoding='utf-8')
         home = source.split('case HOME:', 1)[1].split('case MESSAGES:', 1)[0]
-        self.assertEqual(home.count('category(tr('), 32)
+        self.assertEqual(home.count('category(tr('), 20)
         self.assertNotIn('MakuGram', home)
         import re
         pages = re.findall(r'category\(tr\(.*?Page\.(\w+),', home)
         aliases = (root / 'src/org/telegram/makugram/SettingsCategorySearch.java').read_text(encoding='utf-8')
-        self.assertEqual(len(set(pages)), 32)
-        self.assertEqual(set(pages), set(re.findall(r'case "(\w+)": return', aliases)))
+        self.assertEqual(len(set(pages)), 20)
+        retired = source.split('private void legacyPin(', 1)[1].split('private void loadPins(', 1)[0]
+        old = set(re.findall(r'case (\w+): category', retired))
+        self.assertEqual(len(old), 16)
+        self.assertTrue(set(pages).isdisjoint(old))
+        self.assertEqual(set(pages) | old | {'HISTORY'}, set(re.findall(r'case "(\w+)": return', aliases)))
         self.assertIn('categorySearch.setSaveEnabled(false)', home)
         self.assertIn('categorySearch.addTextChangedListener', home)
         self.assertIn('ACCESSIBILITY_LIVE_REGION_POLITE', home)

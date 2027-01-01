@@ -7,8 +7,8 @@ import java.util.HashSet;
 /** Four independent, account-local destinations. No action runs on assignment. */
 final class VentryShortcuts {
     static final String KEY = "v21Shortcuts";
-    static final String DEFAULT = "CONTROL,GHOST,STUDIO,ACTIONS";
-    enum Target { CONTROL, GHOST, STUDIO, ACTIONS, FOCUS, VAULT, INSIGHTS, PROFILES, DESIGN, DOWNLOADS, UPDATES, BACKUP, WORKSPACE }
+    static final String DEFAULT = "CONTROL,GHOST,STUDIO,FEED";
+    enum Target { CONTROL, GHOST, STUDIO, ACTIONS, FOCUS, VAULT, INSIGHTS, PROFILES, DESIGN, DOWNLOADS, UPDATES, BACKUP, WORKSPACE, FEED }
 
     private VentryShortcuts() {}
 

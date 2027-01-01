@@ -266,7 +266,6 @@ public final class VentryTools extends View implements Runnable, NotificationCen
                     "Per-list refresh preferences require Android 15."), false);
         }
         host.button(tr("Энергосбережение Telegram", "Telegram power saving"), () -> open(new LiteModeSettingsActivity()));
-        host.button(tr("Проверить нагрузку", "Check performance"), () -> host.openV3("DIAGNOSTICS"));
     }
     // Opt-in window measurement survives navigation within this Activity for at most 20 s.
     // No names, messages, screen identifiers, frame history or persistent storage.
@@ -342,7 +341,6 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         failures = host.label("", false);
         host.button(tr("Обновить показатели", "Refresh readings"), () -> { if (current()) refresh(); });
         host.button(tr("Подготовить отчёт", "Prepare report"), () -> host.openV3("SUPPORT"));
-        host.button(tr("Настроить производительность", "Performance settings"), () -> host.openV3("PERFORMANCE"));
     }
     private static void set(TextView view, String text) {
         if (!text.contentEquals(view.getText())) view.setText(text);

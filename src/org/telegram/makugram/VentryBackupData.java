@@ -56,7 +56,7 @@ public final class VentryBackupData {
             "MESSAGES", "PRIVACY", "MODERATION", "PROFILE", "HIDDEN_DIALOGS", "APPEARANCE", "MEDIA",
             "GHOST", "STREAMER", "ABOUT", "LIVE", "FAVORITES", "SIDE", "CONTEXT", "RECENT", "NOTICES",
             "TOOLS", "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES",
-            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS", "WORKSPACE", "SUPPORT"));
+            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS", "WORKSPACE", "SUPPORT", "MENU", "TRANSLATE", "FEEDS", "FIND"));
 
     private VentryBackupData() {}
 

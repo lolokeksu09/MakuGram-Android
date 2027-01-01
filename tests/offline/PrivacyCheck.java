@@ -239,7 +239,8 @@ public final class PrivacyCheck extends Instrumentation {
             "LEGACY_HIDDEN_DIALOGS", "PRIVACY", "MESSAGES", "NOTICES", "MEDIA", "RECENT",
             "APPEARANCE", "CONTEXT", "PROFILE", "MODERATION", "ABOUT", "CREDITS",
             "PROFILES", "DESIGN", "CLEAN", "BACKUP", "DOWNLOADS", "DIAGNOSTICS", "PERFORMANCE", "UPDATES",
-            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS", "WORKSPACE", "SUPPORT"
+            "CONTROL", "STUDIO", "FOCUS", "VAULT", "INSIGHTS", "WORKSPACE", "SUPPORT",
+            "MENU", "TRANSLATE", "FEEDS", "FIND", "HISTORY"
     };
 
     private SharedPreferences settings() {
@@ -317,6 +318,9 @@ public final class PrivacyCheck extends Instrumentation {
                 capturePage(directory, "HOME", "-expanded");
                 capturePage(directory, "HOME", "-compact");
                 capturePage(directory, "HOME", "-search");
+                capturePage(directory, "HOME", "-currency");
+                capturePage(directory, "MESSAGES", "-currencies");
+                capturePage(directory, "MESSAGES", "-spam");
                 SharedPreferences p = settings();
                 check(!p.contains("v3Amoled"), "fresh AMOLED setting");
                 page(0, OWNER, "DESIGN").findViewWithTag("v3Amoled").performClick();
@@ -418,12 +422,21 @@ public final class PrivacyCheck extends Instrumentation {
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
             scroll.layout(0, 0, width, height);
             View banner = scroll.findViewWithTag("ventry-brand");
-            if ("HOME".equals(name) || "ABOUT".equals(name)) {
+            if ("HOME".equals(name) || "ABOUT".equals(name) || "UPDATES".equals(name)) {
                 check(banner != null && banner.getHeight() > 0 && banner.getHeight() < height / 3,
                         "oversize brand on " + name);
+                if (!"HOME".equals(name)) {
+                    View checkUpdate = scroll.findViewWithTag("ventry-check-updates");
+                    android.graphics.Rect bounds = new android.graphics.Rect();
+                    checkUpdate.getDrawingRect(bounds);
+                    scroll.offsetDescendantRectToMyCoords(checkUpdate, bounds);
+                    check(checkUpdate.isClickable() && bounds.top >= 0 && bounds.bottom < height / 2,
+                            "first update action off screen");
+                }
             } else {
                 check(banner == null, "decorative header on " + name);
-                String tag = "DESIGN".equals(name) ? "v3-accent-0" : "ventry-check-updates";
+                String tag = "studio-show-theme";
+                check(scroll.findViewWithTag("studio-accent-0").isClickable(), "unified accent chooser");
                 View control = scroll.findViewWithTag(tag);
                 check(control != null && control.isClickable() && control.getHeight() > 0,
                         "missing first action on " + name);
@@ -525,9 +538,27 @@ public final class PrivacyCheck extends Instrumentation {
             CheckBox privacy = scroll.findViewWithTag("v31PrivateRecents");
             check(privacy != null && privacy.isChecked(), "recents private by default");
         }
-        if ("UPDATES".equals(name)) {
-            check(scroll.findViewWithTag("v33-version") != null, "current release notes");
-            check(scroll.findViewWithTag("v32-history") != null && scroll.findViewWithTag("v32-version") != null, "version notes");
+        if ("UPDATES".equals(name) || "ABOUT".equals(name)) {
+            check(scroll.findViewWithTag("about-history").isClickable(), "single history link");
+            check(scroll.findViewWithTag("update-local").isClickable(), "local update control");
+        }
+        if ("HISTORY".equals(name)) {
+            check(scroll.findViewWithTag("v34-version") != null, "current release notes");
+            check(scroll.findViewWithTag("support-history") != null && scroll.findViewWithTag("v33-version") != null
+                    && scroll.findViewWithTag("v32-version") != null, "version notes");
+        }
+        if ("FEEDS".equals(name)) {
+            check(scroll.findViewWithTag("v32-feed").isClickable() && scroll.findViewWithTag("v31-subscriptions").isClickable()
+                    && scroll.findViewWithTag("v30Work.filters").isClickable(), "subscriptions and folders");
+        }
+        if ("FIND".equals(name)) check(scroll.findViewWithTag("v31-search").isClickable(), "message search");
+        if ("MEDIA".equals(name)) check(scroll.findViewWithTag("v32-media").isClickable(), "media gallery");
+        if ("MENU".equals(name)) check(scroll.findViewWithTag("v30Work.hold").isClickable(), "hold command");
+        if ("TRANSLATE".equals(name)) check(scroll.findViewWithTag("v33AutoTranslate").isClickable(), "translation");
+        if ("MESSAGES".equals(name)) {
+            check(scroll.findViewWithTag("v30Work.edits").isClickable(), "edit history");
+            if ("-currencies".equals(suffix)) scroll.findViewWithTag("section-tab-messages-1").performClick();
+            if ("-spam".equals(suffix)) scroll.findViewWithTag("section-tab-messages-2").performClick();
         }
         if ("GHOST".equals(name)) {
             check(scroll.findViewWithTag("v32-ghost-peers") != null, "per-peer controls");
@@ -550,7 +581,10 @@ public final class PrivacyCheck extends Instrumentation {
             for (int i = 0; i < variants.length; i++) {
                 View preset = scroll.findViewWithTag("studio-preset-" + (i + 1));
                 check(preset != null && preset.isClickable(), "missing Studio preset");
-                if (suffix.equals(variants[i])) check(preset.performClick(), "select Studio preset");
+                if (suffix.equals(variants[i])) {
+                    check(scroll.findViewWithTag("studio-show-theme").performClick() && preset.performClick(), "select Studio preset");
+                    check(scroll.findViewWithTag("studio-show-list").performClick(), "return to list");
+                }
             }
             check(scroll.findViewWithTag("studio-preview") != null && scroll.findViewWithTag("studio-apply") != null,
                     "Studio must have a preview and an explicit apply action");
@@ -605,6 +639,7 @@ public final class PrivacyCheck extends Instrumentation {
                     report.putString("studioColors", "independent bubbles, day and night preview, no preference changes");
                 }
             } else if (suffix.isEmpty()) {
+                check(scroll.findViewWithTag("studio-show-theme").performClick(), "open theme tab");
                 View reset = scroll.findViewWithTag("studio-reset");
                 check(scroll.findViewWithTag("studio-preset-1").performClick() && reset.isEnabled()
                         && reset.performClick() && !reset.isEnabled(), "revert Studio draft");
@@ -631,6 +666,13 @@ public final class PrivacyCheck extends Instrumentation {
             View density = scroll.findViewWithTag("section-density");
             check(density != null && density.performClick(), "select compact view");
         }
+        if ("-currency".equals(suffix)) {
+            EditText search = scroll.findViewWithTag("section-search");
+            search.setText("Конвертер валют");
+            TextView feature = scroll.findViewWithTag("v3-hit-MESSAGES"), hidden = scroll.findViewWithTag("v3-hit-CONTEXT");
+            check(feature.getText().toString().contains("Включить") && hidden.getText().toString().contains("Скрыть")
+                    && feature.getText().toString().contains("›") && hidden.getText().toString().contains("›"), "search disambiguation");
+        }
         if ("-search".equals(suffix)) {
             EditText search = scroll.findViewWithTag("section-search");
             search.setText("AMOLED");
@@ -644,7 +686,7 @@ public final class PrivacyCheck extends Instrumentation {
             check(found, "AMOLED category hit");
         }
         try {
-            if (!"-search".equals(suffix)) checkFirstScreen(scroll, name);
+            if (!"-search".equals(suffix) && !"-currency".equals(suffix)) checkFirstScreen(scroll, name);
             layoutSettings(scroll, true);
             checkSettingsCopy(scroll, name);
             check(((ViewGroup) scroll.getChildAt(0)).getChildCount() != 0, "empty settings page " + name);
@@ -680,18 +722,18 @@ public final class PrivacyCheck extends Instrumentation {
     private void checkCategories() throws Exception {
         LinearLayout home = page(0, OWNER, "HOME");
         ArrayList<LinearLayout> categories = categories(home);
-        check(categories.size() == 32, "category count");
+        check(categories.size() == 20, "category count");
         check(home.findViewWithTag("section-jump").isClickable(), "section index");
         for (int i = 0; i < categories.size(); i++)
-            check((categories.get(i).getVisibility() == View.VISIBLE) == (i < 6), "initial group " + i);
-        for (int i = 1; i <= 7; i++) {
+            check((categories.get(i).getVisibility() == View.VISIBLE) == (i < 5), "initial group " + i);
+        for (int i = 1; i <= 5; i++) {
             View header = home.findViewWithTag("home-group-" + i);
             check(header != null && header.isClickable(), "interactive group " + i);
         }
         check(home.findViewWithTag("home-group-2").performClick()
-                && categories.get(6).getVisibility() == View.VISIBLE, "expand design");
+                && categories.get(5).getVisibility() == View.VISIBLE, "expand design");
         check(home.findViewWithTag("home-group-2").performClick()
-                && categories.get(6).getVisibility() == View.GONE, "collapse design");
+                && categories.get(5).getVisibility() == View.GONE, "collapse design");
         check(home.findViewWithTag("section-expand").performClick(), "expand all");
         layoutSettings((ScrollView) home.getParent(), false);
         for (View row : categories) check(row.isClickable() && row.getHeight() > 0, "category row");
@@ -720,24 +762,71 @@ public final class PrivacyCheck extends Instrumentation {
         check(density.getVisibility() == View.VISIBLE, "density back after search");
         for (View row : categories) check(row.getVisibility() == View.VISIBLE, "reset");
         search.setText("валюты");
-        View messages = categories.get(12);
+        View messages = categories.get(8);
         check(messages.getVisibility() == View.VISIBLE && messages.performLongClick(), "pin while searching");
         check(categories(home).get(0) == messages && search.length() > 0, "retain query and move");
         LinearLayout again = page(0, OWNER, "HOME");
-        check(categories(again).size() == 32, "never duplicate");
+        check(categories(again).size() == 20, "never duplicate");
         check(categories(again).get(0).getTag().equals(messages.getTag()), "pin saved");
         check(categories(page(1, OWNER + 1, "HOME")).get(0).getTag()
                 .equals(categories.get(0).getTag()), "private to current account");
         search.setText("");
-        for (int i = 13; i <= 16; i++) check(categories.get(i).performLongClick(), "pin " + i);
+        for (int i = 9; i <= 12; i++) check(categories.get(i).performLongClick(), "pin " + i);
         ArrayList<LinearLayout> capped = categories(home);
-        check(capped.get(3) == categories.get(15) && capped.get(4) == categories.get(0), "four pin limit");
-        for (int i = 12; i <= 15; i++) check(categories.get(i).performLongClick(), "unpin " + i);
+        check(capped.get(3) == categories.get(11) && capped.get(4) == categories.get(0), "four pin limit");
+        for (int i = 8; i <= 11; i++) check(categories.get(i).performLongClick(), "unpin " + i);
         check(categories(home).equals(categories), "restore original order");
         check(categories(page(0, OWNER, "HOME")).get(0).getTag().equals(categories.get(0).getTag()),
                 "unpin saved");
         check(rows(page(0, OTHER, "GHOST"), CheckBox.class).isEmpty(), "wrong owner");
-        report.putString("settings", "32 category rows in 7 groups, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+        check(home.findViewWithTag("home-group-6") == null && home.findViewWithTag("shortcut-FEED") != null, "new structure");
+        checkSettings34();
+        report.putString("settings", "20 category rows in 5 groups, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+    }
+
+    private void checkSettings34() throws Exception {
+        SharedPreferences p = settings();
+        check(!p.contains("pinnedSettingsSections") && !p.contains("currencyConverterTargets")
+                && !p.contains("spamKeywords") && !p.contains("v21Shortcuts"), "empty test settings");
+        try {
+            String pins = "STUDIO,DESIGN,APPEARANCE,CLEAN";
+            p.edit().putString("pinnedSettingsSections", pins).putString("v21Shortcuts","ACTIONS,CONTROL,WORKSPACE,DESIGN").apply();
+            LinearLayout old = page(0, OWNER, "HOME");
+            check(categories(old).size() == 23 && old.findViewWithTag("shortcut-ACTIONS") != null
+                    && old.findViewWithTag("shortcut-WORKSPACE") != null && pins.equals(p.getString("pinnedSettingsSections", "")),
+                    "historic pins and buttons preserved");
+            check(categories(old).get(1).performLongClick() && categories(old).size() == 22, "remove legacy pin");
+            check(page(0, OWNER, "DESIGN").findViewWithTag("studio-show-theme").isSelected(), "legacy style opens theme");
+            check(page(0, OWNER, "APPEARANCE").findViewWithTag("studio-show-list").isSelected(), "appearance opens list");
+            for (String[] pair : new String[][]{{"GHOST","PROFILES"},{"MENU","CONTEXT"},{"FEEDS","RECENT"},
+                    {"PERFORMANCE","DIAGNOSTICS"},{"NOTICES","FOCUS"}}) {
+                ScrollView scroll = settingsView(0, OWNER, pair[0], true, false);
+                View to = scroll.findViewWithTag("section-tab-" + pair[1]);
+                check(to.performClick() && scroll.findViewWithTag("section-tab-" + pair[1]).isSelected(), "switch " + pair[1]);
+                check(scroll.findViewWithTag("section-tab-" + pair[0]).performClick()
+                        && scroll.findViewWithTag("section-tab-" + pair[0]).isSelected(), "return " + pair[0]);
+            }
+            LinearLayout msg = page(0, OWNER, "MESSAGES");
+            EditText codes = msg.findViewWithTag("currency-draft"), rules = msg.findViewWithTag("spam-draft");
+            check(msg.findViewWithTag("section-tab-messages-2").performClick() && rules.getVisibility() == View.VISIBLE, "spam pane");
+            char[] chars = new char[257];
+            Arrays.fill(chars, 'z');
+            rules.setText(new String(chars));
+            check(msg.findViewWithTag("section-tab-messages-1").performClick() && codes.getVisibility() == View.VISIBLE, "currency pane");
+            codes.setText("USD,EUR");
+            msg.findViewWithTag("save-currencies").performClick();
+            check("USD,EUR".equals(p.getString("currencyConverterTargets", "")) && !p.contains("spamKeywords")
+                    && rules.length() == 257, "currency save independent of invalid rules");
+            codes.setText("!");
+            msg.findViewWithTag("section-tab-messages-2").performClick();
+            rules.setText("test*");
+            msg.findViewWithTag("save-spam").performClick();
+            check("test*".equals(p.getString("spamKeywords", "")) && "!".contentEquals(codes.getText())
+                    && "USD,EUR".equals(p.getString("currencyConverterTargets", "")), "independent rule save");
+            report.putString("settings34", "5 tab pairs, legacy pins, buttons and independent saves");
+        } finally {
+            p.edit().remove("pinnedSettingsSections").remove("v21Shortcuts").remove("currencyConverterTargets").remove("spamKeywords").apply();
+        }
     }
 
     private void checkSwitches(String page, String... keys) throws Exception {

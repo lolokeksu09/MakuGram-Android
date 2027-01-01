@@ -173,7 +173,7 @@ public class VentryBackupDataTest {
                 require(decode(VentryBackupData.encode(buttons)).equals(buttons));
             }
         }
-        require(VentryShortcuts.assign(VentryShortcuts.DEFAULT,0,VentryShortcuts.Target.STUDIO).equals("STUDIO,GHOST,CONTROL,ACTIONS"));
+        require(VentryShortcuts.assign(VentryShortcuts.DEFAULT,0,VentryShortcuts.Target.STUDIO).equals("STUDIO,GHOST,CONTROL,FEED"));
         for (String invalid : new String[]{"", "STUDIO,VAULT,STUDIO,ACTIONS", "GHOST,HOME,VAULT,DESIGN", "ACTIONS,CONTROL,STUDIO"}) {
             invalid(example(VentryShortcuts.KEY + "=" + invalid + "\n"));
         }

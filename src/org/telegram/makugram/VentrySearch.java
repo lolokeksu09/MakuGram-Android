@@ -9,7 +9,7 @@ final class VentrySearch {
     private VentrySearch() {}
 
     private static final class Entry {
-        final String page, ru, en, label, category, target;
+        final String page, ru, en, label, category, target, displayRu, displayEn;
 
         Entry(String page, String ru, String en) {
             this(page, ru, en, null);
@@ -20,9 +20,33 @@ final class VentrySearch {
             this.target = target;
             this.ru = ru;
             this.en = en;
-            label = SettingsCategorySearch.normalize(ru + " " + en);
+            displayRu = display(page, ru, true);
+            displayEn = display(page, en, false);
+            String variants = target == null ? "" : switch (target) {
+                case "v32-media" -> "медиа по размеру и дате галерея по размеру и дате media by size and date gallery by size and date";
+                case "studio-density" -> "компактный список чатов compact chat list row density";
+                case "vault-folders" -> "секретные папки в архиве secret archive folders";
+                case "downloads-cache" -> "хранилище storage";
+                case "support-history" -> "список изменений changelog";
+                default -> "";
+            };
+            label = SettingsCategorySearch.normalize(ru + " " + en + " " + variants
+                    + (ru.equals(displayRu) ? "" : " " + displayRu + " " + displayEn));
             category = SettingsCategorySearch.normalize(SettingsCategorySearch.aliases(page));
         }
+    }
+
+    // Keep the original label for exact view lookup, even when search needs a more specific verb.
+    private static String display(String page, String label, boolean ru) {
+        if (page.equals("MASK_USERS")) return ru ? "Маскировать пользователей" : "Mask users";
+        if (page.equals("FULL_USERS")) return ru ? "Полностью скрывать пользователей" : "Fully hide users";
+        if (label.equals(ru ? "Конвертер валют" : "Currency converter"))
+            return page.equals("CONTEXT") ? (ru ? "Скрыть конвертер из меню" : "Hide converter from menu")
+                    : (ru ? "Включить конвертер валют" : "Enable currency converter");
+        if (label.equals(ru ? "Переслать без автора" : "Forward without author"))
+            return page.equals("CONTEXT") ? (ru ? "Скрыть из меню «Переслать без автора»" : "Hide Forward without author from menu")
+                    : (ru ? "Разрешить пересылку без автора" : "Enable forwarding without author");
+        return label;
     }
 
     private static final Entry[] INDEX = {
@@ -37,9 +61,9 @@ final class VentrySearch {
         new Entry("DESIGN", "Матовое стекло", "Frosted glass"),
         new Entry("DESIGN", "Анимация значков", "Animate icons"),
         new Entry("DESIGN", "Тактильный отклик", "Haptic feedback"),
-        new Entry("DESIGN", "Стиль списка чатов", "Chat list style"),
-        new Entry("DESIGN", "Полоска у непрочитанных чатов", "Mark unread chats at the edge"),
-        new Entry("DESIGN", "Стиль профиля", "Profile style"),
+        new Entry("DESIGN", "Стиль списка чатов", "Chat list style", "v3ChatStyle"),
+        new Entry("DESIGN", "Полоска у непрочитанных чатов", "Mark unread chats at the edge", "v21UnreadMark"),
+        new Entry("DESIGN", "Стиль профиля", "Profile style", "v3ProfileStyle"),
         new Entry("CLEAN", "Скрыть истории", "Hide stories"),
         new Entry("CLEAN", "Скрыть кнопку нового чата", "Hide new chat button"),
         new Entry("CLEAN", "Убрать архив из панели", "Remove archive shortcut"),
@@ -91,31 +115,31 @@ final class VentrySearch {
         new Entry("INSIGHTS", "Сравнение недель", "Weekly comparison", "insights-compare"),
         new Entry("DOWNLOADS", "Управление загрузками", "Manage downloads", "downloads-actions"),
         new Entry("DOWNLOADS", "Анализ файлов", "File analysis", "downloads-storage"),
-        new Entry("WORKSPACE", "Автоперевод чатов", "Auto-translate chats", "v33AutoTranslate"),
+        new Entry("TRANSLATE", "Автоперевод чатов", "Auto-translate chats", "v33AutoTranslate"),
         new Entry("STUDIO", "Стекло панели", "Liquid Glass", "studio-glass-mode"),
         new Entry("STUDIO", "Редактор сообщений", "Message appearance", "studio-message-editor"),
         new Entry("BACKUP", "Точка восстановления", "Restore point", "back-recovery"),
         new Entry("CONTEXT", "Первое действие", "First action", "v33-menu-first"),
         new Entry("CONTEXT", "Только скрытые действия", "Hidden actions only", "menu-only-hidden"),
         new Entry("DOWNLOADS", "Умная очистка кеша", "Smart cache cleanup", "downloads-budget"),
-        new Entry("WORKSPACE", "Лента каналов", "Channel feed", "v32-feed"),
-        new Entry("WORKSPACE", "Медиа по размеру и дате", "Media by size and date", "v32-media"),
+        new Entry("FEEDS", "Лента каналов", "Channel feed", "v32-feed"),
+        new Entry("MEDIA", "Медиагалерея", "Media gallery", "v32-media"),
         new Entry("STUDIO", "Порядок вкладок", "Tab order", "studio-nav-order"),
         new Entry("STUDIO", "Значки панели", "Bar icons", "studio-nav-icons"),
         new Entry("GHOST", "Невидимка по чатам", "Ghost by chat", "v32-ghost-peers"),
         new Entry("VAULT", "PIN хранилища", "Vault PIN", "v32-pin-policy"),
-        new Entry("WORKSPACE", "Умные папки", "Smart folders", "v30Work.filters"),
-        new Entry("WORKSPACE", "Шаблоны ответов", "Reply templates", "v30Work.templates"),
-        new Entry("WORKSPACE", "Закладки сообщений", "Message bookmarks", "v30Work.bookmarks"),
-        new Entry("WORKSPACE", "Свайп для ответа", "Reply swipe", "v30Swipe"),
-        new Entry("WORKSPACE", "Двойное касание", "Double tap", "v30Tap"),
-        new Entry("WORKSPACE", "Переводчик", "Translator", "v30Work.translator"),
-        new Entry("WORKSPACE", "Язык перевода", "Translation language", "v30Work.target"),
-        new Entry("WORKSPACE", "Темы отдельных чатов", "Individual chat themes", "v30Work.color."),
+        new Entry("FEEDS", "Умные папки", "Smart folders", "v30Work.filters"),
+        new Entry("MESSAGES", "Шаблоны ответов", "Reply templates", "v30Work.templates"),
+        new Entry("MESSAGES", "Закладки сообщений", "Message bookmarks", "v30Work.bookmarks"),
+        new Entry("MENU", "Свайп для ответа", "Reply swipe", "v30Swipe"),
+        new Entry("MENU", "Двойное касание", "Double tap", "v30Tap"),
+        new Entry("TRANSLATE", "Переводчик", "Translator", "v30Work.translator"),
+        new Entry("TRANSLATE", "Язык перевода", "Translation language", "v30Work.target"),
+        new Entry("STUDIO", "Темы отдельных чатов", "Individual chat themes", "v30Work.color."),
         new Entry("SUPPORT", "Сообщить об ошибке", "Report a problem", "support-text"),
         new Entry("SUPPORT", "Добавить версию Android и приложения", "Include Android and app versions", "support-versions"),
         new Entry("SUPPORT", "Просмотреть отчёт", "Preview report", "support-preview"),
-        new Entry("SUPPORT", "История версий", "Version history", "support-history"),
+        new Entry("HISTORY", "История версий", "Version history", "support-history"),
         new Entry("UPDATES", "Обновить из файла", "Update from file", "update-local"),
         new Entry("UPDATES", "Открыть форум 4PDA", "Open the 4PDA forum", "update-forum"),
         new Entry("UPDATES", "Проверить обновления", "Check for updates", "ventry-check-updates"),
@@ -148,7 +172,6 @@ final class VentrySearch {
         new Entry("LEGACY_HIDDEN_DIALOGS", "Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"),
         new Entry("APPEARANCE", "Убрать ленту новостей и команды добавления каналов", "Hide the news feed and add-to-feed actions"),
         new Entry("APPEARANCE", "Скрыть индикаторы непросмотренных реакций", "Hide unread reaction indicators"),
-        new Entry("APPEARANCE", "Компактный список чатов", "Compact chat list"),
         new Entry("APPEARANCE", "Отключить анимации реакций", "Disable reaction animations"),
         new Entry("MEDIA", "Всегда открывать медиа по размеру экрана", "Always open media fit to screen"),
         new Entry("MEDIA", "Показывать разрешение медиа", "Show media resolution"),
@@ -255,7 +278,39 @@ final class VentrySearch {
         new Entry("TOOLS", "Где я администратор", "Where I am an administrator"),
         new Entry("TOOLS", "Только давно непрочитанные", "Only long-unread channels"),
         new Entry("TOOLS", "Без новых постов или давно не читали", "No new posts or long unread"),
-        new Entry("UPDATES", "Что нового", "What's new"),
+        new Entry("ABOUT", "Что нового", "What’s new", "about-history"),
+        new Entry("FIND", "Сообщения, файлы и ссылки", "Messages, files and links", "v31-search"),
+        new Entry("FEEDS", "Управление каналами", "Manage channels", "v31-subscriptions"),
+        new Entry("MENU", "Команда при удержании", "Long-press shortcut", "v30Work.hold"),
+        new Entry("MESSAGES", "История правок", "Edit history", "v30Work.edits"),
+        new Entry("VAULT", "Локальные папки с PIN", "Local folders with PIN", "vault-folders"),
+        new Entry("DOWNLOADS", "Управление кешем", "Manage cache", "downloads-cache"),
+        new Entry("DIAGNOSTICS", "Измерить плавность за 20 секунд", "Measure for 20 seconds", "diagnostics-measure"),
+        new Entry("DIAGNOSTICS", "Обновить показатели", "Refresh readings"),
+        new Entry("DIAGNOSTICS", "Подготовить отчёт", "Prepare report"),
+        new Entry("NOTICES", "Включить уведомления сейчас", "Resume notifications now"),
+        new Entry("APPEARANCE", "Сетка чатов", "Chat grid"),
+        new Entry("STUDIO", "Цвет акцента", "Accent color", "studio-accent-0"),
+        new Entry("MESSAGES", "Выбрать валюты", "Choose currencies"),
+        new Entry("MESSAGES", "Рассчитать сумму", "Convert an amount"),
+        new Entry("MESSAGES", "Сохранить валюты", "Save currencies"),
+        new Entry("MESSAGES", "Сохранить правила", "Save rules"),
+        new Entry("MENU", "Быстрая панель", "Quick panel"),
+        new Entry("MENU", "Быстрые кнопки", "Quick shortcuts"),
+        new Entry("CONTROL", "Ventry Control", "Ventry Control"),
+        new Entry("PROFILES", "Режимы и таймер", "Modes and timer"),
+        new Entry("FOCUS", "Ventry Focus", "Ventry Focus"),
+        new Entry("CONTEXT", "Контекстное меню", "Context menu"),
+        new Entry("SIDE", "Боковое меню", "Side menu"),
+        new Entry("TOOLS", "Поиск по чатам и каналам", "Search chats and channels"),
+        new Entry("FAVORITES", "Любимые чаты и каналы", "Favorite chats and channels"),
+        new Entry("RECENT", "Прочитанные посты", "Recently read posts"),
+        new Entry("SUPPORT", "Помощь и обратная связь", "Help and feedback"),
+        new Entry("DIAGNOSTICS", "Диагностика", "Diagnostics"),
+        new Entry("DESIGN", "Стиль VentryGram", "VentryGram style"),
+        new Entry("APPEARANCE", "Внешний вид", "Appearance"),
+        new Entry("CLEAN", "Элементы интерфейса", "Interface elements", "v3CleanStories"),
+        new Entry("WORKSPACE", "Инструменты чатов", "Chat tools"),
     };
 
     static List<String[]> hits(String query, boolean ru) {
@@ -266,14 +321,14 @@ final class VentrySearch {
         for (Entry entry : INDEX) {
             int rank = parsed.rank(entry.label, entry.category);
             if (rank < 0) continue;
-            if (rank == 0 && (entry.ru.equalsIgnoreCase(parsed.text) || entry.en.equalsIgnoreCase(parsed.text))) rank = -1;
+            if (rank == 0 && (SettingsCategorySearch.normalize(entry.ru).equals(parsed.text) || SettingsCategorySearch.normalize(entry.en).equals(parsed.text))) rank = -1;
             int pos = 0;
             while (pos < result.size() && scores[pos] <= rank) pos++;
             if (pos == scores.length) continue;
             if (result.size() == scores.length) result.remove(scores.length - 1);
             System.arraycopy(scores, pos, scores, pos + 1, result.size() - pos);
             scores[pos] = rank;
-            result.add(pos, new String[]{entry.page, ru ? entry.ru : entry.en, entry.target});
+            result.add(pos, new String[]{entry.page, ru ? entry.ru : entry.en, entry.target, ru ? entry.displayRu : entry.displayEn});
         }
         return result;
     }

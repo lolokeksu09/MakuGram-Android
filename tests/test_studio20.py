@@ -143,7 +143,11 @@ STUBS = {
     'MakuSettingsActivity.java': '''package org.telegram.makugram;
         import android.content.*; import android.widget.*;
         abstract class MakuSettingsActivity {
-            long userId; LinearLayout content;
+            long userId; LinearLayout content; int studioScene;
+            abstract void themeOptions(SharedPreferences p);
+            abstract void listOptions(SharedPreferences p);
+            abstract void chatThemes();
+            abstract void profileOptions(SharedPreferences p);
             abstract int getThemedColor(int key);
             abstract int getCurrentAccount(); abstract boolean accountValid(); abstract boolean isPaused();
             abstract android.app.Activity getParentActivity(); abstract void startActivityForResult(Intent i, int n);

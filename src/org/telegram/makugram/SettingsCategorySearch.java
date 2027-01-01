@@ -9,6 +9,11 @@ public final class SettingsCategorySearch {
 
     static String aliases(String page) {
         switch (page) {
+            case "MENU": return "меню жесты свайп кнопки двойное нажатие удержание menu swipe buttons shortcuts gestures";
+            case "FEEDS": return "ленты папки каналы подписки управление каналами feeds subscriptions channels folders";
+            case "FIND": return "поиск очистка файлы ссылки messages search cleanup files links";
+            case "TRANSLATE": return "перевод переводчик язык автоперевод translation translate language translator auto";
+            case "HISTORY": return "что нового обновления история версий updates changes releases changelog version history";
             case "WORKSPACE": return "чаты папки шаблоны жесты свайп закладки перевод диалог chat tools folders templates replies gestures swipe bookmarks translation";
             case "SUPPORT": return "помощь поддержка ошибка версии журнал история feedback support bug report changelog version history";
             case "PROFILES": return "профили обычный приватный стример таймер минуты час быстрые действия profiles normal private streamer timer minutes quick actions";
@@ -45,8 +50,31 @@ public final class SettingsCategorySearch {
         }
     }
 
+    // Home matches names of retired sections, including pins created in 3.3.
+    static String sectionTerms(String page) {
+        String extra = switch (page) {
+            case "GHOST" -> "режим невидимки режимы и таймер ghost mode modes and timer " + aliases("PROFILES");
+            case "VAULT" -> "ventry vault локальные секретные папки в архиве pin secret archive folders";
+            case "HIDDEN_DIALOGS" -> "скрытие пользователей hidden users";
+            case "PRIVACY" -> "безопасность security";
+            case "STUDIO" -> "ventrygram стиль внешний вид элементы интерфейса interface elements ventrygram style "
+                    + aliases("DESIGN") + " " + aliases("APPEARANCE") + " " + aliases("CLEAN") + " " + aliases("LIVE");
+            case "MENU" -> "ventry control контекстное боковое меню " + aliases("CONTROL") + " " + aliases("CONTEXT") + " " + aliases("SIDE");
+            case "FEEDS" -> "инструменты чатов chat tools любимые чаты и каналы прочитанные посты favorite chats and channels recently read posts "
+                    + aliases("RECENT") + " " + aliases("FAVORITES");
+            case "FIND" -> "поиск по чатам и каналам search chats and channels " + aliases("TOOLS");
+            case "NOTICES" -> "ventry focus " + aliases("FOCUS");
+            case "INSIGHTS" -> "ventry insights";
+            case "BACKUP" -> "перенос настроек transfer settings";
+            case "PERFORMANCE" -> aliases("DIAGNOSTICS");
+            case "ABOUT" -> "помощь и обратная связь help and feedback about ventrygram " + aliases("UPDATES") + " " + aliases("SUPPORT");
+            default -> "";
+        };
+        return aliases(page) + " " + extra;
+    }
+
     static String normalize(String value) {
-        return value.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        return value.toLowerCase(Locale.ROOT).replace('ё', 'е').replace("кэш", "кеш").replace("’", "'");
     }
 
     private static String swapLayout(String word) {

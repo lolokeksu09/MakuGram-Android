@@ -301,7 +301,9 @@ esac
         expected.update(name.lower() + suffix for name, suffix in
                         re.findall(r'capturePage\([^,]+, "([A-Z_]+)", "(-[a-z]+)"\)', java))
         actual = self.script.read_text().split("pages=(", 1)[1].split(")", 1)[0].split()
-        self.assertEqual(len(expected), 52)
+        self.assertEqual(len(expected), 60)
+        self.assertTrue({"menu", "translate", "feeds", "find", "history", "home-currency",
+                         "messages-currencies", "messages-spam"}.issubset(expected))
         self.assertTrue({"updates-dark", "design-dark", "control", "studio", "workspace", "support", "home-expanded", "focus", "vault", "insights", "focus-week", "insights-week", "insights-views", "insights-hours", "insights-month"}.issubset(expected))
         self.assertIn("checkFirstScreen(scroll, name)", java)
         self.assertIn("ventry-check-updates", java)

@@ -74,14 +74,15 @@ final class VentrySupport {
         page.label(page.tr("Проверьте текст перед публикацией. Отчёт увидят участники репозитория.",
                 "Review the text before posting. People with repository access can read your report."), false);
         page.action(R.drawable.msg_openin, page.tr("Открыть GitHub Issues", "Open GitHub Issues"), page::openIssues);
-        page.label(page.tr("История версий", "Version history"), true).setTag("support-history");
-        history(page);
         page.label(page.tr("Ограничения", "Known limitations"), true);
         page.label(page.tr("Активность на другом устройстве может быть видна. Vault действует только в этом приложении. Для обновлений с 4PDA выберите скачанный APK.",
                 "Activity from other devices may be visible. Vault only applies in this app. For 4PDA updates, select the downloaded APK."), false);
     }
 
     static void recentHistory(MakuSettingsActivity page) {
+        page.label(page.tr("3.4 · Настройки", "3.4 · Settings"), true).setTag("v34-version");
+        page.label(page.tr("Пять групп вместо семи. Оформление собрано в Studio. Поиск показывает путь и понимает старые названия. Валюты и правила спама сохраняются независимо.",
+                "Settings now have five groups. Appearance is in Studio. Search shows paths and recognizes earlier names. Currencies and spam rules save independently."), false);
         page.label(page.tr("3.3 · Ленты и инструменты чата", "3.3 · Feeds and chat tools"), true).setTag("v33-version");
         page.label(page.tr("Разделите каналы по темам и включите автоперевод в доступных чатах. В личном чате можно посмотреть статистику загруженных сообщений.",
                 "Group channels by topic, enable automatic translation in eligible chats and see local statistics for loaded messages in a private conversation."), false);
@@ -97,7 +98,8 @@ final class VentrySupport {
                 "Choose bubble and tab colors, preview size and row spacing in Studio. Chat tools now include date and type filters, channel management and a long-press action. Downloads support a speed limit."), false);
     }
 
-    private static void history(MakuSettingsActivity page) {
+    static void history(MakuSettingsActivity page) {
+        page.label(page.tr("История версий", "Version history"), true).setTag("support-history");
         recentHistory(page);
         page.label(page.tr("3.0.4 · Читаемость", "3.0.4 · Readability"), true);
         page.label(page.tr("В компактном списке снова видны последние сообщения. В ночном режиме AMOLED исправлены цвета постов и панелей. Обновлены конвертер валют и списки исключений.",

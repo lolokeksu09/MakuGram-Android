@@ -29,21 +29,43 @@ final class VentryDiscovery {
     private final int account;
     private final MessagesController mc;
 
+    private static boolean available(MakuSettingsActivity page) {
+        return page.accountValid() && !MakuSettings.streamerForAccount(page.content.getContext(), page.getCurrentAccount());
+    }
+
+    // Existing user-assigned Chat tools shortcuts still open all four actions.
     static void render(MakuSettingsActivity page) {
-        if (MakuSettings.streamerForAccount(page.content.getContext(), page.getCurrentAccount())) return;
-        VentryDiscovery actions = new VentryDiscovery(page);
+        if (!available(page)) return;
         page.label(page.tr("Поиск и подписки", "Search and subscriptions"), true);
-        page.action(R.drawable.msg_discussion, page.tr("Лента каналов", "Channel feed"),
-                () -> VentryFeed.open(page, false)).setTag("v32-feed");
-        page.action(R.drawable.msg_search, page.tr("Медиа по размеру и дате", "Media by size and date"),
+        feeds(page);
+        gallery(page);
+        find(page);
+    }
+
+    static void gallery(MakuSettingsActivity page) {
+        if (!available(page)) return;
+        page.action(R.drawable.msg_search, page.tr("Медиагалерея", "Media gallery"),
                 () -> VentryFeed.open(page, true)).setTag("v32-media");
+    }
+
+    static void find(MakuSettingsActivity page) {
+        if (!available(page)) return;
+        VentryDiscovery actions = new VentryDiscovery(page);
         page.action(R.drawable.msg_search, page.tr("Сообщения, файлы и ссылки", "Messages, files and links"),
                 () -> actions.form(false)).setTag("v31-search");
+    }
+
+    static void feeds(MakuSettingsActivity page) {
+        if (!available(page)) return;
+        VentryDiscovery actions = new VentryDiscovery(page);
+        page.action(R.drawable.msg_discussion, page.tr("Лента каналов", "Channel feed"),
+                () -> VentryFeed.open(page, false)).setTag("v32-feed");
         page.action(R.drawable.msg_list, page.tr("Управление каналами", "Manage channels"),
                 () -> actions.form(true)).setTag("v31-subscriptions");
         page.label(page.tr("Найдите каналы без новых публикаций и перенесите их в архив или отключите звук.",
                 "Find inactive channels and archive or mute several at once."), false);
     }
+
     private VentryDiscovery(MakuSettingsActivity page) {
         host = page;
         account = page.getCurrentAccount();

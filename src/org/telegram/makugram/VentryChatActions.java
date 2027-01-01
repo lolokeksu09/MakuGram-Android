@@ -420,36 +420,69 @@ public final class VentryChatActions {
         if (session.valid()) action.accept(session);
     }
 
+    // Legacy workspace is only reachable by old links and user-selected shortcuts.
     public static void render(MakuSettingsActivity page) {
         if (page.userId <= 0) return;
-        boolean ru = page.tr("ru", "en").equals("ru");
         page.label(page.tr("В чатах", "In your chats"), true);
-        if (MakuSettings.streamerMode(page.content.getContext(), page.userId)) {
+        foldersRow(page);
+        messages(page);
+        themesRow(page);
+        gestures(page);
+        translation(page);
+    }
+
+    private static boolean personal(MakuSettingsActivity page) {
+        return page.accountValid() && !MakuSettings.streamerMode(page.content.getContext(), page.userId);
+    }
+
+    static void foldersRow(MakuSettingsActivity page) {
+        if (!personal(page)) {
             page.label(page.tr("Личные инструменты скрыты в режиме стримера.", "Personal tools are hidden in streamer mode."), false);
-        } else {
-            page.action(R.drawable.msg_list, page.tr("Умные папки", "Smart folders"), () -> launch(page, VentryChatActions::folders)).setTag(FOLDERS);
-            page.action(R.drawable.msg_discussion, page.tr("Шаблоны ответов", "Reply templates"), () -> launch(page, VentryChatActions::templates)).setTag(REPLIES);
-            page.action(R.drawable.msg_saved, page.tr("Закладки сообщений", "Message bookmarks"), () -> launch(page, VentryChatActions::bookmarks)).setTag(BOOKS);
-            boolean edits = VentryEdits.enabled(MakuSettings.prefs(page.content.getContext(), page.userId));
-            page.action(R.drawable.msg_list, page.tr("История правок", "Edit history"), () ->
-                    launch(page, tools -> tools.changeHistory(page))).setTag(VentryEdits.KEY);
-            page.label(edits ? page.tr("Включена до закрытия каждого чата. Хранятся до пяти предыдущих версий текста.",
-                    "Up to five earlier versions of each text are kept while its chat is open.")
-                    : page.tr("Выключена. Предыдущие версии сообщений не записываются.",
-                    "Off. Earlier versions are not recorded."), false);
-            page.action(R.drawable.msg_colors, page.tr("Темы отдельных чатов", "Individual chat themes"), () -> launch(page, VentryChatActions::themes)).setTag(COLOR);
-            page.action(R.drawable.msg_translate, page.tr("Автоперевод чатов", "Auto-translate chats"),
-                    () -> launch(page, VentryChatActions::automaticChats)).setTag("v33AutoTranslate");
-            page.label(page.tr("Автоперевод доступен в чатах, для которых Telegram определил язык и разрешил перевод. В личном чате откройте «Инструменты чата» для просмотра статистики переписки.",
-                    "Auto-translation is available where Telegram detects a language and allows full chat translation. Open Chat tools in a private chat for conversation statistics."), false);
-            page.label(page.tr("Папки, шаблоны, закладки и темы хранятся на устройстве до выхода из аккаунта.",
-                    "Folders, templates, bookmarks and themes stay on this device until you log out."), false);
+            return;
         }
+        page.action(R.drawable.msg_list, page.tr("Умные папки", "Smart folders"), () -> launch(page, VentryChatActions::folders)).setTag(FOLDERS);
+        page.label(page.tr("Папки, шаблоны, закладки и темы хранятся на устройстве до выхода из аккаунта.",
+                "Folders, templates, bookmarks and themes stay on this device until you log out."), false);
+    }
+
+    static void messages(MakuSettingsActivity page) {
+        if (!personal(page)) return;
+        page.action(R.drawable.msg_discussion, page.tr("Шаблоны ответов", "Reply templates"), () -> launch(page, VentryChatActions::templates)).setTag(REPLIES);
+        page.action(R.drawable.msg_saved, page.tr("Закладки сообщений", "Message bookmarks"), () -> launch(page, VentryChatActions::bookmarks)).setTag(BOOKS);
+        page.action(R.drawable.msg_list, page.tr("История правок", "Edit history"), () ->
+                launch(page, tools -> tools.changeHistory(page))).setTag(VentryEdits.KEY);
+        page.label(editSummary(page)).setTag("edits-summary");
+    }
+
+    private static String editSummary(MakuSettingsActivity page) {
+        return VentryEdits.enabled(MakuSettings.prefs(page.content.getContext(), page.userId)) ? page.tr("Включена до закрытия каждого чата. Хранятся до пяти предыдущих версий текста.",
+                "Up to five earlier versions of each text are kept while its chat is open.")
+                : page.tr("Выключена. Предыдущие версии сообщений не записываются.",
+                "Off. Earlier versions are not recorded.");
+    }
+
+    static void themesRow(MakuSettingsActivity page) {
+        if (!personal(page)) return;
+        page.action(R.drawable.msg_colors, page.tr("Темы отдельных чатов", "Individual chat themes"), () -> launch(page, VentryChatActions::themes)).setTag(COLOR);
+    }
+
+    static void gestures(MakuSettingsActivity page) {
+        boolean ru = page.tr("ru", "en").equals("ru");
         page.label(page.tr("Жесты для сообщений", "Message gestures"), true);
         option(page, R.drawable.msg_discussion, page.tr("Свайп для ответа", "Reply swipe"), SWIPE, gestures(ru), 0);
         option(page, R.drawable.msg_fave, page.tr("Двойное касание", "Double tap"), TAP, gestures(ru), 0);
         option(page, R.drawable.msg_list, page.tr("Команда при удержании", "Long-press shortcut"), HOLD, shortcuts(ru), 0);
         page.label(page.tr("Добавляет выбранную команду в меню сообщения.", "Adds your chosen action to the message menu."), false);
+    }
+
+    static void translation(MakuSettingsActivity page) {
+        boolean ru = page.tr("ru", "en").equals("ru");
+        if (personal(page)) {
+            page.action(R.drawable.msg_translate, page.tr("Автоперевод чатов", "Auto-translate chats"),
+                    () -> launch(page, VentryChatActions::automaticChats)).setTag("v33AutoTranslate");
+            page.label(page.tr("Автоперевод доступен в чатах, для которых Telegram определил язык и разрешил перевод. В личном чате откройте «Инструменты чата» для просмотра статистики переписки.",
+                    "Auto-translation is available where Telegram detects a language and allows full chat translation. Open Chat tools in a private chat for conversation statistics."), false);
+        }
         page.label(page.tr("Перевод по запросу", "Translate on demand"), true);
         option(page, R.drawable.msg_translate, page.tr("Переводчик", "Translator"), PROVIDER, providers(ru), 0);
         option(page, R.drawable.msg_list, page.tr("Язык перевода", "Translation language"), LANGUAGE, NAMES, ru ? 0 : 1);
@@ -494,10 +527,12 @@ public final class VentryChatActions {
 
     private void changeHistory(MakuSettingsActivity page) {
         boolean next = !VentryEdits.enabled(prefs);
+        LinearLayout form = page.content;
         Runnable change = () -> {
-            if (!valid() || !page.accountValid() || next == VentryEdits.enabled(prefs)) return;
+            if (form == null || page.content != form || !valid() || !page.accountValid() || next == VentryEdits.enabled(prefs)) return;
             prefs.edit().putBoolean(VentryEdits.KEY, next).apply();
-            page.refreshV3();
+            TextView summary = form.findViewWithTag("edits-summary");
+            if (summary != null) summary.setText(editSummary(page));
         };
         if (!next) change.run();
         else confirm(tr("Запоминать правки?", "Remember edits?"),

@@ -226,7 +226,7 @@ public final class VentryVault {
         page.action(R.drawable.msg_mask, page.tr("Скрытые пользователи и диалоги", "Hidden users and chats"),
                 () -> { if (available(page)) page.openV3("HIDDEN_DIALOGS"); });
         page.action(R.drawable.msg_secret, page.tr("Локальные папки с PIN", "Local folders with PIN"),
-                () -> { if (available(page)) MakuDialogs.folders(page, account); });
+                () -> { if (available(page)) MakuDialogs.folders(page, account); }).setTag("vault-folders");
         page.label(page.tr("На этом устройстве", "On this device"), true);
         page.label(page.tr("Для доступа нужен PIN, пароль или графический ключ Android. Блокировка действует только в этом приложении. Шифрование Telegram не меняется.",
                 "Set a PIN, password or pattern in Android. The lock applies only in this app and does not change Telegram encryption."), false);

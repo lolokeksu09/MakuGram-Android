@@ -10,13 +10,15 @@ SRC = ROOT / 'src/org/telegram/makugram'
 class DisplayTest(unittest.TestCase):
     def test_short_pages_start_with_controls(self):
         source = (SRC / 'MakuSettingsActivity.java').read_text()
-        design = source.split('private void design(SharedPreferences prefs)', 1)[1].split('private void updates()', 1)[0]
-        updates = source.split('private void updates()', 1)[1].split('private TextView ghostHint', 1)[0]
-        self.assertNotIn('brand(', design + updates)
-        self.assertIn('v3-accent-', design)
-        self.assertLess(updates.index('updateControls();'), updates.index('openSetting("STUDIO",'))
-        self.assertIn('"studio-message-editor"', updates)
-        self.assertIn('"studio-glass-mode"', updates)
+        design = source.split('void themeOptions(SharedPreferences prefs)', 1)[1].split('private void history()', 1)[0]
+        updates = source.split('private void showAbout()', 1)[1].split('void openIssues()', 1)[0]
+        history = source.split('private void history()', 1)[1].split('private TextView ghostHint', 1)[0]
+        self.assertNotIn('brand(', design + history)
+        self.assertIn('studio-accent-', (SRC/'VentryStudio.java').read_text())
+        self.assertLess(updates.index('updateControls();'), updates.index('open(Page.HISTORY)'))
+        self.assertIn('"studio-message-editor"', history)
+        self.assertIn('"studio-glass-mode"', history)
+        self.assertIn('View.GONE', history)
         self.assertIn('setTag("ventry-check-updates")', source)
         self.assertIn('setTag("ventry-brand")', source)
         self.assertNotIn('scroll.setFillViewport(true)', source)

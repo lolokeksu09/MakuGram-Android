@@ -62,14 +62,14 @@ class Probe {
         assert hits.get(0)[1].equals(label) : query + " -> " + hits.get(0)[1];
     }
     public static void main(String[] args) {
-        first("Лента каналов", false, "WORKSPACE", "Channel feed");
-        first("Медиа по размеру", false, "WORKSPACE", "Media by size and date");
+        first("Лента каналов", false, "FEEDS", "Channel feed");
+        first("Медиа по размеру", false, "MEDIA", "Media gallery");
         first("Невидимка по чатам", false, "GHOST", "Ghost by chat");
         first("Порядок вкладок", false, "STUDIO", "Tab order");
         assert "studio-nav-icons".equals(VentrySearch.hits("Значки панели", true).get(0)[2]);
         assert "v32-pin-policy".equals(VentrySearch.hits("Vault PIN", true).get(0)[2]);
-        first("умные папки", false, "WORKSPACE", "Smart folders");
-        first("История версий", false, "SUPPORT", "Version history");
+        first("умные папки", false, "FEEDS", "Smart folders");
+        first("История версий", false, "HISTORY", "Version history");
         first("сброс настроек", false, "BACKUP", "Reset settings");
         first("quick switch", true, "BACKUP", "Переключить набор");
         first("Message gap", true, "STUDIO", "Интервал сообщений");

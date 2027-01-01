@@ -31,11 +31,16 @@ class ReleaseSurface(unittest.TestCase):
         bindings = {'STUDIO': 'VentryStudio', 'BACKUP': 'VentryBackup', 'SUPPORT': 'VentrySupport',
                     'INSIGHTS': 'VentryInsights', 'DOWNLOADS': 'VentryDownloads', 'FOCUS': 'VentryFocus',
                     'CONTEXT': 'MakuSettingsActivity', 'UPDATES': 'MakuSettingsActivity',
-                    'WORKSPACE': 'VentryChatActions'}
+                    'TRANSLATE': 'VentryChatActions', 'MESSAGES': 'VentryChatActions', 'MENU': 'VentryChatActions',
+                    'FEEDS': 'VentryChatActions', 'DESIGN': 'MakuSettingsActivity', 'CLEAN':'MakuSettingsActivity',
+                    'ABOUT': 'MakuSettingsActivity', 'HISTORY':'VentrySupport', 'DIAGNOSTICS':'VentryTools'}
         delegated = {
             ('CONTEXT', 'v33-menu-first'): 'VentryPriority',
-            ('WORKSPACE', 'v32-feed'): 'VentryDiscovery',
-            ('WORKSPACE', 'v32-media'): 'VentryDiscovery',
+            ('FEEDS', 'v32-feed'): 'VentryDiscovery',
+            ('FEEDS', 'v31-subscriptions'): 'VentryDiscovery',
+            ('FIND', 'v31-search'): 'VentryDiscovery',
+            ('MEDIA', 'v32-media'): 'VentryDiscovery',
+            ('VAULT', 'vault-folders'): 'VentryVault',
             ('GHOST', 'v32-ghost-peers'): 'VentryGhostPeers',
             ('VAULT', 'v32-pin-policy'): 'VentryVault',
         }
@@ -48,6 +53,17 @@ class ReleaseSurface(unittest.TestCase):
         for section, tag in targets:
             renderer = delegated.get((section, tag)) or bindings[section]
             source = (SRC / (renderer + '.java')).read_text(encoding='utf-8')
+            if tag == 'v30Work.color.':
+                self.assertIn('host.chatThemes()', source)
+                self.assertIn('VentryChatActions.themesRow(this)', settings)
+                source = (SRC / 'VentryChatActions.java').read_text()
+            if tag == 'v30Work.edits':
+                self.assertIn('setTag(VentryEdits.KEY)', source)
+                self.assertIn('"v30Work.edits"', (SRC / 'VentryEdits.java').read_text())
+                continue
+            if tag == 'studio-accent-0':
+                self.assertIn('"studio-accent-" + id', source)
+                continue
             if (section, tag) in delegated:
                 self.assertIn('.setTag("' + tag + '")', source)
             if tag.startswith('studio-slider-'):
