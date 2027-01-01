@@ -5,7 +5,6 @@ import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.view.Gravity;
 import android.view.animation.DecelerateInterpolator;
@@ -20,14 +19,17 @@ final class VentryToggle extends CheckBox {
     private final int reserve;
     private final int accent;
     private final int offTrack;
+    private final int onThumb, offThumb;
     boolean allowAnimation = true;
     private float progress;
     private ValueAnimator motion;
 
-    VentryToggle(Context context, int accent, int offTrack) {
+    VentryToggle(Context context, int accent, int surface) {
         super(context);
-        this.accent = accent;
-        this.offTrack = offTrack;
+        this.accent = VentryStyle.toggleTrack(surface, accent, true);
+        offTrack = VentryStyle.toggleTrack(surface, accent, false);
+        onThumb = VentryStyle.toggleThumb(this.accent);
+        offThumb = VentryStyle.toggleThumb(offTrack);
         density = getResources().getDisplayMetrics().density;
         reserve = Math.round(56 * density); // 44 dp track and 12 dp text gap
         setButtonDrawable(null);
@@ -104,7 +106,7 @@ final class VentryToggle extends CheckBox {
         canvas.drawRoundRect(x, y - radius, x + 44 * density, y + radius, radius, radius, paint);
         paint.setColor(0x23041a40);
         canvas.drawCircle(center, y + density, thumb, paint);
-        paint.setColor(Color.WHITE);
+        paint.setColor(progress < .5f ? offThumb : onThumb);
         canvas.drawCircle(center, y, thumb, paint);
     }
 }

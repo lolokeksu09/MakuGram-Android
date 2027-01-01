@@ -80,6 +80,9 @@ final class VentrySupport {
     }
 
     static void recentHistory(MakuSettingsActivity page) {
+        page.label(page.tr("3.6 · Приватность и стабильность", "3.6 · Privacy and stability"), true).setTag("v36-version");
+        page.label(page.tr("Исправлены история чтения, поиск настроек и разбор сумм. Напоминания привязаны к аккаунту. В уведомлениях можно проверить фоновое соединение Telegram. Для карт больше не нужны сервисы Google.",
+                "Fixed reading history, settings search and amount detection. Reminders belong to one account. Check the Telegram background connection in Notifications. Maps no longer require Google Play services."), false);
         page.label(page.tr("3.5 · Профили и цвета чатов", "3.5 · Profiles and chat colors"), true).setTag("v35-version");
         page.label(page.tr("В «Копиях и профилях» можно выбрать готовый профиль и отменить недавние изменения. В «Производительности» есть проверка конфликтов. В Studio для каждого чата можно раздельно настроить цвета входящих и исходящих сообщений.",
                 "Choose a preset or undo recent changes in Backups and profiles. Check for conflicts in Performance. Studio can now set incoming and outgoing colors separately for each chat."), false);

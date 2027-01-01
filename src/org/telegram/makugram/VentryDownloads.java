@@ -22,6 +22,7 @@ import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
@@ -61,9 +62,15 @@ final class VentryDownloads {
     }
     private String tr(String ru, String en) { return host.tr(ru, en); }
     private String size(long bytes) { return Formatter.formatShortFileSize(context, bytes); }
-    private boolean current() {
+    private android.widget.CheckBox wifi;
+    private final HashMap<String, Long> tracked = new HashMap<>();
+
+    private boolean attached() {
         return host.accountValid() && UserConfig.selectedAccount == account && host.content != null
-                && files.getParent() == host.content && !MakuSettings.streamerForAccount(context, account);
+                && files.getParent() == host.content;
+    }
+    private boolean current() {
+        return attached() && !MakuSettings.streamerForAccount(context, account);
     }
     int render() {
         host.label(tr("Скорость загрузки", "Download speed"), true);
@@ -94,10 +101,15 @@ final class VentryDownloads {
         host.action(R.drawable.msg_settings, tr("Управление кешем", "Manage cache"), () -> open(new CacheControlActivity())).setTag("downloads-cache");
         host.fold(analysis, "downloads-storage", tr("Файлы и кеш", "Files and cache"));
         int network = host.content.getChildCount();
-        host.toggle(tr("Продолжать только по Wi-Fi или кабелю", "Resume only on Wi-Fi or Ethernet"), wifiOnly())
-                .setOnCheckedChangeListener((view, on) -> {
-                    if (ready()) MakuSettings.prefs(context, host.userId).edit().putBoolean(WIFI, on).apply();
-                });
+        wifi = host.toggle(tr("Продолжать только по Wi-Fi или кабелю", "Resume only on Wi-Fi or Ethernet"), wifiOnly());
+        wifi.setOnCheckedChangeListener((view, on) -> {
+            // This preference does not expose file information, even in streamer mode.
+            if (attached() && !host.isPaused() && host.getParentActivity() != null && on != wifiOnly()) {
+                MakuSettings.prefs(context, host.userId).edit().putBoolean(WIFI, on).apply();
+            }
+            boolean saved = wifiOnly();
+            if (view.isChecked() != saved) view.setChecked(saved);
+        });
         host.label(tr("Ограничение действует при запуске из этого раздела. Текущие загрузки продолжатся при смене сети.",
                 "Applies when starting here. Ongoing transfers continue if your connection changes."), false);
         host.button(tr("Лимиты автозагрузки по сети", "Auto-download limits by network"), () -> {
@@ -202,6 +214,8 @@ final class VentryDownloads {
 
     void clear() {
         transferring = false;
+        tracked.clear();
+        metrics = new VentryMetrics();
         cancelScan();
         queue.clear();
         recent.clear();
@@ -212,7 +226,9 @@ final class VentryDownloads {
         empty.setText("");
     }
     void restart() {
+        tracked.clear();
         metrics = new VentryMetrics();
+        if (attached()) wifi.setChecked(wifiOnly());
         if (budget != null) budget.setText(budgetTitle());
     }
     private boolean allowed(MessageObject m) {
@@ -227,13 +243,40 @@ final class VentryDownloads {
     private static void set(TextView text, String value) {
         if (!value.contentEquals(text.getText())) text.setText(value);
     }
+    // Only track eligible files from this page and account. Queue notifications
+    // let short transfers contribute even if they finish before the next UI tick.
+    void event(int id, Object[] args) {
+        if (id == NotificationCenter.onDownloadingFilesChanged) {
+            if (!current()) return;
+            for (MessageObject m : controller.downloadingFiles) {
+                if (m == null || m.getDocument() == null) continue;
+                String key = m.getFileName();
+                if (TextUtils.isEmpty(key) || tracked.containsKey(key) || !loader.isLoadingFile(key)
+                        || !allowed(m) || !matches(m,true)) continue;
+                tracked.put(key, m.getSize());
+                long[] progress = ImageLoader.getInstance().getFileProgressSizes(key);
+                if (progress != null && progress.length > 0) metrics.progress(key, progress[0], false);
+            }
+            return;
+        }
+        if (args.length == 0 || !(args[0] instanceof String key) || !tracked.containsKey(key)) return;
+        if (id == NotificationCenter.fileLoadProgressChanged && args.length > 1 && args[1] instanceof Number bytes) {
+            metrics.progress(key, bytes.longValue(), false);
+        } else if (id == NotificationCenter.fileLoaded) {
+            metrics.progress(key, tracked.remove(key), true);
+        } else if (id == NotificationCenter.fileLoadFailed) {
+            tracked.remove(key);
+            metrics.progress(key, 0, true);
+        }
+    }
+
     void refresh() {
         if (!current()) {
             clear();
             empty.setText(tr("Список скрыт в режиме стримера", "List hidden in streamer mode"));
             return;
         }
-        queue.clear(); recent.clear();
+        queue.clear(); recent.clear(); tracked.clear();
         int active = 0;
         long bytes = 0;
         HashMap<String, Long> counters = new HashMap<>();
@@ -242,6 +285,7 @@ final class VentryDownloads {
             String key = m.getFileName();
             if (TextUtils.isEmpty(key) || !loader.isLoadingFile(key)) continue;
             active++;
+            tracked.put(key, m.getSize());
             long[] p = ImageLoader.getInstance().getFileProgressSizes(key);
             if (p != null && p.length > 0) counters.put(key, p[0]);
         }
@@ -251,6 +295,7 @@ final class VentryDownloads {
         }
         transferring = active > 0;
         long rate = metrics.bytesPerSecond(SystemClock.elapsedRealtime(), counters);
+        if (active > 0 && counters.isEmpty() && rate == 0) rate = -1;
         set(speed, rate < 0 && active != 0 ? tr("Измерение…", "Measuring…") : size(Math.max(0, rate)) + tr("/с", "/s"));
         set(totals, tr("Активно ", "Active ") + active + tr("  ·  На паузе ", "  ·  Paused ") + (queue.size() - active)
                 + tr("\nНедавние файлы ", "\nRecent files ") + recent.size() + "  ·  " + size(bytes));

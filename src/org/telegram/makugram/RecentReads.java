@@ -22,6 +22,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 
 public final class RecentReads {
+    static final int PREVIEW_LIMIT = 240;
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private static final ExecutorService previews = Executors.newSingleThreadExecutor();
     private static final Map<Long,Long> previousChannel = new ConcurrentHashMap<>();
@@ -49,9 +50,18 @@ public final class RecentReads {
         }
         return db;
     }
-    static void prune(long owner,int hours) {
+    private static void prune(long owner) {
+        // Read the latest setting on the serial database queue, even when recording is off.
+        int hours=HiddenStore.prefs(ApplicationLoader.applicationContext,owner).getInt("recentReadPostsRetentionHours",168);
         db().execSQL("DELETE FROM reads WHERE owner=? AND (viewed<? OR rowid IN (SELECT rowid FROM reads WHERE owner=? ORDER BY viewed DESC,rowid DESC LIMIT -1 OFFSET 2000))",
                 new Object[]{owner,System.currentTimeMillis()-PortPolicy.hours(hours)*3600000L,owner});
+    }
+    public static void enforceRetention(long owner) {
+        if (owner<=0) return;
+        worker.execute(()->{
+            try { if (hasDatabase()) prune(owner); }
+            catch (RuntimeException error) { FileLog.e(error); }
+        });
     }
     private static final Map<String,Long> seen=Collections.synchronizedMap(new LinkedHashMap<>());
     private static boolean allowed(int a,long user,long did) {
@@ -77,11 +87,11 @@ public final class RecentReads {
                 && !MakuSettings.hideOrdinaryHistoryMessage(c,a,true,msg)
                 && !MakuSettings.hideSearchSpam(MakuSettings.searchFilter(c,user),a,msg);
     }
-    private static String preview(MessageObject msg) {
+    private static String preview(MessageObject msg,boolean display) {
         String raw=msg.messageOwner.message;
         if (raw!=null && !raw.trim().isEmpty()) {
-            int end=raw.offsetByCodePoints(0,Math.min(900,raw.codePointCount(0,raw.length())));
-            return raw.substring(0,end).replace('\r',' ').replace('\n',' ')+(end<raw.length()?"…":"");
+            int end=raw.offsetByCodePoints(0,Math.min(PREVIEW_LIMIT,raw.codePointCount(0,raw.length())));
+            return raw.substring(0,end).replace('\r',' ').replace('\n',' ')+(display && end<raw.length()?"…":"");
         }
         if (msg.isVideo()) return Port120.tr("Видео","Video");
         if (msg.isPhoto()) return Port120.tr("Фото","Photo");
@@ -119,14 +129,13 @@ public final class RecentReads {
             seen.put(key,now);
         }
         previousChannel.put(user,did);
-        String label=preview(post);
-        int hours=MakuSettings.prefs(ApplicationLoader.applicationContext,user).getInt("recentReadPostsRetentionHours",168);
+        String label=preview(post,false);
         worker.execute(()->{
             try {
                 if(channel(a,user,did)==null || !Long.valueOf(now).equals(seen.get(key))
                         || post.deleted || post.messageOwner==null || post.messageOwner.noforwards) return;
                 db().execSQL("INSERT OR REPLACE INTO reads VALUES(?,?,?,?,?)",new Object[]{user,did,id,now,label});
-                prune(user,hours);
+                prune(user);
             } catch (RuntimeException error) { FileLog.e(error); }
         });
     }
@@ -213,7 +222,7 @@ public final class RecentReads {
                     AndroidUtilities.runOnUIThread(()->{
                         if (bound!=row || !valid.getAsBoolean() || channel(a,user,row.peer)==null
                                 || !eligible(a,user,row.peer,msg)) return;
-                        label.setText(header+preview(msg));
+                        label.setText(header+preview(msg,true));
                         TLRPC.Photo photo=msg.isPhoto()?msg.getPhoto():null;
                         TLRPC.Document video=msg.isVideo()?msg.getDocument():null;
                         ArrayList<TLRPC.PhotoSize> sizes=photo!=null?photo.sizes:video!=null?video.thumbs:null;
@@ -246,7 +255,6 @@ public final class RecentReads {
             Toast.makeText(c,Port120.tr("Включите историю и выключите режим стримера","Enable history and disable streamer mode"),Toast.LENGTH_LONG).show();
             return;
         }
-        int hours=MakuSettings.prefs(c,user).getInt("recentReadPostsRetentionHours",168);
         long token=invalidate(user);
         java.util.function.BooleanSupplier live=()->token==revision(user) && parent.getParentActivity()==c
                 && parent.getCurrentAccount()==a && !parent.isPaused() && UserConfig.selectedAccount==a
@@ -255,7 +263,7 @@ public final class RecentReads {
         worker.execute(()->{
             ArrayList<Row> rows=new ArrayList<>();
             try {
-                prune(user,hours);
+                prune(user);
                 try(Cursor cur=db().rawQuery("SELECT peer,mid,viewed,preview FROM reads WHERE owner=? ORDER BY viewed DESC,rowid DESC LIMIT 2000",new String[]{""+user})){
                     while(cur.moveToNext()){
                         Row r=new Row(); r.peer=cur.getLong(0);r.id=cur.getInt(1);r.date=cur.getLong(2);r.label=cur.getString(3);rows.add(r);

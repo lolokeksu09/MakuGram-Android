@@ -8,16 +8,25 @@ import android.content.IntentFilter;
 import android.os.Build;
 import android.os.PowerManager;
 
-/** Only an attached chat wallpaper in auto mode needs these events. No worker or polling. */
+/** Main-thread subscriptions share one Android receiver and thermal callback. */
 final class VentryPowerWatch extends BroadcastReceiver {
+    private static final java.util.LinkedHashSet<VentryPowerWatch> active = new java.util.LinkedHashSet<>();
+    private static VentryPowerWatch source;
     private final Context context;
     private Runnable callback;
     private boolean registered;
     private Runnable stopThermal;
 
     VentryPowerWatch(Context context, Runnable callback) {
-        this.context = context;
+        this.context = context.getApplicationContext();
         this.callback = callback;
+        active.add(this);
+        if (source != null) return;
+        source = this;
+        register();
+    }
+
+    private void register() {
         IntentFilter filter = new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         try {
             if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(this, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -34,7 +43,10 @@ final class VentryPowerWatch extends BroadcastReceiver {
     }
 
     private void changed() {
-        if (callback != null) callback.run();
+        if (source != this) return;
+        for (VentryPowerWatch client : active.toArray(new VentryPowerWatch[0])) {
+            if (client.callback != null) client.callback.run();
+        }
     }
 
     @Override public void onReceive(Context context, Intent intent) {
@@ -43,6 +55,13 @@ final class VentryPowerWatch extends BroadcastReceiver {
 
     void close() {
         callback = null;
+        if (!active.remove(this) || !active.isEmpty()) return;
+        VentryPowerWatch last = source;
+        source = null;
+        last.unregister();
+    }
+
+    private void unregister() {
         if (registered) {
             registered = false;
             try { context.unregisterReceiver(this); }

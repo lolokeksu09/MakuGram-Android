@@ -15,7 +15,7 @@ import java.util.Map;
 
 /** Page-scoped measurements. No data or file identifiers survive the page. */
 final class VentryMetrics {
-    private Map<String, Long> previous = new HashMap<>();
+    private final Map<String, Long> previous = new HashMap<>();
     private long lastTime = -1;
     private static final int WINDOW = 120;
     private final long[] nanos = new long[WINDOW];
@@ -23,18 +23,32 @@ final class VentryMetrics {
     private long total;
     private int count, slow, index;
 
+    private long transferred;
+    private boolean comparable;
+
+    // File progress is cumulative and may begin at a resumed offset. Never count that
+    // initial offset, or treat a file that has already left the queue as a zero sample.
+    void progress(String key, long bytes, boolean finished) {
+        if (bytes < 0) return;
+        Long before = finished ? previous.remove(key) : previous.put(key, bytes);
+        if (before != null && bytes >= before) {
+            transferred += bytes - before;
+            comparable = true;
+        }
+    }
+
     long bytesPerSecond(long nowMs, Map<String, Long> current) {
         long elapsed = nowMs - lastTime;
-        long bytes = 0;
         for (Map.Entry<String, Long> entry : current.entrySet()) {
-            Long before = previous.get(entry.getKey());
-            long value = entry.getValue();
-            if (before != null && before >= 0 && value > before) bytes += value - before;
+            progress(entry.getKey(), entry.getValue(), false);
         }
-        boolean valid = lastTime >= 0 && elapsed > 0;
-        previous = new HashMap<>(current);
+        boolean valid = lastTime >= 0 && elapsed > 0 && (comparable || current.isEmpty());
+        long rate = valid ? Math.round(transferred * 1000d / elapsed) : -1;
+        previous.keySet().retainAll(current.keySet());
         lastTime = nowMs;
-        return valid ? Math.round(bytes * 1000d / elapsed) : -1;
+        transferred = 0;
+        comparable = false;
+        return rate;
     }
 
     /** A manual, read-only scan of known downloaded files. No directory walks, no paths in the result. */

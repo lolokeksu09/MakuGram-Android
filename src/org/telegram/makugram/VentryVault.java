@@ -216,7 +216,7 @@ public final class VentryVault {
         page.action(R.drawable.outline_header_lock_24, page.tr("Открыть кодом устройства", "Use device screen lock"),
                 () -> start(page, false, false));
         page.action(R.drawable.msg_secret, page.tr("Выбрать защищённые чаты", "Choose protected chats"),
-                () -> start(page, biometric, true));
+                () -> start(page, biometric, true)).setTag("vault-choose");
         page.label(VentryVaultPin.enabled(MakuSettings.prefs(page.content.getContext(), page.userId))
                 ? page.tr("Дополнительный PIN включён. Для изменения откройте хранилище и нажмите «PIN».",
                         "Additional PIN is on. Open the vault and tap PIN to change it.")

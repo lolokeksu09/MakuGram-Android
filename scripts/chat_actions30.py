@@ -192,8 +192,8 @@ def chat(source):
 def controller(source):
     anchor = '                org.telegram.makugram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);'
     source = once(source, anchor, anchor + '\n' + anchor.replace('org.telegram.makugram.RecentReads', TOOLS))
-    anchor = '        org.telegram.makugram.RecentReads.clear(getUserConfig().getClientUserId());'
-    return once(source, anchor, anchor + '\n        ' + TOOLS + '.logout(getUserConfig().getClientUserId());')
+    anchor = '        org.telegram.makugram.RecentReads.clear(logoutOwner);'
+    return once(source, anchor, anchor + '\n        ' + TOOLS + '.logout(logoutOwner);')
 
 
 def apply(root):

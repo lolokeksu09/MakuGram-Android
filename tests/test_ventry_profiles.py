@@ -13,10 +13,12 @@ class VentryProfilesTest(unittest.TestCase):
             folder = Path(work)
             for name in ('VentryProfiles', 'DesktopOptions'):
                 src = (SRC / (name + '.java')).read_text()
-                if name == 'VentryProfiles':
-                    src = src[:src.index('    private static void report(')] + '}'
                 java = '\n'.join(line for line in src.splitlines()
                                  if not line.startswith(('import org.telegram.', 'import android.', 'package ')))
+                java = (java.replace('android.app.AlertDialog', 'AlertDialog').replace('android.view.View', 'View')
+                        .replace('android.R.string.cancel', '0').replace('org.telegram.messenger.SharedConfig', 'SharedConfig')
+                        .replace('android.text.format.DateFormat.getTimeFormat(host.content.getContext())',
+                                 'java.text.DateFormat.getTimeInstance()'))
                 (folder / (name + '.java')).write_text(java)
             (folder / 'Probe.java').write_text(FIXTURE)
             subprocess.run(['javac', '--release', '17', '-d', work, 'Probe.java',
@@ -27,6 +29,28 @@ class VentryProfilesTest(unittest.TestCase):
 FIXTURE = """
 import java.util.*;
 class Context {}
+class View {Context getContext(){return ApplicationLoader.applicationContext;}}
+class SharedConfig {static boolean appLocked,isWaitingForPasscodeEnter;}
+class Toast {
+    static int LENGTH_SHORT=0,LENGTH_LONG=1;
+    static Toast makeText(Context c,String label,int time){return new Toast();}
+    void show(){}
+}
+class AlertDialog {
+    interface Action {void click(AlertDialog dialog,int choice);}
+    Action choices,confirm;
+    String message;
+    static class Builder {
+        AlertDialog d=new AlertDialog();
+        Builder(Context c){}
+        Builder setTitle(String s){return this;}
+        Builder setMessage(String s){d.message=s;return this;}
+        Builder setNegativeButton(int id,Action a){assert a==null;return this;}
+        Builder setPositiveButton(String label,Action a){d.confirm=a;return this;}
+        Builder setItems(String[] labels,Action a){d.choices=a;return this;}
+        AlertDialog create(){return d;}
+    }
+}
 class ApplicationLoader { static Context applicationContext=new Context(); }
 class UserConfig { static int selectedAccount=0; static final int MAX_ACCOUNT_COUNT=2; }
 class SharedPreferences {
@@ -48,7 +72,17 @@ class SharedPreferences {
 }
 class MakuSettingsActivity{
     int getCurrentAccount(){return 0;}
-    Object content=new Object();
+    View content=new View();
+    Map<String,Runnable> buttons=new HashMap<>();
+    AlertDialog dialog;
+    String tr(String ru,String en){return en;}
+    void label(String s,boolean bold){}
+    void button(String s,Runnable action){buttons.put(s,action);}
+    boolean isPaused(){return false;}
+    Context getParentActivity(){return content.getContext();}
+    void showDialog(AlertDialog d){dialog=d;}
+    void openV3(String key){throw new AssertionError();}
+    void refreshV3(){}
     long userId=101;
     boolean accountValid(){return true;}
     int refresh;
@@ -94,8 +128,40 @@ public class Probe {
         assert AndroidUtilities.posted.size()==1;
         AndroidUtilities.drain();
     }
+    static void confirmExit(SharedPreferences p){
+        for(boolean quick:new boolean[]{false,true})for(boolean normal:new boolean[]{false,true}){
+            p.data.clear();
+            assert preset("streamer") && timer(15);
+            MakuSettingsActivity ui=new MakuSettingsActivity();
+            Map<String,Object> before=new HashMap<>(p.data);
+            int notices=NotificationsController.changes;
+            Runnable tap;
+            if(quick){
+                VentryProfiles.quick(ui);
+                tap=()->{ui.buttons.get("Switch privacy mode").run();ui.dialog.choices.click(ui.dialog,normal?2:0);};
+            }else{
+                VentryProfiles.render(ui);
+                tap=ui.buttons.get(normal?"Normal":"Private");
+            }
+            tap.run();
+            assert ui.dialog.message.contains("Masking") && ui.dialog.message.contains("timer");
+            ui.dialog=null; // user cancels
+            assert p.data.equals(before) && NotificationsController.changes==notices;
+            tap.run();
+            UserConfig.selectedAccount=1;
+            ui.dialog.confirm.click(ui.dialog,0);
+            assert p.data.equals(before) && NotificationsController.changes==notices;
+            UserConfig.selectedAccount=0;
+            tap.run();
+            ui.dialog.confirm.click(ui.dialog,0);
+            assert !p.getBoolean("streamerMode",true) && VentryProfiles.deadline(0,101)==0;
+            assert NotificationsController.changes==notices+1;
+        }
+        p.data.clear();
+    }
     public static void main(String[] args) {
         SharedPreferences p=MakuSettings.a;
+        confirmExit(p);
         assert !VentryProfiles.timer(1,202,15) && !VentryProfiles.apply(0,202,"streamer");
         assert !timer(-1) && !timer(55) && !preset("new") && p.data.isEmpty();
         MakuSettingsActivity ui=new MakuSettingsActivity();

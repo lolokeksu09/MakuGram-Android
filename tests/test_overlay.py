@@ -1049,7 +1049,7 @@ class StreamerNotificationOverlayTest(unittest.TestCase):
         from apply_overlay import STREAMER_NOTIFICATION_REPLACEMENTS, patch_streamer_notifications
         fixture = '\n\n'.join(old for old, _ in STREAMER_NOTIFICATION_REPLACEMENTS)
         result = patch_streamer_notifications(fixture)
-        self.assertIn('getUserConfig().getClientUserId()', result)
+        self.assertIn('MakuSettings.maskAccount(ApplicationLoader.applicationContext, UserConfig.selectedAccount, currentAccount)', result)
         self.assertIn('makuPostStreamerNotification(mainNotification, isSilent);\n            return;', result)
         self.assertLess(result.index('makuPostStreamerNotification(mainNotification, isSilent);'), result.index('if (Build.VERSION.SDK_INT <= 19)'))
         for bad in ('', fixture + '\n' + STREAMER_NOTIFICATION_REPLACEMENTS[0][0], result):
@@ -1128,12 +1128,12 @@ class AboutPageSourceTest(unittest.TestCase):
         self.assertEqual(about.count('action(R.drawable.'), 10)
         about += history
         for url in ('https://www.gnu.org/licenses/gpl-3.0.html',
-                    'https://github.com/TelegramMessenger/Telegram-Android',
-                    'https://github.com/lolokeksu09/MakuGram-Android',
+                    'https://github.com/TelegramMessenger/Telegram-Android/tree/6121048fa20114a8a44534ffad0758a5587be63d',
                     'https://github.com/lolokeksu09/MakuGram-Android/issues/new',
                     'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/docs/PRIVACY.md',
                     'https://github.com/lolokeksu09/MakuGram-Android/blob/port/026-forward-without-author/CHANGELOG.md'):
             self.assertEqual(about.count('openAboutLink("' + url + '")'), 1)
+        self.assertEqual(about.count('openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/tree/" + VentrySource.REVISION)'), 1)
         self.assertIn('openAboutLink("https://4pda.to/forum/")', about)
         general, credits = about.split('private void showCredits()', 1)
         self.assertIn('open(Page.CREDITS)', general)

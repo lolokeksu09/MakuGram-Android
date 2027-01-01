@@ -339,16 +339,16 @@ def _search(source):
 
 def _notifications(source):
     # Work on local projections. Never mark Telegram messages read when the user hides a folder.
-    anchor = 'final ArrayList<MessageObject> makuVisible = new ArrayList<>(messageObjects);'
-    source = _replace(source, anchor, anchor+f'''
-            final java.util.Set<String> makuPrivate = {CLASS}.secretIds(currentAccount);
-            if (!makuPrivate.isEmpty()) makuVisible.removeIf(m -> m != null && makuPrivate.contains(Long.toString(m.getDialogId())));''')
     a = source.index('    public void processLoadedUnreadMessages(')
     b = source.index('            int pushDialogsCount = pushDialogs.size();', a)
     section = source[a:b]
+    section = _replace(section, 'pushDialogs.clear();', '''pushDialogs.clear();
+            final java.util.function.Predicate<MessageObject> makuExcluded =
+                    org.telegram.makugram.MakuSettings.notificationFilter(currentAccount);''')
+    for line in ('MessageObject messageObject = new MessageObject(currentAccount, message, false, false);',
+                 'MessageObject messageObject = push.get(a);'):
+        section = _replace(section, line, line+'\n                    if (makuExcluded.test(messageObject)) continue;')
     for line, did in (
-        ('MessageObject messageObject = new MessageObject(currentAccount, message, false, false);','messageObject.getDialogId()'),
-        ('MessageObject messageObject = push.get(a);','messageObject.getDialogId()'),
         ('long dialog_id = dialogs.keyAt(a);','dialog_id'),
         ('long dialogId = notification.dialogId;','dialogId'),
     ):
@@ -357,10 +357,8 @@ def _notifications(source):
     marker = '    private void showOrUpdateNotification(boolean notifyAboutLast) {'
     source = _replace(source, marker, f'''
     private ArrayList<MessageObject> makuPublicPushes() {{
-        java.util.Set<String> excluded = {CLASS}.secretIds(currentAccount);
-        if (excluded.isEmpty()) return pushMessages;
         ArrayList<MessageObject> rows = new ArrayList<>(pushMessages);
-        rows.removeIf(m -> m != null && excluded.contains(Long.toString(m.getDialogId())));
+        rows.removeIf(org.telegram.makugram.MakuSettings.notificationFilter(currentAccount));
         return rows;
     }}
 

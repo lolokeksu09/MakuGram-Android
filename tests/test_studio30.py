@@ -81,7 +81,22 @@ class Bubble {
 CHECK = r"""
         SharedPreferences p = MakuSettings.settings;
         VentryStudioData data = VentryStudioData.defaults(5, 0);
-        assert parse(new String(data.encode(), US_ASCII)).legacy;
+        String oldTheme = "VentryGram Theme 1\npreset=5\naccent=0\nradius=20\nopacity=64\navatar=54\nmotion=110\n";
+        assert parse(oldTheme).legacy;
+        for (int target=0; target<=2; target++) {
+            VentryStudioData old = parse(oldTheme);
+            old.preparePreview(target);
+            assert old.density == target;
+            for (int source=0; source<=2; source++) for (int shape=0;shape<=2;shape++) {
+                VentryStudioData original = data.copy();
+                original.density = source;
+                original.shape = shape;
+                VentryStudioData imported = parse(new String(original.encode(), US_ASCII));
+                imported.preparePreview(target);
+                assert !imported.legacy && imported.matches(original);
+                assert imported.copy().density == source;
+            }
+        }
         data.hex = 0xffc000;
         data.density = 2;
         data.shape = 1;

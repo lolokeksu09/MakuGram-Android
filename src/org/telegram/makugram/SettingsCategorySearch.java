@@ -121,9 +121,34 @@ public final class SettingsCategorySearch {
                     && token.charAt(i+1) == text.charAt(start+i) && near(token, i+2, text, start+i+2, end);
     }
 
-    private static int typo(String text, String token) {
+    // Build word offsets once for the static settings index. A candidate for a
+    // five-letter query cannot be shorter than four letters. Do not retain user input.
+    static int[] words(String text) {
+        if (text.length() > 65535) return null;
+        int[] ranges = new int[text.length()/5 + 1];
+        int start = 0, count = 0;
+        for (int i = 0; i <= text.length(); i++) {
+            if (i < text.length() && Character.isLetterOrDigit(text.charAt(i))) continue;
+            if (i-start >= 4) ranges[count++] = start << 16 | i;
+            start = i+1;
+        }
+        return java.util.Arrays.copyOf(ranges, count);
+    }
+
+    private static int typo(String text, String token, int[] words) {
         if (token == null || token.length() < 5 || token.length() > 48) return -1;
         int start = 0, rank = -1;
+        if (words != null) {
+            for (int pair : words) {
+                start = pair >>> 16;
+                int end = pair & 65535;
+                if (Math.abs(end-start-token.length()) > 2) continue;
+                if (near(token, 0, text, start, end)) return 3;
+                if (rank == -1 && second(token, text, start, end)) rank = 4;
+            }
+            return rank;
+        }
+        // Dynamic rows use the same matcher without retaining a second index.
         for (int i = 0; i <= text.length(); i++) {
             if (i < text.length() && Character.isLetterOrDigit(text.charAt(i))) continue;
             if (near(token, 0, text, start, i)) return 3;
@@ -146,7 +171,9 @@ public final class SettingsCategorySearch {
         }
 
         // Category words may refine a hit, but at least one token must match the setting.
-        int rank(String label, String category) {
+        int rank(String label, String category) { return rank(label, category, null); }
+
+        int rank(String label, String category, int[] words) {
             if (tokens.length == 0) return -1;
             int rank = 0;
             boolean found = false;
@@ -161,8 +188,8 @@ public final class SettingsCategorySearch {
                 } else if (category != null && (category.contains(token) || (layout != null && category.contains(layout)))) {
                     rank = Math.max(rank, 2);
                 } else {
-                    int distance = typo(label, token);
-                    if (distance == -1) distance = typo(label, layout);
+                    int distance = typo(label, token, words);
+                    if (distance == -1) distance = typo(label, layout, words);
                     if (distance == -1) return -1;
                     found = true;
                     rank = Math.max(rank, distance);

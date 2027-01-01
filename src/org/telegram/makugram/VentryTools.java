@@ -77,6 +77,8 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     private static int sampledAccount = -1;
     public static void switchedTo(int account) {
         leaveWindow();
+        for (VentryPowerWatch watch : screens.values()) watch.close();
+        screens.clear();
         VentryBackup.forget();
         lastCapture = null;
         sessionAccount = -1;
@@ -134,6 +136,31 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             PowerManager pm = power(context);
             return VentryMetrics.lite(false, true, pm != null && pm.isPowerSaveMode(), thermal(pm));
         } catch (ClassCastException invalid) { return false; }
+    }
+
+    // A resumed screen needs an observer even if its wallpaper was skipped at entry.
+    private static final java.util.Map<BaseFragment, VentryPowerWatch> screens = new java.util.IdentityHashMap<>();
+
+    public static void stopWatching(BaseFragment page) {
+        VentryPowerWatch old = screens.remove(page);
+        if (old != null) old.close();
+    }
+
+    public static void watchScreen(BaseFragment page, boolean wallpaper, View... lists) {
+        stopWatching(page);
+        int account = page.getCurrentAccount();
+        long owner = Port120.owner(account);
+        if (!watchPower(account) || owner <= 0 ||
+                (!wallpaper && (Build.VERSION.SDK_INT < 35 || !Port120.flag(account, FAST, false)))) return;
+        screens.put(page, new VentryPowerWatch(ApplicationLoader.applicationContext, () -> {
+            if (page.isPaused() || page.getParentActivity() == null || page.getCurrentAccount() != account
+                    || UserConfig.selectedAccount != account || Port120.owner(account) != owner) return;
+            nextSample = 0;
+            for (View list : lists) rate(list, account);
+            if (wallpaper && page instanceof org.telegram.ui.ChatActivity chat && !lite(account)) {
+                LiveWallpaper.attach(chat);
+            }
+        }));
     }
 
     /** Per-view preference only. Restores the original value and never forces a display mode. */
@@ -202,6 +229,9 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         if (visibility != VISIBLE) stop();
         else if (!host.isPaused() && isAttachedToWindow()) start();
     }
+    private static final int[] transferEvents = {NotificationCenter.fileLoadProgressChanged,
+            NotificationCenter.fileLoaded, NotificationCenter.fileLoadFailed, NotificationCenter.onDownloadingFilesChanged};
+
     private void start() {
         if (running || !current() || !isAttachedToWindow() || getWindowVisibility() != VISIBLE) return;
         running = true;
@@ -214,9 +244,13 @@ public final class VentryTools extends View implements Runnable, NotificationCen
                 catch (RuntimeException unavailable) { probe = null; }
             }
         }
-        if (downloads != null) downloads.restart();
+        if (downloads != null) {
+            downloads.restart();
+            for (int id : transferEvents) NotificationCenter.getInstance(account).addObserver(this,id);
+        }
         if (policy != null) {
             // The options screen is static. Power Saver and thermal changes already have callbacks.
+            syncOptions();
             watchPolicy();
             refreshConflicts();
             refresh();
@@ -247,7 +281,10 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.fileUploadFailed);
             if (probe != null) { probe.close(); probe = null; }
         }
-        if (downloads != null) downloads.clear();
+        if (downloads != null) {
+            for (int id : transferEvents) NotificationCenter.getInstance(account).removeObserver(this,id);
+            downloads.clear();
+        }
     }
     @Override public void run() {
         if (!running || !current() || host.isPaused() || !isAttachedToWindow() || getWindowVisibility() != VISIBLE) {
@@ -259,8 +296,24 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     }
     @Override public void didReceivedNotification(int id, int slot, Object... args) {
         if (!running || slot != account || !current()) return;
+        if (downloads != null) { downloads.event(id,args); return; }
         if (id == NotificationCenter.fileLoadFailed && args.length > 1 && Integer.valueOf(1).equals(args[1])) return;
         errors++;
+    }
+
+    private boolean syncingOptions;
+
+    private void syncOptions() {
+        SharedPreferences prefs = MakuSettings.prefs(getContext(), host.userId);
+        syncingOptions = true;
+        try {
+            for (String key : new String[]{MANUAL, AUTO, FAST}) {
+                CheckBox view = host.content.findViewWithTag(key);
+                if (view != null) view.setChecked(prefs.getBoolean(key, false));
+            }
+        } finally {
+            syncingOptions = false;
+        }
     }
 
     private void option(String key, String ru, String en) {
@@ -268,7 +321,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         CheckBox option = host.toggle(tr(ru, en), prefs.getBoolean(key, false));
         option.setTag(key);
         option.setOnCheckedChangeListener((box, on) -> {
-            if (!current()) return;
+            if (syncingOptions || !current()) return;
             prefs.edit().putBoolean(key, on).apply();
             watchPolicy();
             refreshConflicts();
@@ -304,7 +357,14 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             java.util.List<Runnable> links = new java.util.ArrayList<>();
             if ((flags & 1) != 0) {
                 rows.add(tr("Облегчённый режим отключает высокую частоту", "Lite mode overrides high refresh"));
-                links.add(() -> host.openSetting("PERFORMANCE", tr("Облегчённый режим","Lite mode"), MANUAL));
+                links.add(() -> {
+                    View toggle = host.content.findViewWithTag(MANUAL);
+                    if (toggle != null) toggle.post(() -> {
+                        if (!current() || host.isPaused() || !toggle.isAttachedToWindow()) return;
+                        toggle.requestRectangleOnScreen(new android.graphics.Rect(0,0,toggle.getWidth(),toggle.getHeight()));
+                        toggle.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+                    });
+                });
             }
             if ((flags & 2) != 0) {
                 rows.add(tr("Включённый ярлык архива скрыт в Studio", "Studio hides the enabled archive shortcut"));

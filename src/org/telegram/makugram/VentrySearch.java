@@ -9,6 +9,7 @@ final class VentrySearch {
     private VentrySearch() {}
 
     private static final class Entry {
+        final int[] words;
         final String page, ru, en, exactRu, exactEn, label, category, target, displayRu, displayEn;
 
         Entry(String page, String ru, String en) {
@@ -22,15 +23,15 @@ final class VentrySearch {
             this.en = en;
             exactRu = SettingsCategorySearch.normalize(ru);
             exactEn = SettingsCategorySearch.normalize(en);
-            displayRu = display(page, ru, true);
-            displayEn = display(page, en, false);
+            displayRu = display(page, target, ru, true);
+            displayEn = display(page, target, en, false);
             String variants = target == null ? "" : switch (target) {
                 case "v30Work.color." -> "цвета сообщений в чате входящие исходящие incoming outgoing bubble colors per chat";
                 case "v32-media" -> "медиа по размеру и дате галерея по размеру и дате media by size and date gallery by size and date";
                 case "studio-density" -> "компактный список чатов compact chat list row density";
                 case "vault-folders" -> "секретные папки в архиве secret archive folders";
                 case "back-recent" -> "история изменений отмена отменить последнее изменение history undo last change";
-                case "back-options" -> "наборы баланс экономия плавность режимы balanced battery smooth presets";
+                case "back-options" -> "наборы баланс экономия заряда плавность плавная прокрутка режимы balanced battery saver smooth scrolling presets";
                 case "check-options" -> "проверка конфликты диагностика несовместимые настройки conflicts check diagnostics";
                 case "downloads-cache" -> "хранилище storage";
                 case "support-history" -> "список изменений changelog";
@@ -38,12 +39,15 @@ final class VentrySearch {
             };
             label = SettingsCategorySearch.normalize(ru + " " + en + " " + variants + (en.contains("AMOLED") ? " амолед" : "")
                     + (ru.equals(displayRu) ? "" : " " + displayRu + " " + displayEn));
+            words = SettingsCategorySearch.words(label);
             category = SettingsCategorySearch.normalize(SettingsCategorySearch.aliases(page));
         }
     }
 
     // Keep the original label for exact view lookup, even when search needs a more specific verb.
-    private static String display(String page, String label, boolean ru) {
+    private static String display(String page, String target, String label, boolean ru) {
+        if ("menuHide23".equals(target)) return ru ? "Пожаловаться на сообщение" : "Report a message";
+        if ("hideMenuReport".equals(target)) return ru ? "Жалоба на чат" : "Report a chat";
         if (page.equals("MASK_USERS")) return ru ? "Маскировать пользователей" : "Mask users";
         if (page.equals("FULL_USERS")) return ru ? "Полностью скрывать пользователей" : "Fully hide users";
         if (label.equals(ru ? "Конвертер валют" : "Currency converter"))
@@ -97,6 +101,7 @@ final class VentrySearch {
         new Entry("STUDIO", "Темы, форма и анимация", "Themes, shape and motion"),
         new Entry("FOCUS", "Режимы и расписание", "Modes and schedule"),
         new Entry("VAULT", "Блокировка чатов", "Chat lock"),
+        new Entry("VAULT", "Выбрать защищённые чаты", "Choose protected chats", "vault-choose"),
         new Entry("INSIGHTS", "Статистика на устройстве", "On-device statistics"),
         new Entry("UPDATES", "Проверять раз в сутки", "Check daily"),
         new Entry("STUDIO", "Скругление карточек", "Card corner radius", "studio-slider-0"),
@@ -206,13 +211,13 @@ final class VentrySearch {
         new Entry("CONTEXT", "Ответить лично", "Reply privately"),
         new Entry("CONTEXT", "Выделить сообщение", "Select message"),
         new Entry("CONTEXT", "Копировать ссылку на сообщение", "Copy message link"),
-        new Entry("CONTEXT", "Пожаловаться", "Report"),
+        new Entry("CONTEXT", "Пожаловаться", "Report", "menuHide23"),
         new Entry("CONTEXT", "Просмотреть ответы или ветку", "View replies or thread"),
         new Entry("CONTEXT", "Показать в теме", "View in topic"),
         new Entry("CONTEXT", "Сохранить", "Save"),
         new Entry("CONTEXT", "Добавить в избранное", "Add to favorites"),
         new Entry("CONTEXT", "Поиск", "Search"),
-        new Entry("CONTEXT", "Жалоба", "Report"),
+        new Entry("CONTEXT", "Жалоба", "Report", "hideMenuReport"),
         new Entry("CONTEXT", "Очистить историю", "Clear history"),
         new Entry("CONTEXT", "Удалить чат или выйти", "Delete chat or leave"),
         new Entry("CONTEXT", "Поддержать группу или канал", "Boost group or channel"),
@@ -240,6 +245,7 @@ final class VentrySearch {
         new Entry("CONTEXT", "Ссылка", "Link"),
         new Entry("CONTEXT", "Дата", "Date"),
         new Entry("CONTEXT", "Очистить форматирование", "Clear formatting"),
+        new Entry("NOTICES", "Фоновое соединение Telegram", "Telegram background connection", "v36-background-connection"),
         new Entry("NOTICES", "Кнопка «Тишина 30 минут»", "Show mute for 30 minutes"),
         new Entry("NOTICES", "Копировать видимый текст уведомления", "Copy visible notification text"),
         new Entry("NOTICES", "Скрыть быстрый ответ", "Hide quick reply"),
@@ -331,7 +337,7 @@ final class VentrySearch {
         if (parsed.tokens.length == 0) return result;
         int[] scores = new int[5];
         for (Entry entry : INDEX) {
-            int rank = parsed.rank(entry.label, entry.category);
+            int rank = parsed.rank(entry.label, entry.category, entry.words);
             if (rank < 0) continue;
             if (rank == 0 && (entry.exactRu.equals(parsed.text) || entry.exactEn.equals(parsed.text))) rank = -1;
             int pos = 0;

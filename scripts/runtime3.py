@@ -20,10 +20,31 @@ def patch(source, target):
     return once(source, anchor, anchor + '\n        ' + VIEWS[target])
 
 
+def power(source, target):
+    tools = 'org.telegram.makugram.VentryTools.'
+    if target == 'ChatActivity':
+        watch = tools + 'watchScreen(this, chatMode == MODE_DEFAULT && !isInPreviewMode(), chatListView);'
+    elif target == 'ProfileActivity':
+        watch = tools + 'watchScreen(this, false, listView);'
+    else:
+        watch = """if (viewPages != null) {
+            android.view.View[] ventryLists = new android.view.View[viewPages.length];
+            for (int i = 0; i < viewPages.length; i++) {
+                if (viewPages[i] != null) ventryLists[i] = viewPages[i].listView;
+            }
+            org.telegram.makugram.VentryTools.watchScreen(this, false, ventryLists);
+        }"""
+    source = once(source, VIEWS[target], VIEWS[target] + '\n        ' + watch)
+    for callback in ('onPause', 'onFragmentDestroy'):
+        anchor = '    public void ' + callback + '() {'
+        source = once(source, anchor, anchor + '\n        ' + tools + 'stopWatching(this);')
+    return source
+
+
 def apply(root):
     changes = {}
     for target in VIEWS:
         path = root / JAVA / 'ui' / (target + '.java')
-        changes[path] = patch(path.read_text(encoding='utf-8'), target)
+        changes[path] = power(patch(path.read_text(encoding='utf-8'), target), target)
     for path, source in changes.items():
         path.write_text(source, encoding='utf-8')

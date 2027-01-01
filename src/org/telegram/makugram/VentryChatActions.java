@@ -584,10 +584,10 @@ public final class VentryChatActions {
                 tr("Через неделю в 09:00", "In a week at 09:00")};
         choose(tr("Напомнить о сообщении", "Message reminder"), Arrays.asList(times), choice ->
                 confirm(tr("Добавить в календарь?", "Add to calendar?"),
-                        tr("Календарь получит ссылку с номерами чата и сообщения. Текст и имя не передаются. Проверьте время, включите уведомление и сохраните событие в календаре.",
-                           "Calendar receives a link with the chat and message IDs. No name or message text. Check the time, add an alert and save in Calendar."),
+                        tr("Календарь получит локальную ссылку без текста, имени и номеров. Откройте её в этом аккаунте на этом устройстве. Ссылка действует до выхода или 30 дней после выбранной здесь даты. Проверьте время и включите оповещение.",
+                           "Calendar gets a local link without text, names or IDs. Open it in this account on this device. It expires on logout or 30 days after the date selected here. Check the time and enable an alert."),
                         tr("Открыть календарь", "Open Calendar"),
-                        () -> { if (valid()) VentryMessagePanel.calendar(activity, peer, message.getId(), choice); }));
+                        () -> { if (valid()) VentryMessagePanel.calendar(activity, account, owner, peer, message.getId(), choice); }));
     }
 
     private TextView paragraph(LinearLayout form, String text, boolean heading) {

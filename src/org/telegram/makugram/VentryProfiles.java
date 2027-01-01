@@ -278,35 +278,45 @@ public final class VentryProfiles {
                             return;
                         }
                         String mode = index == 0 ? "private" : index == 1 ? "streamer" : "normal";
-                        Runnable change = () -> {
-                            if (!canSwitch(host, source, p)) return;
-                            if (!timerValid(p) || until != end(p) || saved != p.contains(BASE)
-                                    || before != snapshot(p, DesktopOptions.mask(p))) {
-                                report(host, false);
-                                return;
-                            }
-                            boolean applied = apply(account, owner, mode);
-                            report(host, applied);
-                            if (applied && index == 1 && host.content != null) {
-                                Toast.makeText(host.content.getContext(),
-                                        host.tr("Перед трансляцией перезапустите приложение и проверьте экран.",
-                                                "Restart the app and check the screen before sharing."),
-                                        Toast.LENGTH_LONG).show();
-                            }
-                        };
-                        boolean leaveStream = (before & STREAM_BIT) != 0 && index != 1;
-                        if (leaveStream || until > 0) {
-                            String detail = leaveStream ? host.tr("Маскировка может отключиться. Сначала остановите трансляцию.",
-                                    "Masking may turn off. Stop screen sharing first.") : "";
-                            if (until > 0) detail += host.tr(" Таймер будет отменён.", " The timer will be canceled.");
-                            host.showDialog(new android.app.AlertDialog.Builder(host.getParentActivity())
-                                    .setTitle(labels[index]).setMessage(detail.trim())
-                                    .setNegativeButton(android.R.string.cancel, null)
-                                    .setPositiveButton(host.tr("Применить", "Apply"), (d, w) -> change.run()).create());
-                        } else change.run();
+                        requestProfile(host, source, p, before, until, saved, mode, labels[index], true);
                     }).setNegativeButton(android.R.string.cancel, null).create();
             host.showDialog(dialog);
         });
+    }
+
+    /** Both the quick panel and the full settings page must confirm removal of masking. */
+    private static void requestProfile(MakuSettingsActivity host, android.view.View source,
+                                       SharedPreferences p, int before, long until, boolean saved,
+                                       String mode, String label, boolean quickPanel) {
+        if (!canSwitch(host, source, p)) return;
+        int account = host.getCurrentAccount();
+        long owner = host.userId;
+        Runnable change = () -> {
+            if (!canSwitch(host, source, p)) return;
+            if (!timerValid(p) || until != end(p) || saved != p.contains(BASE)
+                    || before != snapshot(p, DesktopOptions.mask(p))) {
+                report(host, false);
+                return;
+            }
+            boolean applied = apply(account, owner, mode);
+            report(host, applied);
+            if (applied && quickPanel && "streamer".equals(mode) && host.content != null) {
+                Toast.makeText(host.content.getContext(),
+                        host.tr("Перед трансляцией перезапустите приложение и проверьте экран.",
+                                "Restart the app and check the screen before sharing."),
+                        Toast.LENGTH_LONG).show();
+            }
+        };
+        boolean leaveStream = (before & STREAM_BIT) != 0 && !"streamer".equals(mode);
+        if (leaveStream || (quickPanel && until > 0)) {
+            String detail = leaveStream ? host.tr("Маскировка может отключиться. Сначала остановите трансляцию.",
+                    "Masking may turn off. Stop screen sharing first.") : "";
+            if (until > 0) detail += host.tr(" Таймер будет отменён.", " The timer will be canceled.");
+            host.showDialog(new android.app.AlertDialog.Builder(host.getParentActivity())
+                    .setTitle(label).setMessage(detail.trim())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(host.tr("Применить", "Apply"), (d, w) -> change.run()).create());
+        } else change.run();
     }
 
     private static boolean canSwitch(MakuSettingsActivity host, android.view.View source, SharedPreferences prefs) {
@@ -341,13 +351,15 @@ public final class VentryProfiles {
         String status = until > 0 ? host.tr("По таймеру", "Timed")
                 : !active ? normal : mask == ALL ? (stream ? streamer : privacy) : host.tr("Свой набор", "Custom");
         host.label(host.tr("Текущий профиль · ", "Current profile · ") + status, true);
-        host.button(normal, () -> report(host, apply(account, owner, "normal")));
+        android.view.View source = host.content;
+        int before = snapshot(p, mask);
+        host.button(normal, () -> requestProfile(host, source, p, before, until, active, "normal", normal, false));
         host.label(host.tr("Восстановить личные настройки, сохранённые до смены профиля.",
                 "Restore the personal settings saved before switching profiles."), false);
-        host.button(privacy, () -> report(host, apply(account, owner, "private")));
+        host.button(privacy, () -> requestProfile(host, source, p, before, until, active, "private", privacy, false));
         host.label(host.tr("Все четыре опции невидимки. Маскировка стримера выключится.",
                 "All four ghost options. Streamer masking turns off."), false);
-        host.button(streamer, () -> report(host, apply(account, owner, "streamer")));
+        host.button(streamer, () -> requestProfile(host, source, p, before, until, active, "streamer", streamer, false));
         host.label(host.tr("Невидимка и маскировка личных данных. Перед трансляцией перезапустите клиент и проверьте экран.",
                 "Ghost mode and local masking. Restart the app and check the screen before sharing."), false);
         host.label(host.tr("Таймер невидимки", "Ghost timer"), true);

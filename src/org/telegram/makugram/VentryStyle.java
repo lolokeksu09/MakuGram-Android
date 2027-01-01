@@ -324,6 +324,22 @@ public final class VentryStyle {
         return x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4);
     }
 
+    private static double luminance(int color) {
+        return .2126 * channel(color >> 16) + .7152 * channel(color >> 8) + .0722 * channel(color);
+    }
+
+    // At least 3:1 on both boundaries, even with a custom Telegram palette.
+    static int toggleTrack(int surface, int accent, boolean on) {
+        int track = on ? accent | 0xff000000 : 0xff81868e;
+        double a = luminance(surface) + .05, b = luminance(track) + .05;
+        if (Math.max(a, b) >= 3 * Math.min(a, b)) return track;
+        return toggleThumb(surface);
+    }
+
+    static int toggleThumb(int track) {
+        return luminance(track) <= .30 ? 0xffffffff : 0xff000000;
+    }
+
     // Compute once per style snapshot. Keep the chosen hue if it already contrasts
     // with the active surface, otherwise move towards the legible endpoint.
     static int readableAccent(int rgb, boolean dark, int index) {

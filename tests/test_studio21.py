@@ -14,7 +14,7 @@ class StudioPreviewTest(unittest.TestCase):
             data = (SRC / "VentryStudioData.java").read_text()
             style = (SRC / "VentryStyle.java").read_text()
             palette = style[style.index("    static final int[] DAY"):style.index("    private static volatile")]
-            method = style[style.index("    static int palette("):style.index("    private static int tone(")]
+            method = style[style.index("    private static double channel("):style.index("    private static int tone(")]
             (scratch / "VentryStudioData.java").write_text(data)
             (scratch / "StudioPreviewCheck.java").write_text(
                 "package org.telegram.makugram;\nclass VentryStyle {\n" + palette + method + "}\n" + CHECK)
@@ -49,7 +49,20 @@ class StudioPreviewCheck {
         double ratio = Math.max(luma(a),luma(b)) / Math.min(luma(a),luma(b));
         assert ratio >= 4.5 : ratio + " " + Integer.toHexString(a) + " " + Integer.toHexString(b);
     }
+    static void switchContrast(int surface, int accent) {
+        for (int track : new int[]{VentryStyle.toggleTrack(surface, accent, true),
+                                  VentryStyle.toggleTrack(surface, accent, false)}) {
+            for (int adjacent : new int[]{surface, VentryStyle.toggleThumb(track)}) {
+                double ratio = Math.max(luma(track),luma(adjacent)) / Math.min(luma(track),luma(adjacent));
+                assert ratio >= 3 : "switch " + ratio + " " + Integer.toHexString(surface);
+            }
+        }
+    }
     public static void main(String[] args) throws Exception {
+        switchContrast(0xffffffff,0xff294fca);
+        switchContrast(0xff171b24,0xffa4baff);
+        switchContrast(0xff000000,0xffa4baff);
+        for (int gray=0;gray<256;gray++) switchContrast(0xff000000 | gray*0x010101,0xff808080);
         for (int id=1; id<=5; id++) for (int index=0; index<5; index++) {
             VentryStudioData saved = VentryStudioData.defaults(id, index);
             byte[] baseline = saved.encode();
@@ -70,6 +83,7 @@ class StudioPreviewCheck {
                 int ink = VentryStyle.palette(id,dark,VentryStyle.TEXT,opacity,index);
                 int muted = VentryStyle.palette(id,dark,VentryStyle.MUTED,opacity,index);
                 int accent = (dark ? VentryStyle.NIGHT : VentryStyle.DAY)[index];
+                switchContrast(surface,accent);
                 int out = VentryStudioData.outgoing(surface, accent, dark);
                 assert out != surface && (out >>> 24)==255;
                 readable(ink, out);

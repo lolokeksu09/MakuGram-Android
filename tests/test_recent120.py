@@ -1,6 +1,8 @@
 import pathlib
 import re
 import sqlite3
+import subprocess
+import tempfile
 import unittest
 
 root=pathlib.Path(__file__).resolve().parents[1]
@@ -44,6 +46,54 @@ class RecentHistory(unittest.TestCase):
         self.assertCountEqual(self.db.execute('SELECT owner,peer,mid FROM reads').fetchall(),
                               [(5,-8,10),(6,-9,10)])
 
+    def test_stored_unicode_limit_and_display_ellipsis(self):
+        preview=src[src.index('    private static String preview('):src.index('    public static void record(')]
+        limit=re.search(r'static final int PREVIEW_LIMIT = \d+;',src)[0]
+        self.assertIn('String label=preview(post,false);',src)
+        code='''class Preview {
+    static class Port120 {static String tr(String a,String b){return a;}}
+    static class MessageObject {
+        MessageObject messageOwner=this; String message;
+        boolean isVideo(){return false;} boolean isVoice(){return false;} boolean isPhoto(){return false;}
+        boolean isMusic(){return false;} boolean isGif(){return false;}
+        int getId(){return 1;} Object getDocument(){return null;}
+    }
+    '''+limit+preview+'''
+    public static void main(String[] args){
+        MessageObject m=new MessageObject();
+        for(String c:new String[]{"a","Я","🟦"}) for(int n:new int[]{239,240,241,900,1000}){
+            m.message=c.repeat(n);
+            String saved=preview(m,false);
+            if(!preview(m,true).equals(saved+(n>240?"…":""))) throw new AssertionError();
+            System.out.println(c+" "+n+" "+saved);
+        }
+    }
+}'''
+        with tempfile.TemporaryDirectory() as work:
+            path=pathlib.Path(work)/'Preview.java'
+            path.write_text(code,encoding='utf-8')
+            lines=subprocess.check_output(['java','--source','17',str(path)],text=True).splitlines()
+        self.assertEqual(len(lines),15)
+        insert=re.search(r'db\(\).execSQL\("(INSERT OR REPLACE INTO reads [^"]+)"',src)[1]
+        for i,line in enumerate(lines):
+            char,n,label=line.split()
+            self.db.execute(insert,(101,-22,i,1,label))
+            stored=self.db.execute('SELECT preview FROM reads WHERE mid=?',(i,)).fetchone()[0]
+            self.assertEqual(stored,char * min(240,int(n)))
+
+    def test_shorter_period_applies_to_one_owner_without_another_read(self):
+        hour=3600000
+        self.db.executemany("INSERT INTO reads VALUES(?,-1,?,?,'old')",
+                [(u,age,-age*hour) for u in (101,202) for age in (23,24,25)])
+        sql=re.search(r'db\(\).execSQL\("(DELETE FROM reads [^"]+)"',src)[1]
+        self.db.execute(sql,(101,-24*hour,101))
+        self.assertCountEqual(self.db.execute('SELECT owner,mid FROM reads').fetchall(),
+                              [(101,23),(101,24),(202,23),(202,24),(202,25)])
+        page=(root/'src/org/telegram/makugram/MakuSettingsActivity.java').read_text()
+        self.assertIn('RecentReads.enforceRetention(userId);',page)
+        self.assertIn('RecentReads.enforceRetention(user.id);',(root/'scripts/features120.py').read_text())
+        self.assertIn('if (hasDatabase()) prune(owner);',src)
+
     def test_previews_and_recording_guards(self):
         for token in ('ChatObject.getPublicUsername(chat)','msg.isPaid()','msg.hasMediaSpoilers()',
                       'TL_messageEntitySpoiler','channel(a,user,did)==null','!eligible(a,user,did,post)',
@@ -56,7 +106,7 @@ class RecentHistory(unittest.TestCase):
             self.assertIn(token,src)
         self.assertLess(src.index('previews.execute('),src.index('MessagesStorage.getInstance('))
         self.assertNotIn('.sendRequest(',src)
-        self.assertIn('Math.min(900,raw.codePointCount(0,raw.length()))',src)
+        self.assertIn('Math.min(PREVIEW_LIMIT,raw.codePointCount(0,raw.length()))',src)
 
 
 if __name__ == '__main__':

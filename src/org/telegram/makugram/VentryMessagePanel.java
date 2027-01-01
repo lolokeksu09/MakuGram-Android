@@ -81,7 +81,8 @@ final class VentryMessagePanel {
     }
 
     /** Opens the calendar editor. No silent calendar writes, message contents or names. */
-    static void calendar(Activity activity, long peer, int id, int choice) {
+    static void calendar(Activity activity, int account, long owner, long peer, int id, int choice) {
+        if (owner <= 0 || owner != Port120.owner(account) || peer == 0 || id <= 0 || choice < 0 || choice > 2) return;
         Calendar clock = Calendar.getInstance();
         if (choice == 0) {
             clock.add(Calendar.HOUR_OF_DAY, 1);
@@ -90,7 +91,10 @@ final class VentryMessagePanel {
             clock.set(Calendar.HOUR_OF_DAY, 9);
             clock.set(Calendar.MINUTE, 0);
         }
-        String link = "tg://openmessage?" + (peer > 0 ? "user_id=" + peer : "chat_id=" + (-peer)) + "&message_id=" + id;
+        clock.set(Calendar.SECOND, 0);
+        clock.set(Calendar.MILLISECOND, 0);
+        String link = VentryReminder.create(activity, account, owner, peer, id, clock.getTimeInMillis());
+        if (link == null) return;
         Intent intent = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
                 .putExtra(CalendarContract.Events.TITLE, Port120.tr("Вернуться к сообщению", "Revisit message"))
                 .putExtra(CalendarContract.Events.DESCRIPTION, link)
@@ -99,6 +103,7 @@ final class VentryMessagePanel {
         try {
             activity.startActivity(intent);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
+            VentryReminder.discard(activity, owner, link);
             Toast.makeText(activity, Port120.tr("Установите приложение календаря", "No calendar app available"),
                     Toast.LENGTH_SHORT).show();
         }

@@ -59,7 +59,10 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
         RowInfo(long id, long bytes) { this.id = id; this.bytes = bytes; }
     }
     private final HashSet<String> seen = new HashSet<>();
-    private final HashSet<String> stale = new HashSet<>();
+    private final HashSet<String> stale = new HashSet<>(); // deletion tombstones only
+    // Reconcile edits arriving between the request and a page's last UI frame.
+    private final HashMap<String, MessageObject> pageEdits = new HashMap<>();
+    private long loadingPeer;
     private final LinkedHashMap<Long,Integer> offsets = new LinkedHashMap<>();
     private final ArrayDeque<Long> pending = new ArrayDeque<>();
     private final DateFormat stamp = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
@@ -462,7 +465,7 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             list.removeCallbacks(processing);
             processing = null;
         }
-        rows.clear(); metadata.clear(); pending.clear(); seen.clear(); stale.clear(); offsets.clear();
+        rows.clear(); metadata.clear(); pending.clear(); seen.clear(); stale.clear(); pageEdits.clear(); offsets.clear();
         if (list!=null) list.setAdapter(null);
     }
     @Override public void didReceivedNotification(int event,int a,Object... args) {
@@ -490,7 +493,24 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             if (args.length>=3 && Boolean.TRUE.equals(args[2])) return;
             for (Object id:ids) stale.add(-Math.abs(channel.longValue())+":"+id);
         } else if (event==NotificationCenter.replaceMessagesObjects && args.length>=2 && args[0] instanceof Long did && args[1] instanceof List<?> edited) {
-            for (Object m:edited) if (m instanceof MessageObject message) stale.add(did+":"+message.getId());
+            if (!gallery && !offsets.containsKey(did)) return;
+            HashMap<Integer,MessageObject> changes = new HashMap<>();
+            for (Object value : edited) {
+                if (!(value instanceof MessageObject m) || m.currentAccount != account || m.messageOwner == null
+                        || m.getId() <= 0 || m.getDialogId() != did.longValue()) continue;
+                changes.put(m.getId(), m);
+                if (loading && (gallery || loadingPeer == did)) {
+                    pageEdits.put(did+":"+m.getId(), m);
+                    if (pageEdits.size() > 256) { window.dismiss(); return; }
+                }
+            }
+            if (changes.isEmpty()) return;
+            var visible = visibility();
+            if (processing != null) replaceRows(processing.accepted, did, changes, visible);
+            if (replaceRows(rows, did, changes, visible)) render();
+            return;
+        } else {
+            return;
         }
         if (stale.size()>2048) { window.dismiss();return; }
         if (rows.removeIf(message -> {
@@ -498,6 +518,47 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             metadata.remove(message);
             return true;
         })) render();
+    }
+
+    private boolean replaceRows(ArrayList<MessageObject> list, long peer, Map<Integer, MessageObject> changes,
+                                VentryChatActions.Visibility visible) {
+        boolean updated = false;
+        for (ListIterator<MessageObject> it = list.listIterator(); it.hasNext();) {
+            MessageObject old = it.next();
+            if (old.getDialogId() != peer) continue;
+            MessageObject edit = changes.get(old.getId());
+            if (edit == null) continue;
+            // A delayed preview for an earlier revision must not roll back a later edit.
+            if (edit.messageOwner.edit_date < old.messageOwner.edit_date
+                    && permitted(old.messageOwner,visible) && safe(old,visible)
+                    && permitted(edit.messageOwner,visible) && safe(edit,visible)) continue;
+            RowInfo info = metadata.remove(old);
+            MessageObject replacement = replacement(edit, visible, info.id);
+            if (replacement == null) it.remove();
+            else it.set(replacement);
+            updated = true;
+        }
+        return updated;
+    }
+
+    private MessageObject replacement(MessageObject edit, VentryChatActions.Visibility visible, long rowId) {
+        TLRPC.Message item = edit.messageOwner;
+        if (item == null || item.peer_id == null || item instanceof TLRPC.TL_messageEmpty
+                || !permitted(item,visible) || !safe(edit,visible)) return null;
+        // A preview notification may carry the very same object, already mutated by Telegram.
+        // Recreate the wrapper so Cell.bind refreshes its text, thumbnail and cached details.
+        MessageObject fresh = new MessageObject(account,item,false,false);
+        if (!safe(fresh,visible)) return null;
+        if (gallery && !(switch (kind) {
+            case 1 -> fresh.isPhoto();
+            case 2 -> fresh.isVideo();
+            case 3 -> fresh.isDocument();
+            default -> fresh.isPhoto() || fresh.isVideo();
+        })) return null;
+        long bytes = size(fresh);
+        if (!FeedPolicy.accepts(bytes,min,max,item.date,from,until)) return null;
+        metadata.put(fresh, new RowInfo(rowId,bytes));
+        return fresh;
     }
 
     private boolean rightsPending;
@@ -538,6 +599,8 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
                 tr("Каналы · ","Channels · ")+(offsets.size()-pending.size()+1)+" / "+offsets.size());
         TLMethod<?> request;
         long source = gallery ? 0 : pending.removeFirst();
+        loadingPeer = source;
+        pageEdits.clear();
         if (gallery) {
             TLMethod_messages_searchGlobal q = new TLMethod_messages_searchGlobal();
             q.q="";
@@ -602,6 +665,14 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             lastDid=did;
             String key=did+":"+item.id;
             if (seen.contains(key) || !permitted(item,visible)) return;
+            MessageObject edit = pageEdits.get(key);
+            if (edit != null && (edit.messageOwner.edit_date >= item.edit_date
+                    || !permitted(edit.messageOwner,visible) || !safe(edit,visible))) {
+                MessageObject fresh = replacement(edit,visible,++nextRowId);
+                seen.add(key);
+                if (fresh != null) accepted.add(fresh);
+                return;
+            }
             MessageObject message=new MessageObject(account,item,false,false);
             if (!safe(message,visible)) return;
             long bytes=size(message);
@@ -722,6 +793,7 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     }
     private void finish() {
         loading=false;
+        pageEdits.clear();
         boolean hasNext=rows.size()<FeedPolicy.LIMIT && (gallery?!ended:Collections.max(offsets.values())>=0);
         more.setEnabled(hasNext);more.setAlpha(hasNext?1f:.38f);
         summary();

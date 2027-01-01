@@ -35,6 +35,7 @@ class ReleaseSurface(unittest.TestCase):
                     'FEEDS': 'VentryChatActions', 'DESIGN': 'MakuSettingsActivity', 'CLEAN':'MakuSettingsActivity',
                     'ABOUT': 'MakuSettingsActivity', 'HISTORY':'VentrySupport', 'DIAGNOSTICS':'VentryTools'}
         delegated = {
+            ('NOTICES', 'v36-background-connection'): 'VentryDelivery',
             ('PERFORMANCE', 'check-options'): 'VentryTools',
             ('BACKUP', 'back-options'): 'VentryBackup',
             ('BACKUP', 'back-recent'): 'VentryBackup',
@@ -44,6 +45,7 @@ class ReleaseSurface(unittest.TestCase):
             ('FIND', 'v31-search'): 'VentryDiscovery',
             ('MEDIA', 'v32-media'): 'VentryDiscovery',
             ('VAULT', 'vault-folders'): 'VentryVault',
+            ('VAULT', 'vault-choose'): 'VentryVault',
             ('GHOST', 'v32-ghost-peers'): 'VentryGhostPeers',
             ('VAULT', 'v32-pin-policy'): 'VentryVault',
         }

@@ -39,7 +39,7 @@ CHAT_ANCHORS = (
 CHAT = '\n'.join(CHAT_ANCHORS) + '\n'
 
 CONTROLLER = '''                org.telegram.makugram.RecentReads.forgetDeleted(currentAccount, ((Number)args[1]).longValue(), (java.util.List<?>)args[0]);
-        org.telegram.makugram.RecentReads.clear(getUserConfig().getClientUserId());
+        org.telegram.makugram.RecentReads.clear(logoutOwner);
 '''
 
 PROBE = r'''
@@ -161,6 +161,46 @@ RULES = SRC[SRC.index('    static final class Rules'):SRC.index('    private sta
 
 
 class ChatActionsTest(unittest.TestCase):
+    def test_owner_cleanup_before_manual_or_revoked_reset(self):
+        from features120 import logout_controller, revoke_session
+        # Compile both generated revoke paths and the same layered controller as Android.
+        hook = CONTROLLER.splitlines()[0]
+        text = logout_controller(hook + '''
+    public void performLogout(int type) {
+        if (type==0) assert owner==0;
+        getUserConfig().clearConfig();
+    }''')
+        body = actions.controller(text).split('public void performLogout(int type)')[1]
+        body = body.replace('org.telegram.makugram.', '')
+        revoke = revoke_session('getUserConfig().clearConfig();\n    controller.performLogout(0);',
+                                'getUserConfig()', 'controller', '    ')
+        push = revoke_session('config.clearConfig();\n    messages.performLogout(0);',
+                              'config', 'messages', '    ')
+        java_probe('''class Probe {
+    static Set<Long> history, actions;
+    static class RecentReads { static void clear(long user){history.remove(user);} }
+    static class VentryChatActions { static void logout(long user){actions.remove(user);} }
+    long owner=101;
+    int clears;
+    Probe getUserConfig(){return this;}
+    long getClientUserId(){return owner;}
+    void clearConfig(){owner=0;clears++;}
+    public void performLogout(int type)''' + body + '''
+    void revoke(){Probe controller=this; ''' + revoke + '''}
+    void push(){Probe messages=this; ''' + push + '''}
+    public static void main(String[] args) {
+        for(int path=0;path<3;path++) {
+            Probe c=new Probe();
+            history=new HashSet<>(Set.of(101L,202L));actions=new HashSet<>(history);
+            if(path==0)c.performLogout(1);else if(path==1)c.revoke();else c.push();
+            assert c.clears==1 && c.owner==0;
+            assert history.equals(Set.of(202L)) && actions.equals(history);
+            c.revoke();
+            assert history.equals(Set.of(202L)) && actions.equals(history);
+        }
+    }
+}''')
+
     def test_production_filtering_tags_and_deletion(self):
         java_probe('class Probe {\n' + RULES + PROBE)
 
@@ -276,7 +316,7 @@ class Probe {
             actions.apply(Path(work))
             self.assertEqual(c.read_text(), actions.chat(CHAT))
             self.assertIn('VentryChatActions.forgetDeleted(currentAccount', m.read_text())
-            self.assertIn('VentryChatActions.logout(getUserConfig().getClientUserId())', m.read_text())
+            self.assertIn('VentryChatActions.logout(logoutOwner)', m.read_text())
 
     def test_insertion_never_sends_or_replaces_drafts(self):
         self.assertIn('chatActivityEnterView.getEditField().length()', actions.METHODS)

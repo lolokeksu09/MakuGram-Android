@@ -476,7 +476,7 @@ public final class MakuDialogs {
 
     private CheckBox menuToggle(LinearLayout list) {
         if (!(list instanceof PanelList panel)) return new CheckBox(host);
-        return new VentryToggle(host, panel.accent, ColorUtils.blendARGB(panel.background, panel.text, 0.26f));
+        return new VentryToggle(host, panel.accent, panel.background);
     }
 
     private void check(LinearLayout l, String key, String title) {

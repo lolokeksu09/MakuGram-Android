@@ -14,12 +14,22 @@ class VentrySearchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             probe = Path(work) / 'Probe.java'
             probe.write_text(PROBE, encoding='utf-8')
+            index = (SRC / 'VentrySearch.java').read_text(encoding='utf-8')
+            entries = re.findall(r'new Entry\("([^"]+)", "([^"]+)", "([^"]+)"(?:, "([^"]+)")?\)', index)
+            self.assertGreater(len(entries), 250)
+            backup = (SRC / 'VentryBackup.java').read_text(encoding='utf-8')
+            profiles = backup.split('String[] names = {', 1)[1].split('};', 1)[0]
+            names = re.findall(r'host.tr\("([^"]+)", "([^"]+)"\)', profiles)
+            self.assertEqual(len(names), 3)
+            entries.extend(("BACKUP", ru, en, "back-options") for ru, en in names)
+            matrix = Path(work) / 'labels.tsv'
+            matrix.write_text(''.join('\t'.join(entry) + '\n' for entry in entries), encoding='utf-8')
             subprocess.run(['javac', '--release', '17', '-encoding', 'UTF-8', '-d', work,
                             str(SRC / 'SettingsCategorySearch.java'), str(SRC / 'VentrySearch.java'),
                             str(ROOT / 'tests/org/telegram/makugram/SettingsCategorySearchTest.java'),
                             str(probe)], check=True)
             for main in ('SettingsCategorySearchTest', 'Probe'):
-                subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.' + main], check=True)
+                subprocess.run(['java', '-ea', '-cp', work, 'org.telegram.makugram.' + main, str(matrix)], check=True)
 
     def test_all_persistent_switches_indexed(self):
         index = (SRC / 'VentrySearch.java').read_text(encoding='utf-8')
@@ -61,7 +71,32 @@ class Probe {
         assert hits.get(0)[0].equals(section) : query + " -> " + hits.get(0)[0];
         assert hits.get(0)[1].equals(label) : query + " -> " + hits.get(0)[1];
     }
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        for (String line : java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0]))) {
+            String[] entry = line.split("\t", -1);
+            for (int i=1;i<=2;i++) {
+                String query = entry[i];
+                assert VentrySearch.hits(query,i==1).stream().anyMatch(hit -> entry[0].equals(hit[0]) &&
+                        (entry[3].isEmpty() ? query.equals(hit[1]) : entry[3].equals(hit[2]))) : line;
+            }
+        }
+        for (boolean ru : new boolean[]{true,false}) {
+            for (String q : new String[]{"Экономия заряда","Плавная прокрутка","Battery saver","Smooth scrolling",
+                    "экономия зар","плавная про","battery sav","smooth scro"}) {
+                var hits = VentrySearch.hits(q,ru);
+                assert !hits.isEmpty() && "back-options".equals(hits.get(0)[2]) : q;
+            }
+            for (String q : new String[]{"Выбрать защищённые чаты", "Choose protected chats", "выбрать защищ", "choose prot"}) {
+                var hits = VentrySearch.hits(q,ru);
+                assert !hits.isEmpty() && "vault-choose".equals(hits.get(0)[2]) : q;
+            }
+            var report = VentrySearch.hits("Report",ru);
+            assert report.size() >= 2 && "menuHide23".equals(report.get(0)[2]);
+            assert "hideMenuReport".equals(report.get(1)[2]);
+            assert !report.get(0)[3].equals(report.get(1)[3]);
+            assert "menuHide23".equals(VentrySearch.hits("Пожаловаться",ru).get(0)[2]);
+            assert "hideMenuReport".equals(VentrySearch.hits("Жалоба",ru).get(0)[2]);
+        }
         first("Лента каналов", false, "FEEDS", "Channel feed");
         first("Медиа по размеру", false, "MEDIA", "Media gallery");
         first("Невидимка по чатам", false, "GHOST", "Ghost by chat");

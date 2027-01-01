@@ -66,6 +66,7 @@ grep -Fq 'INSTRUMENTATION_RESULT: shapes=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: settingsDesign=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: profiles=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: settings35=' "$work/status"
+grep -Fq 'INSTRUMENTATION_RESULT: delivery36=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: backup=' "$work/status"
 # Only the explicit offline renders drawn by PrivacyCheck. Never capture the device screen.
 mkdir "$work/ventry-ui"

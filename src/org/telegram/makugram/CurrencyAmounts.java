@@ -106,10 +106,33 @@ public final class CurrencyAmounts {
         return v;
     }
 
+    private static int beforeSpaces(String text, int start) {
+        while (start > 0) {
+            char c = text.charAt(start - 1);
+            if (c != ' ' && c != '\t' && c != '\u00a0' && c != '\u202f') break;
+            start--;
+        }
+        return start;
+    }
+
+    // A failed match at "-1" must not restart at "250" in "-1 250 ₽".
+    // Also cover a suffix match overlapping a signed symbol prefix such as "−$20 USD".
+    private static boolean partialOrNegative(String text, int start, boolean prefix) {
+        int i = beforeSpaces(text, start);
+        if (!prefix && i > 0) {
+            if (Character.isDigit(text.charAt(i - 1))) return true;
+            if ("$€₽£₸₴₺฿₾֏".indexOf(text.charAt(i - 1)) >= 0) i = beforeSpaces(text, i - 1);
+            else if (text.regionMatches(true, i - 3, "Rp.", 0, 3)) i = beforeSpaces(text, i - 3);
+            else if (text.regionMatches(true, i - 2, "Rp", 0, 2)) i = beforeSpaces(text, i - 2);
+        }
+        return i > 0 && (text.charAt(i - 1) == '-' || text.charAt(i - 1) == '\u2212');
+    }
+
     private static void collect(String text, Pattern pattern, boolean prefix, List<Amount> out) {
         Matcher m = pattern.matcher(text);
         int examined = 0;
         while (examined++ < 64 && m.find()) {
+            if (partialOrNegative(text, m.start(), prefix)) continue;
             try {
                 BigDecimal value = number(m.group(prefix ? 2 : 1), m.group(prefix ? 3 : 2));
                 if (value.signum() > 0 && value.compareTo(new BigDecimal("1000000000000000")) <= 0)

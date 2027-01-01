@@ -23,10 +23,30 @@ public class Check {
     assert m.bytesPerSecond(0, Map.of("first", 80L)) == -1;
     assert m.bytesPerSecond(500, Map.of("first", 100L, "next", 400L)) == 40;
     assert m.bytesPerSecond(2000, Map.of("first", 109L, "next", 421L)) == 20;
-    assert m.bytesPerSecond(3000, Map.of("next", 1L)) == 0;
+    assert m.bytesPerSecond(3000, Map.of("next", 1L)) == -1; // reset, not measured
     assert m.bytesPerSecond(4000, Map.of()) == 0;
-    assert m.bytesPerSecond(5000, Map.of("next", 90L)) == 0;
+    assert m.bytesPerSecond(5000, Map.of("next", 90L)) == -1; // resumed offset
     assert m.bytesPerSecond(5000, Map.of("next", 900L)) == -1;
+    long mib = 1024L * 1024;
+    VentryMetrics switched = new VentryMetrics();
+    assert switched.bytesPerSecond(0, Map.of("A", mib)) == -1;
+    assert switched.bytesPerSecond(1000, Map.of("B", mib)) == -1;
+    assert switched.bytesPerSecond(2000, Map.of("C", mib)) == -1;
+    assert switched.bytesPerSecond(3000, Map.of("C", 2*mib)) == mib;
+    assert switched.bytesPerSecond(4000, Map.of("C", 2*mib)) == 0;
+    VentryMetrics observed = new VentryMetrics();
+    assert observed.bytesPerSecond(0, Map.of("A", mib)) == -1;
+    observed.progress("A",2*mib,false);
+    observed.progress("A",3*mib,true);
+    observed.progress("B",0,false);
+    assert observed.bytesPerSecond(1000,Map.of("B",mib)) == 3*mib;
+    observed.progress("B",3*mib,true);
+    observed.progress("C",0,false);
+    observed.progress("C",mib,false);
+    assert observed.bytesPerSecond(2000,Map.of("C",mib)) == 3*mib;
+    observed.progress("C",2*mib,true);
+    assert observed.bytesPerSecond(3000,Map.of()) == mib;
+    assert observed.bytesPerSecond(4000,Map.of()) == 0;
     m.frame(-1, 200); m.frame(100, 0);
     assert m.count() == 0 && m.meanMs() == 0;
     for (int i = 0; i < 120; i++) m.frame(20000000, 16000000);
@@ -49,6 +69,11 @@ public class Check {
         for page in runtime3.VIEWS:
             changed = runtime3.patch(base, page)
             self.assertEqual(changed.count('VentryTools.rate('), 1)
+            hooks = runtime3.power(changed + '\n    public void onPause() {}\n    public void onFragmentDestroy() {}', page)
+            self.assertEqual(hooks.count('VentryTools.watchScreen('), 1)
+            self.assertEqual(hooks.count('VentryTools.stopWatching(this)'), 2)
+            with self.assertRaises(ValueError):
+                runtime3.power(changed, page)
             for bad in ('', base + base, changed):
                 with self.assertRaises(ValueError):
                     runtime3.patch(bad, page)

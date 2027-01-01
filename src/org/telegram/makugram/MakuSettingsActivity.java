@@ -149,6 +149,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     @Override public void onResume() {
         super.onResume();
         if (!accountValid() || getCurrentAccount() != UserConfig.selectedAccount) {
+            forgetDrafts();
             finishFragment();
             return;
         }
@@ -197,6 +198,8 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public void clearViews() {
         stopHiddenObservation();
+        retainDrafts();
+        VentryStudio.close(this);
         VentryBackup.unwatch(this);
         resumed = false;
         VentryTools.pause(this);
@@ -215,6 +218,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public void onFragmentDestroy() {
         stopHiddenObservation();
+        forgetDrafts();
         VentryBackup.unwatch(this);
         resumed = false;
         VentryTools.pause(this);
@@ -235,6 +239,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public View createView(Context context) {
         stopHiddenObservation();
+        retainDrafts();
         hiddenManagerRefresh = null;
         ghostRefresh = null;
         drafts.clear();
@@ -252,10 +257,43 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
 
     private final java.util.IdentityHashMap<EditText, String> drafts = new java.util.IdentityHashMap<>();
+    private final java.util.HashMap<String, String> retainedFields = new java.util.HashMap<>();
+    private VentryStudioData retainedTheme;
+    private int messagePane;
     private boolean repairPending;
 
+    private void forgetDrafts() {
+        retainedFields.clear();
+        retainedTheme = null;
+        messagePane = 0;
+    }
+
+    // Unlock rebuilds this fragment's views without navigating back. Keep only edited
+    // values in this owner-bound instance, never views or serialized Android state.
+    private void retainDrafts() {
+        if (!accountValid() || getCurrentAccount() != UserConfig.selectedAccount) {
+            forgetDrafts();
+            return;
+        }
+        if (content == null) return;
+        retainedFields.clear();
+        for (java.util.Map.Entry<EditText, String> field : drafts.entrySet()) {
+            EditText input = field.getKey();
+            if (input.getTag() instanceof String key && !field.getValue().contentEquals(input.getText())) {
+                retainedFields.put(key, input.getText().toString());
+            }
+        }
+        retainedTheme = page == Page.STUDIO ? VentryStudio.copyDraft(this) : null;
+    }
+
     void track(EditText input) {
+        input.setSaveEnabled(false);
         drafts.put(input, input.getText().toString());
+        String text = retainedFields.remove(input.getTag());
+        if (text != null) {
+            input.setText(text);
+            input.setSelection(input.length());
+        }
     }
 
     private boolean dirty() {
@@ -535,7 +573,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 int currencyStart = content.getChildCount();
                 CheckBox currencies = toggle(tr("Конвертер валют", "Currency converter"), prefs.getBoolean("currencyConverter", false));
                 persist(currencies, "currencyConverter");
-                label(tr("Нажмите на подчёркнутую сумму или откройте меню сообщения. При загрузке курсов текст и сумма остаются на устройстве.", "Tap an underlined amount or open the message menu. Rate requests never include your message or amount."), false);
+                label(tr("Нажмите на сумму или откройте меню сообщения. Курсы загружаются с ExchangeRate-API. Текст и сумма остаются на устройстве.", "Tap an amount or open the message menu. Rates come from ExchangeRate-API. Your text and amount stay on this device."), false);
                 EditText currencyTargets = field(tr("Целевые валюты (USD,RUB,KZT)", "Target currencies (USD,RUB,KZT)"), String.join(",", MakuSettings.currencyTargets(context, userId)), 256);
                 currencyTargets.setTag("currency-draft");
                 track(currencyTargets);
@@ -652,6 +690,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("newbieIdEstimate",false,"«Новичок?» по ID при неизвестной дате","Estimate by ID when join date is unknown");
                 label(tr("Знак вопроса означает, что дата вступления приблизительная.", "A question mark indicates an estimated join date."),false);
                 EditText newbieDays = field(tr("Период новичка (1–36500 дней)", "Newbie period (1–36500 days)"), Integer.toString(MakuSettings.newbiePeriodDays(context, userId)), 5);
+                newbieDays.setTag("newbie-days-draft");
                 track(newbieDays);
                 newbieDays.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
                 newbieDays.setSingleLine(true);
@@ -726,6 +765,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 CheckBox hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
                 label(tr("Введите ID из профиля. Для чата поставьте минус перед числом. Фильтр скрывает диалог в поиске, но не удаляет сообщения.", "Enter the ID from the profile. Use a minus sign for chats. The filter hides search results without deleting messages."), false);
                 EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
+                dialogIds.setTag("dialog-ids-draft");
                 track(dialogIds);
                 TextView dialogPreview = label("", false);
                 dialogPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -842,7 +882,10 @@ public final class MakuSettingsActivity extends BaseFragment {
                 final boolean repairStreamer = storedStreamerInvalid;
                 CheckBox streamer = toggle(tr("Режим стримера", "Streamer Mode"), MakuSettings.streamerMode(context, userId));
                 if (repairStreamer) label(tr("Повреждена настройка режима стримера. До явного сохранения поддерживаемые данные скрыты. Сохранение заменит только настройку режима стримера.", "Streamer preference is invalid. Supported data stays hidden until you explicitly save. Saving replaces only the streamer preference."), false);
-                label(tr("Скрывает личные данные в настройках, списках и новых уведомлениях. Сообщения, открытые фото, имена на других экранах и старые уведомления могут остаться видны. Перед трансляцией перезапустите приложение и проверьте экран.", "Hides personal details in settings, lists and new notifications. Messages, open photos, names on other screens and earlier notifications may still be visible. Restart the app and check the screen before sharing."), false);
+                label(tr("Скрывает личные данные в настройках и списках этого аккаунта. Новые уведомления о сообщениях обезличены, а всплывающие окна отключены, если режим включён у активного аккаунта или у получателя.",
+                        "Hides personal details in this account’s settings and lists. New message notifications are masked and popups suppressed if either the active or receiving account has Streamer Mode on."), false);
+                label(tr("При смене аккаунта проверьте режим заново. Сообщения, фото, имена на других экранах, звонки и старые уведомления могут остаться видны. Перед трансляцией перезапустите приложение и проверьте экран.",
+                        "Check the mode again when switching accounts. Messages, photos, names on other screens, calls and earlier notifications may still be visible. Restart the app and check the screen before sharing."), false);
                 TextView streamerPreview = label(streamerPreviewText(prefs, streamer.isChecked()), false);
                 streamerPreview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 Runnable applyStream = () -> {
@@ -909,7 +952,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("menuHide19122",false,"Ответить лично","Reply privately");
                 instant("menuHide19123",false,"Выделить сообщение","Select message");
                 instant("menuHide22",false,"Копировать ссылку на сообщение","Copy message link");
-                instant("menuHide23",false,"Пожаловаться","Report");
+                instant("menuHide23",false,"Пожаловаться","Report")
+                        .setContentDescription(tr("Пожаловаться на сообщение", "Report a message"));
                 instant("menuHide27",false,"Просмотреть ответы или ветку","View replies or thread");
                 instant("menuHide32",false,"Показать в теме","View in topic");
                 label(tr("Скрыть при выделении сообщений","Hide when selecting messages"), true).setTag("menu-heading");
@@ -921,7 +965,8 @@ public final class MakuSettingsActivity extends BaseFragment {
                 instant("hideSelectionEdit",false,"Редактировать","Edit");
                 label(tr("Скрыть в меню чата","Hide in chat menu"), true).setTag("menu-heading");
                 instant("hideMenuSearch",false,"Поиск","Search");
-                instant("hideMenuReport",false,"Жалоба","Report");
+                instant("hideMenuReport",false,"Жалоба","Report")
+                        .setContentDescription(tr("Жалоба на чат", "Report a chat"));
                 instant("hideMenuClear",false,"Очистить историю","Clear history");
                 instant("hideMenuDelete",false,"Удалить чат или выйти","Delete chat or leave");
                 instant("hideMenuBoost",false,"Поддержать группу или канал","Boost group or channel");
@@ -958,6 +1003,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 label(tr("В меню сообщения нажмите «Скрытые действия», чтобы разово открыть остальные доступные пункты.","Tap Hidden actions in the message menu to access the remaining available commands once."),false);
                 break;
             case NOTICES:
+                VentryDelivery.render(this);
                 instant("muteButton",false,"Кнопка «Тишина 30 минут»","Show mute for 30 minutes");
                 instant("copyButton",false,"Копировать видимый текст уведомления","Copy visible notification text");
                 instant("hideReplyButton",false,"Скрыть быстрый ответ","Hide quick reply");
@@ -966,14 +1012,22 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case RECENT:
                 instant("recentReadPostsEnabled",false,"Сохранять историю на устройстве","Save history on device");
-                label(tr("До 2000 постов. Сохраняются ссылки и первые 240 символов. Защищённые каналы пропускаются.","Up to 2,000 posts. Stores references and first 240 characters. Protected channels are skipped."),false);
+                label(tr("До 2000 постов. В новых записях сохраняются ссылки и первые "+RecentReads.PREVIEW_LIMIT+" символов. Защищённые каналы пропускаются.","Up to 2,000 posts. New entries store references and the first "+RecentReads.PREVIEW_LIMIT+" characters. Protected channels are skipped."),false);
+                label(tr("Выключение останавливает запись. Старые записи могут содержать больше текста. Их можно оставить до истечения срока или удалить кнопкой «Очистить историю».",
+                        "Turning history off stops new entries. Older entries may contain more text. Keep them until expiry or use Clear history to delete them."),false);
+                label(tr("Срок хранения. Просроченные записи удаляются при смене срока, запуске приложения и обращении к истории.",
+                        "Retention. Expired entries are removed when the period changes, on app startup and when history is used."),false);
                 android.widget.RadioGroup period=new android.widget.RadioGroup(context);
                 int retention=PortPolicy.hours(prefs.getInt("recentReadPostsRetentionHours",168));
                 for (int h:new int[]{24,72,168}) {
                     android.widget.RadioButton item=new android.widget.RadioButton(context);
                     item.setText(h+tr(" ч"," h"));item.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
                     item.setMinHeight(AndroidUtilities.dp(48));item.setChecked(h==retention);period.addView(item);
-                    item.setOnClickListener(v->{if(accountValid())prefs.edit().putInt("recentReadPostsRetentionHours",h).apply();});
+                    item.setOnClickListener(v->{
+                        if(!accountValid() || period.getParent()!=content) return;
+                        prefs.edit().putInt("recentReadPostsRetentionHours",h).apply();
+                        RecentReads.enforceRetention(userId);
+                    });
                 }
                 content.addView(period);
                 button(tr("Открыть историю","Open history"),()->RecentReads.show(this,getCurrentAccount()));
@@ -986,7 +1040,10 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case PROFILES: VentryProfiles.render(this); break;
             case CONTROL: VentryControl.render(this); break;
-            case STUDIO: VentryStudio.render(this); break;
+            case STUDIO:
+                VentryStudio.render(this, retainedTheme);
+                retainedTheme = null;
+                break;
             case FOCUS:
                 label(tr("Расписание действует только для текущего аккаунта.", "Schedules apply only to the current account."), false);
                 VentryFocus.render(this);
@@ -1078,7 +1135,8 @@ public final class MakuSettingsActivity extends BaseFragment {
         View target = jumpTag == null ? null : content.findViewWithTag(jumpTag);
         if (target == null && jumpTo != null) target = findLabel(content, jumpTo);
         int index = content.indexOfChild(target);
-        int initial = index >= spam ? 2 : index >= currency ? 1 : 0;
+        if (index >= 0) messagePane = index >= spam ? 2 : index >= currency ? 1 : 0;
+        int initial = messagePane;
         for (int i = 0; i < names.length; i++) {
             int pane = i;
             TextView item = tab(bar, names[i], "messages-" + i);
@@ -1088,6 +1146,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             }
             item.setOnClickListener(v -> {
                 if (bar.getParent() != content || !accountValid() || getCurrentAccount() != UserConfig.selectedAccount) return;
+                messagePane = pane;
                 if (v.isAttachedToWindow()) {
                     AndroidUtilities.hideKeyboard(v);
                     content.requestFocus();
@@ -1303,7 +1362,8 @@ public final class MakuSettingsActivity extends BaseFragment {
             case PROFILES -> title(Page.GHOST) + tr(" › Режимы и таймер", " › Modes and timer");
             case MASK_USERS, FULL_USERS, LEGACY_HIDDEN_DIALOGS -> title(Page.HIDDEN_DIALOGS);
             case SIDE, CONTROL -> title(Page.MENU);
-            case CONTEXT -> title(Page.MENU) + tr(" › Меню сообщений", " › Message menu");
+            case CONTEXT -> title(Page.MENU) + ("hideMenuReport".equals(tag)
+                    ? tr(" › Меню чата", " › Chat menu") : tr(" › Меню сообщений", " › Message menu"));
             case FAVORITES -> title(Page.FEEDS);
             case RECENT -> title(Page.FEEDS) + tr(" › Прочитанные", " › Read posts");
             case TOOLS -> title(Page.FIND);
@@ -1330,7 +1390,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             text.setSpan(new android.text.style.RelativeSizeSpan(.80f), start, text.length(), 0);
             text.setSpan(new android.text.style.ForegroundColorSpan(muted()), start, text.length(), 0);
             label.setText(text);
-            label.setTag("v3-hit-" + hit[0]);
+            label.setTag("v3-hit-" + (section == Page.CONTEXT && hit[2] != null ? hit[2] : hit[0]));
             label.setFocusable(true);
             label.setMinHeight(dp(52));
             label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
@@ -1390,7 +1450,11 @@ public final class MakuSettingsActivity extends BaseFragment {
             scroll.scrollTo(0, Math.max(0, bounds.top - dp(36)));
             match.setPressed(true);
             match.postDelayed(() -> match.setPressed(false), 850);
-            match.announceForAccessibility(target);
+            CharSequence description = match.getContentDescription();
+            if (description == null || !match.performAccessibilityAction(
+                    android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) {
+                match.announceForAccessibility(description == null ? target : description);
+            }
         });
     }
 
@@ -1628,8 +1692,8 @@ public final class MakuSettingsActivity extends BaseFragment {
         label(tr("Лицензия", "License"), true);
         action(R.drawable.msg_openin, "GNU GPL v3", () -> openAboutLink("https://www.gnu.org/licenses/gpl-3.0.html"));
         label(tr("Исходный код", "Source code"), true);
-        action(R.drawable.ventry_glyph, "VentryGram", () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android"));
-        action(R.drawable.msg_openin, "Telegram Android", () -> openAboutLink("https://github.com/TelegramMessenger/Telegram-Android"));
+        action(R.drawable.ventry_glyph, "VentryGram", () -> openAboutLink("https://github.com/lolokeksu09/MakuGram-Android/tree/" + VentrySource.REVISION));
+        action(R.drawable.msg_openin, "Telegram Android", () -> openAboutLink("https://github.com/TelegramMessenger/Telegram-Android/tree/6121048fa20114a8a44534ffad0758a5587be63d"));
     }
 
     private void openAboutLink(String url) {
@@ -2701,7 +2765,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     }
 
     CheckBox toggle(String text, boolean checked) {
-        CheckBox s = new VentryToggle(content.getContext(), accent(), blend(surface(), ink(), 0.26f));
+        CheckBox s = new VentryToggle(content.getContext(), accent(), surface());
         ((VentryToggle) s).allowAnimation = motion;
         s.setOnClickListener(this::feedback);
         s.setText(text);

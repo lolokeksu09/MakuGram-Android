@@ -97,6 +97,12 @@ class Shortcut {
 
     def test_controller_projection(self):
         # Independent reduced controller; compile the actual generated Java guards.
+        from apply_overlay import NOTIFICATION_GUARD
+        src = Path(__file__).resolve().parents[1] / 'src/org/telegram/makugram'
+        cfg = (src / 'MakuSettings.java').read_text()
+        policy = cfg[cfg.index('    public static boolean matchesHiddenPeer('):cfg.index('    /** Shared-media')]
+        policy = policy.replace('org.telegram.messenger.', '').replace('org.telegram.tlgen.', '')
+        incoming = NOTIFICATION_GUARD.split('            if (makuVisible.isEmpty())')[0].split('() -> {')[1]
         fixture = '''
 package org.telegram.makugram;
 import java.util.*;
@@ -108,8 +114,30 @@ class MakuDialogs {
 }
 class Controller {
     int currentAccount;
+    static class Context {}
+    static class ApplicationLoader {static Context applicationContext = new Context();}
+    static class UserConfig {
+        static UserConfig getInstance(int a){return new UserConfig();}
+        long getClientUserId(){return 101;}
+    }
+    static class TLGen_MessageAction_messageActionEmpty {}
+    static class MakuSettings {
+        static HiddenUsers.Mode mode;
+        static List<String> usernames(int a,long peer){return List.of();}
+        static HiddenUsers activeHiddenUsers(Context c,long owner,HiddenUsers.Mode m) {
+            return m == mode ? HiddenUsers.empty().add("202",1) : HiddenUsers.empty();
+        }
+''' + policy + '''
+    }
     static class MessageObject {
         long id;
+        int currentAccount;
+        MessageObject messageOwner=this;
+        Object action;
+        boolean isOauthPush,isStoryPush,isStoryReactionPush,isReactionPush;
+        boolean isOutOwner(){return false;}
+        boolean isFcmMessage(){return false;}
+        long getFromChatId(){return id==-500 ? 202 : id;}
         MessageObject(long d) {id=d;}
         MessageObject(int account, long message,boolean x,boolean y){id=message;}
         long getDialogId(){return id;}
@@ -125,13 +153,14 @@ class Controller {
     static class FileLog {static void d(String s){}}
     void hideNotifications(){hidden=true;}
     void incoming(ArrayList<MessageObject> messageObjects) {
-        final ArrayList<MessageObject> makuVisible = new ArrayList<>(messageObjects);
+''' + incoming + '''
         pushMessages.addAll(makuVisible);
     }
     class Ids { int size(){return 0;} long keyAt(int i){return -17;} }
     public void processLoadedUnreadMessages(ArrayList<MessageObject> push, ArrayList<StoryNotification> stories) {
+        pushDialogs.clear();
         Ids dialogs = new Ids();
-        for (long message : new long[]{-17,11}) {
+        for (long message : restored) {
             MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
             pushMessages.add(messageObject);
         }
@@ -148,6 +177,7 @@ class Controller {
         }
             int pushDialogsCount = pushDialogs.size();
     }
+    long[] restored={-17,11};
     ArrayList<Integer> pushDialogs = new ArrayList<>();
     private void showOrUpdateNotification(boolean notifyAboutLast) {
         posted=pushMessages.size()+storyPushMessages.size();
@@ -174,14 +204,32 @@ class Controller {
         c.currentAccount=1;
         c.showOrUpdateNotification(false);
         if(c.posted!=2)throw new AssertionError();
+        for (HiddenUsers.Mode mode:HiddenUsers.Mode.values()) {
+            MakuSettings.mode=mode;
+            c=new Controller();
+            MessageObject service=new MessageObject(202);service.action=new Object();
+            ArrayList<MessageObject> batch=new ArrayList<>(List.of(new MessageObject(-500),
+                new MessageObject(202),new MessageObject(11),service));
+            c.incoming(batch);
+            if(!c.pushMessages.equals(batch.subList(2,4)))throw new AssertionError();
+            c.pushMessages.clear();
+            c.restored=new long[]{-500,202,-17,11};
+            c.processLoadedUnreadMessages(batch,new ArrayList<>());
+            if(c.pushMessages.size()!=3 || c.pushMessages.get(0).id!=11 || !c.pushMessages.contains(service))
+                throw new AssertionError();
+            c.pushMessages.clear();
+            c.pushMessages.addAll(batch);
+            c.showOrUpdateNotification(false);
+            if(c.posted!=2 || c.pushMessages.size()!=4)throw new AssertionError();
+        }
     }
 }
 '''
-        result = dialogs120._notifications(fixture)
+        result = dialogs120._notifications(fixture).replace('org.telegram.makugram.MakuSettings.', 'MakuSettings.')
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / 'Controller.java'
             f.write_text(result, encoding='utf-8')
-            subprocess.run(['javac', '-d', tmp, str(f)], check=True)
+            subprocess.run(['javac', '-d', tmp, str(f), str(src / 'HiddenUsers.java')], check=True)
             subprocess.run(['java', '-cp', tmp, 'org.telegram.makugram.Controller'], check=True)
 
     def test_grid_lifecycle(self):

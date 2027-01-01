@@ -90,6 +90,7 @@ public final class PrivacyCheck extends Instrumentation {
                     u.self = true;
                     UserConfig.getInstance(i).setCurrentUser(u);
                 }
+                checkDelivery36();
                 checkCategories();
             } catch (Throwable error) {
                 failure = error;
@@ -188,6 +189,10 @@ public final class PrivacyCheck extends Instrumentation {
             ru.setBoolean(fragment, russian);
         }
         if (dark) fragment.setResourceProvider(DARK);
+        return createSettingsView(fragment, name);
+    }
+
+    private ScrollView createSettingsView(MakuSettingsActivity fragment, String name) throws Exception {
         Field bar = BaseFragment.class.getDeclaredField("actionBar");
         bar.setAccessible(true);
         ActionBar actionBar = fragment.createActionBar(context);
@@ -559,7 +564,7 @@ public final class PrivacyCheck extends Instrumentation {
             check(scroll.findViewWithTag("update-local").isClickable(), "local update control");
         }
         if ("HISTORY".equals(name)) {
-            check(scroll.findViewWithTag("v35-version") != null && scroll.findViewWithTag("v34-version") != null, "current release notes");
+            check(scroll.findViewWithTag("v36-version") != null && scroll.findViewWithTag("v35-version") != null && scroll.findViewWithTag("v34-version") != null, "current release notes");
             check(scroll.findViewWithTag("support-history") != null && scroll.findViewWithTag("v33-version") != null
                     && scroll.findViewWithTag("v32-version") != null, "version notes");
         }
@@ -801,6 +806,61 @@ public final class PrivacyCheck extends Instrumentation {
         report.putString("settings", "20 category rows in 5 groups, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
     }
 
+    private void checkDelivery36() throws Exception {
+        requireOffline();
+        SharedPreferences a = MessagesController.getNotificationsSettings(0);
+        SharedPreferences b = MessagesController.getNotificationsSettings(1);
+        check(!a.contains("pushConnection") && !b.contains("pushConnection"), "need fresh notification state");
+        try {
+            check(org.telegram.makugram.VentryDelivery.enabled(0) && org.telegram.makugram.VentryDelivery.enabled(1),
+                    "direct delivery without Firebase");
+            a.edit().putBoolean("pushConnection", false).apply();
+            check(!org.telegram.makugram.VentryDelivery.enabled(0) && org.telegram.makugram.VentryDelivery.enabled(1),
+                    "background preference belongs to account");
+            CheckBox off = page(0, OWNER, "NOTICES").findViewWithTag("v36-background-connection");
+            check(off != null && !off.isChecked(), "delivery state reflected");
+        } finally {
+            a.edit().remove("pushConnection").apply();
+        }
+        Class<?> reminders = org.telegram.makugram.VentryReminder.class;
+        Method create = reminders.getDeclaredMethod("create",Context.class,int.class,long.class,long.class,int.class,long.class);
+        create.setAccessible(true);
+        Method discard = reminders.getDeclaredMethod("discard",Context.class,long.class,String.class);
+        discard.setAccessible(true);
+        String url = (String)create.invoke(null,context,0,OWNER,1987L,91,System.currentTimeMillis()+3600000);
+        check(url != null && url.matches("tg://openmessage[?]ventry_ref=[a-f0-9-]{36}"), "local calendar link");
+        android.net.Uri uri = android.net.Uri.parse(url);
+        try {
+            long[] target = org.telegram.makugram.VentryReminder.resolve(context,0,uri);
+            check(target != null && target[0]==1987L && target[1]==91L, "original account can resolve");
+            check(org.telegram.makugram.VentryReminder.resolve(context,1,uri)==null, "other account rejected");
+            check(org.telegram.makugram.VentryReminder.resolve(context,0,uri.buildUpon().appendQueryParameter("chat_id","42").build())==null,
+                    "ambiguous calendar entry rejected");
+        } finally {
+            discard.invoke(null,context,OWNER,url);
+        }
+        check(org.telegram.makugram.VentryReminder.resolve(context,0,uri)==null, "expired reference rejected");
+
+        org.telegram.messenger.IMapsProvider provider = ApplicationLoader.getMapsProvider();
+        check(provider instanceof org.telegram.makugram.VentryMapProvider, "keyless provider");
+        org.telegram.messenger.IMapsProvider.IMapView fixture = provider.onCreateMapView(context);
+        try {
+            fixture.onCreate(null);
+            fixture.onResume();
+            org.telegram.messenger.IMapsProvider.IMap map = (org.telegram.messenger.IMapsProvider.IMap)fixture;
+            fixture.getView().layout(0,0,600,400);
+            org.telegram.messenger.IMapsProvider.LatLng point = new org.telegram.messenger.IMapsProvider.LatLng(40.0,12.0);
+            map.moveCamera(provider.newCameraUpdateLatLngZoom(point,15));
+            android.graphics.Point xy = map.getProjection().toScreenLocation(point);
+            check(xy.x==300 && xy.y==200 && map.getCameraPosition().zoom==15, "map center and projection");
+            map.addMarker(provider.onCreateMarkerOptions().position(point)).remove();
+            map.addCircle(provider.onCreateCircleOptions().center(point).radius(100)).remove();
+            fixture.onPause();
+        } finally { fixture.onDestroy(); }
+        requireOffline();
+        report.putString("delivery36","two account preferences, scoped reminder, offline map lifecycle and projection");
+    }
+
     private void checkSettings35() throws Exception {
         requireOffline();
         SharedPreferences p = settings();
@@ -869,6 +929,7 @@ public final class PrivacyCheck extends Instrumentation {
         check(!p.contains("pinnedSettingsSections") && !p.contains("currencyConverterTargets")
                 && !p.contains("spamKeywords") && !p.contains("v21Shortcuts"), "empty test settings");
         try {
+            checkRebuiltSettings(p);
             String pins = "STUDIO,DESIGN,APPEARANCE,CLEAN";
             p.edit().putString("pinnedSettingsSections", pins).putString("v21Shortcuts","ACTIONS,CONTROL,WORKSPACE,DESIGN").apply();
             LinearLayout old = page(0, OWNER, "HOME");
@@ -906,6 +967,53 @@ public final class PrivacyCheck extends Instrumentation {
             report.putString("settings34", "5 tab pairs, legacy pins, buttons and independent saves");
         } finally {
             p.edit().remove("pinnedSettingsSections").remove("v21Shortcuts").remove("currencyConverterTargets").remove("spamKeywords").apply();
+        }
+    }
+
+    // Simulate the teardown/rebuild used after Telegram passcode unlock. No device lock or real account.
+    private void checkRebuiltSettings(SharedPreferences p) throws Exception {
+        MakuSettingsActivity messages = MakuSettingsActivity.forSection(0, OWNER, null, "MESSAGES");
+        ScrollView first = createSettingsView(messages, "MESSAGES");
+        ((EditText) first.findViewWithTag("currency-draft")).setText("EUR,USD");
+        first.findViewWithTag("section-tab-messages-2").performClick();
+        ((EditText) first.findViewWithTag("spam-draft")).setText("draft-only*");
+        messages.clearViews();
+        messages.clearViews();
+        ScrollView next = createSettingsView(messages, "MESSAGES");
+        EditText rules = next.findViewWithTag("spam-draft");
+        EditText codes = next.findViewWithTag("currency-draft");
+        check(next.findViewWithTag("section-tab-messages-2").isSelected() &&
+                "draft-only*".contentEquals(rules.getText()) && "EUR,USD".contentEquals(codes.getText())
+                && !rules.isSaveEnabled() && !codes.isSaveEnabled() && !p.contains("currencyConverterTargets")
+                && !p.contains("spamKeywords"), "view rebuild must retain both drafts in memory");
+        for (int slot = 0; slot < 2; slot++) {
+            LinearLayout other = page(slot, OWNER + slot, "MESSAGES");
+            check(!"draft-only*".contentEquals(((EditText) other.findViewWithTag("spam-draft")).getText())
+                    && !"EUR,USD".contentEquals(((EditText) other.findViewWithTag("currency-draft")).getText()),
+                    "draft escaped its fragment or account");
+        }
+        MakuSettingsActivity studio = MakuSettingsActivity.forSection(0, OWNER, null, "STUDIO");
+        ScrollView preview = createSettingsView(studio, "STUDIO");
+        String preset = preview.findViewWithTag("studio-preset-1").isSelected() ? "studio-preset-2" : "studio-preset-1";
+        preview.findViewWithTag("studio-show-theme").performClick();
+        preview.findViewWithTag(preset).performClick();
+        studio.clearViews();
+        preview = createSettingsView(studio, "STUDIO");
+        check(preview.findViewWithTag("studio-show-theme").isSelected() && preview.findViewWithTag(preset).isSelected()
+                && preview.findViewWithTag("studio-reset").isEnabled(), "Studio draft and scene after rebuild");
+        preview.findViewWithTag("studio-reset").performClick();
+        check(!preview.findViewWithTag(preset).isSelected() && !preview.findViewWithTag("studio-reset").isEnabled(),
+                "Studio revert returns to the saved theme");
+        Field jump = MakuSettingsActivity.class.getDeclaredField("jumpTag");
+        jump.setAccessible(true);
+        for (String tag : new String[]{"menuHide23", "hideMenuReport"}) {
+            MakuSettingsActivity menu = MakuSettingsActivity.forSection(0, OWNER, null, "CONTEXT");
+            jump.set(menu, tag);
+            ScrollView form = createSettingsView(menu, "CONTEXT");
+            CheckBox message = form.findViewWithTag("menuHide23"), chat = form.findViewWithTag("hideMenuReport");
+            check(message.getVisibility() == ("menuHide23".equals(tag) ? View.VISIBLE : View.GONE)
+                    && chat.getVisibility() == ("hideMenuReport".equals(tag) ? View.VISIBLE : View.GONE)
+                    && !message.getContentDescription().equals(chat.getContentDescription()), "report setting target " + tag);
         }
     }
 

@@ -86,7 +86,17 @@ class Notices {
     int currentAccount;
     static class MakuDialogs {static Set<String> secretIds(int a){return Collections.singleton("-17");}}
     static class Port120 {static boolean mute; static boolean muted(){return mute;}}
-    static class MakuSettings {static boolean hidden;static boolean streamerForAccount(Object c,int a){return hidden;}}
+    static class UserConfig {static int selectedAccount=1;}
+    static class MakuSettings {
+        static boolean hidden,active;
+        static boolean maskAccount(Object c,int a,int b){
+            if(a!=1 || b!=0) throw new AssertionError();
+            return hidden || active;
+        }
+        static java.util.function.Predicate<MessageObject> notificationFilter(int account){
+            return m -> MakuDialogs.secretIds(account).contains(Long.toString(m.did)) || m.did==202;
+        }
+    }
     static class ApplicationLoader {static Object applicationContext;}
     static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();}}
     static class MessageObject {long did; MessageObject(long id){did=id;} long getDialogId(){return did;}}
@@ -103,13 +113,18 @@ class Notices {
     }
     public void showNotifications() {
     }
-    static ArrayList<MessageObject> rows(){return new ArrayList<>(Arrays.asList(new MessageObject(-17),new MessageObject(13)));}
+    static ArrayList<MessageObject> rows(){return new ArrayList<>(Arrays.asList(new MessageObject(-17),new MessageObject(13),new MessageObject(202)));}
     public static void main(String[] args) {
         Notices n=new Notices();
         n.reply(rows()); n.push(rows());
         if(n.popupMessages.size()!=1 || n.popupReplyMessages.get(0).did!=13 || n.hasMessagesToReply())throw new AssertionError();
         MakuSettings.hidden=true; n.showNotifications(); n.reply(rows()); n.push(rows());
         if(!n.popupMessages.isEmpty()||!n.popupReplyMessages.isEmpty())throw new AssertionError();
+        for(boolean a:new boolean[]{false,true})for(boolean b:new boolean[]{false,true}){
+            MakuSettings.active=a;MakuSettings.hidden=b;
+            if(n.makuSuppressPopups()!=(a||b))throw new AssertionError();
+        }
+        MakuSettings.active=false;
         MakuSettings.hidden=false; Port120.mute=true;n.push(rows());
         if(!n.popupMessages.isEmpty())throw new AssertionError();
     }

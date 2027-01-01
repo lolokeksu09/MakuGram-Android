@@ -127,21 +127,23 @@ final class VentryStudioData {
         return result;
     }
 
+    void preparePreview(int currentDensity) {
+        if (legacy) density = currentDensity;
+    }
+
     byte[] encode() {
-        // Original documents remain byte-for-byte compatible with Studio 1.
+        // A new document must own density even when Standard (0) is selected.
         boolean v5 = glassMode != 0;
         boolean v4 = v5 || navOrder != 0 || navIcons != 0;
         boolean v3 = v4 || inTint >= 0 || outTint >= 0 || navTint >= 0 || previewSize != 0 || rowGap != 0;
-        boolean v2 = v3 || hex >= 0 || shape != 0 || navigation != 0 || density != 0
-                || inBubble != 12 || outBubble != 12 || spacing != 0 || mini || clock != 0;
-        String extra = v2 ? "hex=" + hexLabel() + "\nshape=" + shape + "\ntabs=" + navigation
+        String extra = "hex=" + hexLabel() + "\nshape=" + shape + "\ntabs=" + navigation
                 + "\ndensity=" + density + "\nin=" + inBubble + "\nout=" + outBubble
-                + "\nspacing=" + spacing + "\nmini=" + (mini ? "1" : "0") + "\nclock=" + clock + "\n" : "";
+                + "\nspacing=" + spacing + "\nmini=" + (mini ? "1" : "0") + "\nclock=" + clock + "\n";
         if (v3) extra += "inTint=" + hexLabel(inTint) + "\noutTint=" + hexLabel(outTint) + "\nnavTint=" + hexLabel(navTint)
                 + "\npreviewSize=" + previewSize + "\nrowGap=" + rowGap + "\n";
         if (v4) extra += "order=" + navOrder + "\nicons=" + navIcons + "\n";
         if (v5) extra += "glass=" + glassMode + "\n";
-        return ("VentryGram Theme " + (v5 ? "5" : v4 ? "4" : v3 ? "3" : v2 ? "2" : "1") + "\npreset=" + preset + "\naccent=" + accent
+        return ("VentryGram Theme " + (v5 ? "5" : v4 ? "4" : v3 ? "3" : "2") + "\npreset=" + preset + "\naccent=" + accent
                 + "\nradius=" + values[0] + "\nopacity=" + values[1] + "\navatar=" + values[2]
                 + "\nmotion=" + values[3] + "\n" + extra).getBytes(StandardCharsets.US_ASCII);
     }

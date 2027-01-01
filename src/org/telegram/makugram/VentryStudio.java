@@ -81,9 +81,13 @@ final class VentryStudio {
     private int request;
     private byte[] exportBytes;
 
-    static void render(MakuSettingsActivity host) {
+    static void render(MakuSettingsActivity host, VentryStudioData restored) {
         VentryStudio studio = new VentryStudio(host);
         sessions.put(host, new WeakReference<>(studio));
+        if (restored != null) {
+            studio.update(restored);
+            studio.showSelectedPreset();
+        }
     }
 
     static void close(MakuSettingsActivity host) {
@@ -98,6 +102,12 @@ final class VentryStudio {
     static boolean isDirty(MakuSettingsActivity host) {
         VentryStudio studio = current(host);
         return host != null && studio != null && studio.page == host.content && !studio.saved.matches(studio.draft);
+    }
+
+    static VentryStudioData copyDraft(MakuSettingsActivity host) {
+        VentryStudio studio = current(host);
+        return studio != null && studio.page == host.content && !studio.saved.matches(studio.draft)
+                ? studio.draft.copy() : null;
     }
 
     static void reveal(MakuSettingsActivity host, String tag) {
@@ -1333,7 +1343,7 @@ final class VentryStudio {
                 if (imported == null) {
                     toast(host.tr("Тема сохранена", "Theme saved"));
                 } else {
-                    if (imported.legacy) imported.density = draft.density;
+                    imported.preparePreview(draft.density);
                     update(imported);
                     showSelectedPreset();
                     sample.requestRectangleOnScreen(new android.graphics.Rect(0, 0, sample.getWidth(), sample.getHeight()));

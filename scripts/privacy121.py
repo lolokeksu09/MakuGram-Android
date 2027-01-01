@@ -187,7 +187,7 @@ def notifications(text):
     marker = '    public boolean hasMessagesToReply() {'
     text = replace(text, marker, '''    private boolean makuSuppressPopups() {
         return org.telegram.makugram.Port120.muted()
-                || org.telegram.makugram.MakuSettings.streamerForAccount(ApplicationLoader.applicationContext, currentAccount);
+                || org.telegram.makugram.MakuSettings.maskAccount(ApplicationLoader.applicationContext, UserConfig.selectedAccount, currentAccount);
     }
 
     private void makuFilterPopups(ArrayList<MessageObject> list) {
@@ -195,8 +195,7 @@ def notifications(text):
             list.clear();
             return;
         }
-        java.util.Set<String> hidden = org.telegram.makugram.MakuDialogs.secretIds(currentAccount);
-        if (!hidden.isEmpty()) list.removeIf(m -> m != null && hidden.contains(Long.toString(m.getDialogId())));
+        list.removeIf(org.telegram.makugram.MakuSettings.notificationFilter(currentAccount));
     }
 
 ''' + marker + '''

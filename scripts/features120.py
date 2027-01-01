@@ -8,6 +8,8 @@ JAVA = pathlib.Path('TMessagesProj/src/main/java/org/telegram')
 PKG = 'org.telegram.makugram.'
 PORT = PKG + 'Port120.'
 EXTRA = {
+         'ui/NotificationsSettingsActivity.java': 'a2b93bfa10ae5b734d1f5b29ec9c6c8e56067b31',
+         'ui/Components/ChatAttachAlertLocationLayout.java': '9c25b2bbf3473106a15ee3f713530edc4d7acce0',
          'ui/MainTabsActivity.java': '002416f52aef665ace3a0b25a0486ad6bec9234c',
          'ui/Adapters/FiltersView.java': '9ee97d774bcad92d2bb1d7b22a71e24e9e224ae4',
          'messenger/FileLoadOperation.java': 'f4f2b85e54ae92b4ecc2e6e1630775a60b7d6b41',
@@ -23,6 +25,7 @@ EXTRA = {
          'ui/EmojiAnimationsOverlay.java': '66b14344874f3edf16a14b056b4015bf9262bd23',
          'ui/LoginActivity.java': 'a31ccd58663090e838ceb58d611f654f97445758',
          'messenger/ApplicationLoader.java': '1857c289f44a1d83fbc07cf406603d53c657c34b',
+         'messenger/PushListenerController.java': 'f8544543ab8b40e37a67f9124c89adc87d79c83c',
          'ui/TopicsFragment.java': 'eac3596de309341af20158e4ebc8555906e689f3',
          'ui/Components/ShareAlert.java': '6ce930420d1fd703f547e0d2cda34506e65db498',
          'ui/Adapters/SearchAdapterHelper.java': '84e6156ef5fbe1e0413aab8cbcfd08115cc2bb49',
@@ -52,6 +55,29 @@ def notification_pause(s):
         }''')
 
 
+def revoke_session(source, config, controller, indent):
+    # Keep Telegram's early config reset on revocation, after owner-bound cleanup.
+    old = config + '.clearConfig();\n' + indent + controller + '.performLogout(0);'
+    return once(source, old, controller + '.performRevokedLogout();')
+
+
+def logout_controller(source):
+    source = once(source, 'public void performLogout(int type) {', '''public void performLogout(int type) {
+        performLogout(type, false);
+    }
+
+    public void performRevokedLogout() {
+        performLogout(0, true);
+    }
+
+    private void performLogout(int type, boolean revoked) {
+        final long logoutOwner = getUserConfig().getClientUserId();
+        org.telegram.makugram.RecentReads.clear(logoutOwner);
+        if (revoked) getUserConfig().clearConfig();''')
+    return once(source, '\n        getUserConfig().clearConfig();',
+                '\n        if (!revoked) getUserConfig().clearConfig();')
+
+
 def apply(root):
     def edit(path, fn):
         p = root / JAVA / (path + '.java')
@@ -70,8 +96,7 @@ def apply(root):
             return;
         }
         if (id == NotificationCenter.fileUploaded) {''')
-        a='public void performLogout(int type) {'
-        s=once(s,a,a+'\n        org.telegram.makugram.RecentReads.clear(getUserConfig().getClientUserId());')
+        s=logout_controller(s)
         s=once(s,'if (!ignoreSetOnline &&','if (!'+PORT+'ghost(currentAccount, "ghostHideOnline") && !ignoreSetOnline &&')
         s=once(s,'if (action == 0 && !DialogObject.isEncryptedDialog(dialogId)\n                && org.telegram.makugram.MakuSettings.hideTypingStatus',
             'if (action != 2 && ('+PORT+'ghost(currentAccount, "hideActivity") || (action == 0 && org.telegram.makugram.MakuSettings.hideTypingStatus')
@@ -193,6 +218,12 @@ def apply(root):
         return once(s,'if (!waitingForPasscode && !dialogKey.story && (lastMessageObject == null', 'if (makuActions+(wearReplyAction!=null?1:0)<3 && !waitingForPasscode && !dialogKey.story && (lastMessageObject == null')
 
     edit("messenger/MessagesController",controller)
+    edit("tgnet/ConnectionsManager", lambda s: revoke_session(s, 'accountInstance.getUserConfig()',
+         'accountInstance.getMessagesController()', ' ' * 16))
+    edit("messenger/PushListenerController", lambda s: revoke_session(s, 'UserConfig.getInstance(accountFinal)',
+         'MessagesController.getInstance(accountFinal)', ' ' * 36))
+    edit("messenger/ApplicationLoader", lambda s: once(s, '                FeedReports.resume(a);',
+         '                FeedReports.resume(a);\n                org.telegram.makugram.RecentReads.enforceRetention(user.id);'))
     edit("ui/Stories/StoriesController",stories)
     edit("ui/ChatActivity",chat)
     edit("messenger/NotificationsController",notifications)

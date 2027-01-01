@@ -25,6 +25,19 @@ public final class CurrencyAmountsTest {
         amount("1.234,56 EUR", "1234.56", "EUR");
         check(CurrencyAmounts.find("abc100USD").isEmpty(), "embedded");
         check(CurrencyAmounts.find("-100 USD").isEmpty(), "negative");
+        for (String sign : List.of("-", "−")) {
+            for (String space : List.of(" ", "\u00a0", "\u202f")) {
+                String group = "10" + space + "500,25 USD";
+                amount(group, "10500.25", "USD");
+                for (String value : List.of(sign + group, sign + space + group, sign + "100 USD",
+                        sign + "1" + space + "250 ₽", sign + "$1" + space + "250 USD", sign + "€ 15", sign + "Rp. 15000 IDR")) {
+                    check(CurrencyAmounts.manual(value) == null, "signed manual " + value);
+                    check(CurrencyAmounts.findVisible(value, List.of()).isEmpty(), "signed visible " + value);
+                    amount(value + ", 240 EUR", "240", "EUR");
+                }
+            }
+        }
+        check(CurrencyAmounts.find("1 250 ₽ и 50 USD, €20").size() == 3, "positive prices");
         check(CurrencyAmounts.find("100 USDT").isEmpty(), "no stablecoin assumption");
         check(CurrencyAmounts.find("¥100").isEmpty(), "ambiguous symbol");
         check(CurrencyAmounts.find("10 USD, 20 EUR").size() == 2, "multiple");

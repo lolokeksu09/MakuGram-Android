@@ -83,6 +83,18 @@ public final class MakuSettings {
         return matchesHiddenPeer(mask, account, owner, dialog) || matchesHiddenPeer(mask, account, owner, author)
                 || matchesHiddenPeer(full, account, owner, dialog) || matchesHiddenPeer(full, account, owner, author);
     }
+    /** One snapshot per notification batch. Rebuild it on restore, publish and popup delivery. */
+    public static java.util.function.Predicate<org.telegram.messenger.MessageObject> notificationFilter(int account) {
+        Context context = org.telegram.messenger.ApplicationLoader.applicationContext;
+        long owner = org.telegram.messenger.UserConfig.getInstance(account).getClientUserId();
+        java.util.Set<String> privateIds = MakuDialogs.secretIds(account);
+        HiddenUsers mask = activeHiddenUsers(context, owner, HiddenUsers.Mode.MASK);
+        HiddenUsers full = activeHiddenUsers(context, owner, HiddenUsers.Mode.FULL);
+        boolean checkAuthor = !mask.entries().isEmpty() || !full.entries().isEmpty();
+        return m -> m != null && ((!privateIds.isEmpty() && privateIds.contains(Long.toString(m.getDialogId())))
+                || (checkAuthor && muteHiddenMessage(mask, full, account, owner, m)));
+    }
+
     /** Shared-media search has no server mutation; do not hide service/security/secret content. */
     public static boolean hideMediaSearchResult(HiddenUsers full, int account, long owner, org.telegram.messenger.MessageObject message) {
         return !full.entries().isEmpty() && message != null && !message.isSecretMedia() && !message.preview && !message.isSponsored()

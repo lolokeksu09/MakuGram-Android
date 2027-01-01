@@ -32,7 +32,8 @@ class StudioTest(unittest.TestCase):
             for file, text in STUBS.items():
                 (folder / file).write_text(text)
             subprocess.run(['javac', '--release', '17', '-cp', str(choices[-1]), '-d', work,
-                            *(str(SRC/f) for f in ('VentryStudioData.java', 'VentryStyle.java', 'VentryTabIcon.java', 'VentryStudio.java')),
+                            *(str(SRC/f) for f in ('VentryStudioData.java', 'VentryStyle.java', 'VentryTabIcon.java',
+                                                  'VentryStudio.java', 'VentryToggle.java')),
                             *STUBS], cwd=work, check=True)
 
 
@@ -83,7 +84,11 @@ class StudioTest {
             assert Arrays.equals(a.encode(), b.encode());
             reject(raw+"userId=5\n");
             reject(raw+raw);
-            reject(raw.replace("Theme 1","Theme 2"));
+            assert raw.startsWith("VentryGram Theme 2") && raw.contains("\ndensity=0\n");
+            String legacy = raw.substring(0, raw.indexOf("hex=")).replace("Theme 2","Theme 1");
+            assert parse(legacy).legacy && parse(legacy).matches(a);
+            reject(legacy.replace("Theme 1","Theme 2"));
+            reject(raw.replace("Theme 2","Theme 1"));
             reject(raw.replace("preset="+id,"preset=0"));
             reject(raw.replace("accent="+accent,"accent=5"));
             reject(raw.replace("radius="+a.values[0],"radius=3"));
