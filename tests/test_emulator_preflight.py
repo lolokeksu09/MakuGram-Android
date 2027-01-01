@@ -13,6 +13,39 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import emulator_smoke as smoke
 
 
+class WelcomePagerTest(unittest.TestCase):
+    def test_six_raw_screens_and_return(self):
+        captures = [b"\x89PNG\r\n\x1a\n" + bytes([i]) for i in range(6)]
+        events = []
+        def shell(*args):
+            if args[:2] == ("wm","size"):
+                return "Physical size: 1080x1920"
+            if args[0] == "pidof":
+                return "112"
+            if args[0] == "dumpsys":
+                return "topResumedActivity=ActivityRecord{abc u0 " + smoke.PREVIEW_PACKAGE + "/.Main}"
+            if args[:2] == ("input","swipe"):
+                events.append(int(args[2]) > int(args[4]))
+                return ""
+            raise AssertionError(args)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(smoke,"shell",side_effect=shell), \
+                patch.object(smoke.time,"sleep"), patch.object(smoke,"adb",side_effect=captures) as adb:
+            smoke.welcome_pages(pathlib.Path(tmp))
+            self.assertEqual(events,[True]*5+[False]*5)
+            self.assertEqual([p.read_bytes() for p in sorted(pathlib.Path(tmp).glob("intro-*.png"))],captures)
+            self.assertEqual(adb.call_count,6)
+            adb.assert_called_with("exec-out","screencap","-p")
+
+    def test_reject_foreign_foreground_and_restarts(self):
+        for pid,screen in (("100","another.app"),("101",smoke.PREVIEW_PACKAGE)):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(smoke,"shell",side_effect=[
+                    "Physical size: 1080x1920", "100", pid, "topResumedActivity: "+screen+"/.Main"]), \
+                    patch.object(smoke,"adb") as adb:
+                with self.assertRaises(RuntimeError):
+                    smoke.welcome_pages(pathlib.Path(tmp))
+                adb.assert_not_called()
+
+
 class BootReadyTest(unittest.TestCase):
     def shell(self, *args):
         return {
