@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package org.telegram.makugram;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Calendar;
 import java.util.Locale;
 
@@ -13,14 +16,23 @@ final class DiscoveryPolicy {
         for (String word : words) if (!title.contains(word.replace('ё','е'))) return false;
         return true;
     }
+    static boolean canSearch(boolean subscriptions, String query, int type, boolean byDate) {
+        return subscriptions || type > 0 || byDate || !query.trim().isEmpty();
+    }
     static long[] day(Calendar calendar) {
-        Calendar local = (Calendar) calendar.clone();
-        local.set(Calendar.HOUR_OF_DAY, 0);
-        local.set(Calendar.MINUTE, 0);
-        local.set(Calendar.SECOND, 0);
-        local.set(Calendar.MILLISECOND, 0);
-        long from = local.getTimeInMillis();
-        local.add(Calendar.DAY_OF_MONTH, 1);
-        return new long[]{from, local.getTimeInMillis() - 1};
+        long selected = calendar.getTimeInMillis();
+        var timeZone = calendar.getTimeZone();
+        ZoneId zone;
+        try {
+            zone = ZoneId.of(timeZone.getID(), ZoneId.SHORT_IDS);
+        } catch (java.time.DateTimeException unknown) {
+            // A vendor-supplied fixed offset may not have a name in the zone database.
+            zone = ZoneOffset.ofTotalSeconds(timeZone.getOffset(selected) / 1000);
+        }
+        // Midnight can be skipped or repeated. Resolve the two local dates independently.
+        var day = Instant.ofEpochMilli(selected).atZone(zone).toLocalDate();
+        long from = day.atStartOfDay(zone).toInstant().toEpochMilli();
+        long until = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
+        return new long[]{from, until - 1};
     }
 }

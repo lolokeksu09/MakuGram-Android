@@ -653,13 +653,13 @@ public final class ChannelTools extends BaseFragment {
             if (!valid() || running) return;
             Calendar picked = Calendar.getInstance();
             picked.clear();
-            picked.set(year, month, day);
+            picked.set(year, month, day, 12, 0);
+            long[] bounds = DiscoveryPolicy.day(picked);
             if (start == 0) {
-                int first = (int) (picked.getTimeInMillis() / 1000L);
+                int first = (int) (bounds[0] / 1000L);
                 AndroidUtilities.runOnUIThread(() -> pickDate(first, now));
             } else {
-                picked.add(Calendar.DAY_OF_MONTH, 1);
-                int last = (int)Math.min(now, picked.getTimeInMillis() / 1000L - 1);
+                int last = (int)Math.min(now, bounds[1] / 1000L);
                 if (last < start || media() && last - (long) start >= 732L * 86400 + 7200) {
                     status.setText(tr("Проверьте даты. Для медиа до 2 лет.", "Check the range. Media searches cover up to 2 years."));
                     return;

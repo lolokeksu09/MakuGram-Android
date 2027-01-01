@@ -11,6 +11,7 @@ EXTRA = {
          'ui/NotificationsSettingsActivity.java': 'a2b93bfa10ae5b734d1f5b29ec9c6c8e56067b31',
          'ui/Components/ChatAttachAlertLocationLayout.java': '9c25b2bbf3473106a15ee3f713530edc4d7acce0',
          'ui/MainTabsActivity.java': '002416f52aef665ace3a0b25a0486ad6bec9234c',
+         'ui/FilteredSearchView.java': '0d05f43c857e8e1b1fe69656dfbf6a249c3c4f5d',
          'ui/Adapters/FiltersView.java': '9ee97d774bcad92d2bb1d7b22a71e24e9e224ae4',
          'messenger/FileLoadOperation.java': 'f4f2b85e54ae92b4ecc2e6e1630775a60b7d6b41',
          'ui/ActionBar/MessageDrawable.java': 'c4580d2c09eb5aa936c5788627796ac27877ae07',

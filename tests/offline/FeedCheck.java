@@ -421,15 +421,32 @@ final class FeedCheck {
         closePopup();
         section("DESIGN");
         press("Живые обои");
-        select("Живые обои");
-        await("wallpaper off", () -> !prefs.getBoolean("liveWallpapersEnabled",true));
-        select("Живые обои");
-        await("wallpaper restored", () -> prefs.getBoolean("liveWallpapersEnabled",false));
+        // A fresh profile gets the DesktopOptions defaults, including wallpapers off.
+        await("wallpaper initial state", () -> popup()!=null &&
+                position(popup().getListView(),"Живые обои · выкл.")>=0 &&
+                !prefs.getBoolean("liveWallpapersEnabled",true));
+        select("Живые обои · выкл.");
+        await("wallpaper enabled", () -> popup()!=null &&
+                position(popup().getListView(),"Живые обои · вкл.")>=0 &&
+                prefs.getBoolean("liveWallpapersEnabled",false));
+        select("Живые обои · вкл.");
+        await("wallpaper restored", () -> popup()!=null &&
+                position(popup().getListView(),"Живые обои · выкл.")>=0 &&
+                !prefs.getBoolean("liveWallpapersEnabled",true));
         closePopup();
         section("FIND");
         press("Сообщения, файлы и ссылки");
         await("file search form", () -> dialog()!=null &&
                 find(dialog().getWindow().getDecorView(),EditText.class,null)!=null);
+        await("empty message search", () -> {
+            var d=dialog();
+            if (d==null) return false;
+            EditText field=find(d.getWindow().getDecorView(),EditText.class,null);
+            field.setText("   ");
+            d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            check(d.isShowing() && field.getError()!=null, "Blank search must keep form open");
+            return true;
+        });
         closePopup();
         press("Поиск по чатам и каналам");
         await("channel tools", () -> host.getVisibleDialog()!=null &&

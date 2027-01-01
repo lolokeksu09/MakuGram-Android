@@ -68,6 +68,50 @@ class Probe {
 
 
 class DeliveryTest(unittest.TestCase):
+    def test_search_day_at_skipped_and_repeated_midnight(self):
+        with TemporaryDirectory() as out:
+            probe = Path(out) / 'Midnight.java'
+            probe.write_text("""
+package org.telegram.makugram;
+import java.time.Instant;
+import java.util.*;
+
+class Midnight {
+    static void check(String zone, int month, int day, String first, String next) {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone(zone), Locale.ROOT);
+        calendar.set(2024, month, day, 12, 20, 33);
+        long old = calendar.getTimeInMillis();
+        long[] range = DiscoveryPolicy.day(calendar);
+        assert calendar.getTimeInMillis() == old;
+        assert range[0] == Instant.parse(first).toEpochMilli() : zone + " start";
+        assert range[1] + 1 == Instant.parse(next).toEpochMilli() : zone + " end";
+        long start = range[0] / 1000, end = range[1] / 1000;
+        assert OwnMessagePeriod.start(0, old / 1000, calendar.getTimeZone()) == start : zone + " today";
+        assert OwnMessagePeriod.eligible(17,-2,17,-2,1,start,start,end);
+        assert OwnMessagePeriod.eligible(17,-2,17,-2,1,end,start,end);
+        assert !OwnMessagePeriod.eligible(17,-2,17,-2,1,end + 1,start,end);
+        assert !OwnMessagePeriod.eligible(17,-2,17,-2,1,start - 1,start,end);
+    }
+    public static void main(String[] args) {
+        check("America/Havana", Calendar.MARCH, 10, "2024-03-10T05:00:00Z", "2024-03-11T04:00:00Z");
+        check("America/Havana", Calendar.NOVEMBER, 3, "2024-11-03T04:00:00Z", "2024-11-04T05:00:00Z");
+        check("Europe/Moscow", Calendar.DECEMBER, 31, "2024-12-30T21:00:00Z", "2024-12-31T21:00:00Z");
+    }
+}
+""", encoding='utf-8')
+            run(['javac', '--release', '17', '-d', out, SOURCE / 'DiscoveryPolicy.java',
+                 SOURCE / 'OwnMessagePeriod.java', probe], check=True)
+            run(['java', '-ea', '-cp', out, 'org.telegram.makugram.Midnight'], check=True)
+
+    def test_inclusive_picker_endpoints(self):
+        for file in ("ChannelTools.java", "OwnHistory.java"):
+            with self.subTest(file=file):
+                source = (SOURCE / file).read_text(encoding="utf-8")
+                self.assertIn("DiscoveryPolicy.day(picked)", source)
+                self.assertIn("bounds[0] / 1000L", source)
+                self.assertIn("bounds[1] / 1000L", source)
+                self.assertNotIn("picked.add(Calendar.DAY_OF_MONTH, 1)", source)
+
     def test_pacing_dates_performance_and_settings(self):
         with TemporaryDirectory() as out:
             probe = Path(out) / 'Probe.java'

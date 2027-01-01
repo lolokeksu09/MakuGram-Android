@@ -145,18 +145,27 @@ final class VentryDiscovery {
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(subscriptions ? tr("Мои каналы", "My channels") : tr("Поиск в Telegram", "Search Telegram"))
                 .setView(form).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(subscriptions ? tr("Показать", "Show") : tr("Найти", "Search"), (d,i) -> {
-                    String value = query.getText().toString().trim();
-                    later(() -> {
-                        if (subscriptions) channels(value, new int[]{0,30,90,180}[kind[0]]);
-                        else search(value, kind[0] - 1, day[0]);
-                    });
-                }).create();
+                .setPositiveButton(subscriptions ? tr("Показать", "Show") : tr("Найти", "Search"), null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!ready()) return;
+            String value = query.getText().toString().trim();
+            if (!DiscoveryPolicy.canSearch(subscriptions, value, kind[0], day[0] != null)) {
+                query.setError(tr("Укажите текст, дату или тип медиа", "Enter a query or choose a date or media type"));
+                query.requestFocus();
+                return;
+            }
+            dialog.dismiss();
+            later(() -> {
+                if (subscriptions) channels(value, new int[]{0,30,90,180}[kind[0]]);
+                else search(value, kind[0] - 1, day[0]);
+            });
+        }));
         show(dialog);
     }
 
     private void search(String value, int filter, Calendar day) {
         Bundle args = new Bundle();
+        args.putBoolean("ventryFilterOnly", value.isEmpty());
         if (day != null) {
             long[] times = DiscoveryPolicy.day(day);
             args.putLong("ventrySearchStart", times[0]);

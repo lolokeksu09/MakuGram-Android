@@ -66,7 +66,7 @@ public class OwnLedgerCheck {
             path = pathlib.Path(work)/'OwnLedgerCheck.java'
             path.write_text(code, encoding='utf-8')
             subprocess.run(['javac','--release','17','-encoding','UTF-8','-d',work,
-                            str(SRC/'OwnMessagePeriod.java'),str(path)],check=True)
+                            str(SRC/'DiscoveryPolicy.java'),str(SRC/'OwnMessagePeriod.java'),str(path)],check=True)
             subprocess.run(['java','-cp',work,'org.telegram.makugram.OwnLedgerCheck'],check=True)
 
     def test_read_only_before_consent(self):

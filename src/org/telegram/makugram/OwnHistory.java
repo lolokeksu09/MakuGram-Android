@@ -228,13 +228,13 @@ public final class OwnHistory {
             if (!valid()) return;
             Calendar picked = Calendar.getInstance();
             picked.clear();
-            picked.set(year, month, day);
+            picked.set(year, month, day, 12, 0);
+            long[] bounds = DiscoveryPolicy.day(picked);
             if (first) {
-                start = picked.getTimeInMillis() / 1000L;
+                start = bounds[0] / 1000L;
                 AndroidUtilities.runOnUIThread(() -> pick(false));
             } else {
-                picked.add(Calendar.DAY_OF_MONTH, 1);
-                end = Math.min(end, picked.getTimeInMillis() / 1000L - 1);
+                end = Math.min(end, bounds[1] / 1000L);
                 AndroidUtilities.runOnUIThread(this::begin);
             }
         }, date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH));

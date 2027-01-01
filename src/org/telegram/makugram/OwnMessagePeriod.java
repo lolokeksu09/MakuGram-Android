@@ -14,11 +14,7 @@ public final class OwnMessagePeriod {
             case 0:
                 Calendar day = Calendar.getInstance(zone);
                 day.setTimeInMillis(now * 1000L);
-                day.set(Calendar.HOUR_OF_DAY, 0);
-                day.set(Calendar.MINUTE, 0);
-                day.set(Calendar.SECOND, 0);
-                day.set(Calendar.MILLISECOND, 0);
-                return Math.max(0, day.getTimeInMillis() / 1000L);
+                return Math.max(0, DiscoveryPolicy.day(day)[0] / 1000L);
             case 1: return Math.max(0, now - 7L * 86400);
             case 2: return Math.max(0, now - 30L * 86400);
             case 3: return 0;
