@@ -1,4 +1,5 @@
 """Device-free checks for the same policies used by the Android controls."""
+import re
 import subprocess
 import tempfile
 import unittest
@@ -100,6 +101,58 @@ class Ventry35(unittest.TestCase):
             assert VentryTuning.chat(3, -1)==3 && VentryTuning.chat(3, 0x66)==3;
         """)
 
+    def test_chat_bubble_contrast_including_selection(self):
+        # Exercise the actual draw method. Supply only the Android key identifiers and
+        # the ARGB interpolation used by ColorUtils. All palette entries are opaque.
+        actions = (J/'VentryChatActions.java').read_text()
+        paint = actions[actions.index('    public static int paint('):actions.index('    /** One snapshot per list.')]
+        style = (J/'VentryStyle.java').read_text()
+        colors = style[style.index('    static final int[] DAY'):style.index('    private static volatile')]
+        palette = style[style.index('    static int palette('):style.index('    private static int tone(')]
+        fields = sorted(set(re.findall(r'Theme[.](key_\w+)', paint)))
+        keys = ''.join(f'static final int {k}={i};' for i,k in enumerate(fields))
+        check = """
+            class Theme { """ + keys + """ }
+            class VentryStyle { """ + colors + palette + """ }
+            class ColorUtils {
+                static int blendARGB(int a,int b,float f) {
+                    int c=0xff000000;
+                    for (int s=0;s<24;s+=8)
+                        c|=(int)(((a>>>s)&255)*(1-f)+((b>>>s)&255)*f)<<s;
+                    return c;
+                }
+            }
+            class Ink {
+                static double luma(int c) {
+                    double y=.05;
+                    for (double w : new double[]{.0722,.7152,.2126}) {
+                        double u=(c&255)/255.0;
+                        y+=w*(u<=.04045 ? u/12.92 : Math.pow((u+.055)/1.055,2.4));
+                        c>>>=8;
+                    }
+                    return y;
+                }
+                """ + paint.replace('androidx.core.graphics.ColorUtils','ColorUtils') + """
+            }
+            for (int base=1;base<=5;base++) for (int in=0;in<=5;in++) for (int out=0;out<=5;out++) {
+                int local=VentryTuning.chat(base,VentryTuning.tint(in,out));
+                for (boolean night:new boolean[]{false,true}) for (boolean sent:new boolean[]{false,true}) {
+                    int normal=Ink.paint(local,sent?Theme.key_chat_outBubble:Theme.key_chat_inBubble,-1,night);
+                    int active=Ink.paint(local,sent?Theme.key_chat_outBubbleSelected:Theme.key_chat_inBubbleSelected,-1,night);
+                    assert normal!=active;
+                    for (int bg:new int[]{normal,active}) for (int key:new int[]{
+                            sent?Theme.key_chat_messageTextOut:Theme.key_chat_messageTextIn,
+                            sent?Theme.key_chat_messageLinkOut:Theme.key_chat_messageLinkIn,
+                            sent?Theme.key_chat_outTimeText:Theme.key_chat_inTimeText}) {
+                        double a=Ink.luma(bg), b=Ink.luma(Ink.paint(local,key,-1,night));
+                        double contrast=Math.max(a,b)/Math.min(a,b);
+                        assert contrast>=4.5 : "ratio="+contrast+" base="+base+" in="+in+" out="+out+" dark="+night;
+                    }
+                }
+            }
+        """
+        self.run_java('VentryTuning VentryBackupData VentryShortcuts VentryStudioData', check)
+
     def test_notice_copy_rechecks_sender_after_delivery(self):
         src=(J/'Port120.java').read_text()
         start=src.index('    static boolean copyAllowed(')
@@ -154,3 +207,7 @@ class Ventry35(unittest.TestCase):
               }
             }""")
             subprocess.run(['java','-ea','--source','17',probe],check=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

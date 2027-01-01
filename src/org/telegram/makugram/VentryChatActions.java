@@ -197,19 +197,20 @@ public final class VentryChatActions {
         int color;
         boolean incoming = key == Theme.key_chat_inBubble || key == Theme.key_chat_inBubbleSelected;
         boolean outgoing = key == Theme.key_chat_outBubble || key == Theme.key_chat_outBubbleSelected;
-        int choice = incoming ? tints & 15 : outgoing ? tints >>> 4 : 0;
-        if (choice > 0 && choice <= VentryStyle.DAY.length) {
+        if (incoming || outgoing) {
             int surface = VentryStyle.palette(preset, dark, VentryStyle.SURFACE, 100, index);
+            int choice = incoming ? tints & 15 : tints >>> 4;
+            boolean custom = choice > 0 && choice <= VentryStyle.DAY.length;
             boolean selected = key == Theme.key_chat_inBubbleSelected || key == Theme.key_chat_outBubbleSelected;
-            color = androidx.core.graphics.ColorUtils.blendARGB(surface, (dark ? VentryStyle.NIGHT : VentryStyle.DAY)[choice-1],
-                    selected ? (dark ? .29f : .23f) : (dark ? .18f : .12f));
-        } else if (key == Theme.key_chat_inBubble || key == Theme.key_chat_messagePanelBackground) {
+            if (!custom && incoming && !selected) color = surface;
+            else {
+                // Preserve contrast of links and timestamps when the row is selected.
+                int tint = custom ? (dark ? VentryStyle.NIGHT : VentryStyle.DAY)[choice - 1] : accent;
+                float mix = selected ? (dark ? .22f : .16f) : (dark ? .16f : .10f);
+                color = androidx.core.graphics.ColorUtils.blendARGB(surface, tint, mix);
+            }
+        } else if (key == Theme.key_chat_messagePanelBackground) {
             color = VentryStyle.palette(preset, dark, VentryStyle.SURFACE, 100, index);
-        } else if (key == Theme.key_chat_outBubble || key == Theme.key_chat_inBubbleSelected
-                || key == Theme.key_chat_outBubbleSelected) {
-            int surface = VentryStyle.palette(preset, dark, VentryStyle.SURFACE, 100, index);
-            color = androidx.core.graphics.ColorUtils.blendARGB(surface, accent,
-                    key == Theme.key_chat_outBubble ? (dark ? .16f : .10f) : (dark ? .27f : .21f));
         } else if (key == Theme.key_chat_messageTextIn || key == Theme.key_chat_messageTextOut
                 || key == Theme.key_chat_messagePanelText || key == Theme.key_chat_outReplyMessageText
                 || key == Theme.key_chat_inReplyMessageText) {

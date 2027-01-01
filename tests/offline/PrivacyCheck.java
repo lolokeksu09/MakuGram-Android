@@ -830,6 +830,13 @@ public final class PrivacyCheck extends Instrumentation {
                 check(a!=b && a!=org.telegram.makugram.VentryChatActions.paint(1,Theme.key_chat_inBubble,0xff121212,night),
                         "independent chat tones");
             }
+            // Worst-case dark selection in the Graphite palette, with teal bubbles.
+            int selected = org.telegram.makugram.VentryChatActions.paint(0x551,Theme.key_chat_inBubbleSelected,-1,true);
+            for (int key : new int[]{Theme.key_chat_messageTextIn,Theme.key_chat_inTimeText,Theme.key_chat_messageLinkIn}) {
+                int foreground = org.telegram.makugram.VentryChatActions.paint(0x551,key,-1,true);
+                check((android.graphics.Color.luminance(foreground) + .05)
+                        / (android.graphics.Color.luminance(selected) + .05) >= 4.5, "selected chat contrast");
+            }
             Method checkCopy = Port120.class.getDeclaredMethod("copyAllowed", Context.class,int.class,long.class,long.class);
             checkCopy.setAccessible(true);
             check((boolean)checkCopy.invoke(null,context,0,-998L,1987L), "unmasked peer");
