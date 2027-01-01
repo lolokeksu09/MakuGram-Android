@@ -33,6 +33,38 @@ class Settings34(unittest.TestCase):
                 [SRC/(name+'.java') for name in ('SettingsCategorySearch','VentrySearch','VentryShortcuts','VentryBackupData')], check=True)
             subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.Settings34Probe'], check=True)
 
+    def test_currency_result_tags_in_android_probe(self):
+        # Exercise the actual row tag expression and index. Keep the offline
+        # Android check tied to both specific actions, even when a label repeats.
+        ui = (SRC / 'MakuSettingsActivity.java').read_text()
+        expression = re.search(r'label\.setTag\(("v3-hit-".*?)\);', ui).group(1)
+        device = (ROOT / 'tests/offline/PrivacyCheck.java').read_text()
+        currency = device.split('search.setText("Конвертер валют");')[1].split('"-search".equals')[0]
+        tags = re.findall(r'findViewWithTag\("(v3-hit-[^"]+)"\)', currency)
+        self.assertEqual(len(tags), 2)
+        java = """package org.telegram.makugram;
+class ResultTags {
+    enum Page { MESSAGES, CONTEXT }
+    public static void main(String[] args) {
+        for (boolean ru : new boolean[]{true,false}) {
+            var results = VentrySearch.hits(ru ? "Конвертер валют" : "Currency converter",ru);
+            assert results.size()>=2;
+            for (int i=0;i<2;i++) {
+                String[] hit = results.get(i);
+                Page section = Page.valueOf(hit[0]);
+                String id = """ + expression + """;
+                assert id.equals(args[i]) : id + " vs " + args[i];
+            }
+        }
+    }
+}"""
+        with tempfile.TemporaryDirectory() as work:
+            probe = Path(work)/'ResultTags.java'
+            probe.write_text(java)
+            subprocess.run(['javac','--release','17','-d',work,probe,SRC/'SettingsCategorySearch.java',
+                            SRC/'VentrySearch.java'],check=True)
+            subprocess.run(['java','-ea','-cp',work,'org.telegram.makugram.ResultTags',*tags],check=True)
+
     def test_history_status_row(self):
         # Compile the actual row against the host signature and require a non-heading status.
         host=(SRC/'MakuSettingsActivity.java').read_text()

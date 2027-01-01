@@ -691,7 +691,11 @@ public final class PrivacyCheck extends Instrumentation {
         if ("-currency".equals(suffix)) {
             EditText search = scroll.findViewWithTag("section-search");
             search.setText("Конвертер валют");
-            TextView feature = scroll.findViewWithTag("v3-hit-MESSAGES"), hidden = scroll.findViewWithTag("v3-hit-CONTEXT");
+            TextView feature = scroll.findViewWithTag("v3-hit-MESSAGES");
+            TextView hidden = scroll.findViewWithTag("v3-hit-menuHide19013");
+            check(feature != null && hidden != null && feature != hidden && feature.isClickable() && hidden.isClickable()
+                    && feature.getVisibility() == View.VISIBLE && hidden.getVisibility() == View.VISIBLE,
+                    "currency setting and hide-from-menu shortcut must both be reachable");
             check(feature.getText().toString().contains("Включить") && hidden.getText().toString().contains("Скрыть")
                     && feature.getText().toString().contains("›") && hidden.getText().toString().contains("›"), "search disambiguation");
         }
