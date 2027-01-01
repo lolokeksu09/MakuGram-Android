@@ -38,7 +38,60 @@ public final class VentryBackup {
     private static final long DAILY = 86_400_000L;
     // Access only on the main thread. An operation is bound to the exact page that started it.
     private static final WeakHashMap<MakuSettingsActivity, Session> pending = new WeakHashMap<>();
-    private static final WeakHashMap<MakuSettingsActivity, VentryBackupData.Edit> previous = new WeakHashMap<>();
+    private static final VentryTuning.Recent recent = new VentryTuning.Recent();
+    private static WeakReference<MakuSettingsActivity> watching = new WeakReference<>(null);
+    private static SharedPreferences observed;
+    private static boolean restoring;
+    private static final SharedPreferences.OnSharedPreferenceChangeListener listener = (p, key) -> {
+        MakuSettingsActivity host = watching.get();
+        if (host == null || p != observed || restoring || !host.accountValid()
+                || host.getCurrentAccount() != UserConfig.selectedAccount) return;
+        try {
+            if (key == null) { forget(); return; }
+            if (!VentryBackupData.portable(key)) return;
+            // Each apply() has already updated all keys when its first callback fires.
+            VentryBackupData.Edit last = recent.last(host.userId);
+            if (last != null) {
+                Object expected = last.after.get(key);
+                if (expected == null && !p.contains(key)) return;
+                if (expected instanceof Boolean b && p.getBoolean(key, !b) == b) return;
+                if (expected instanceof Integer n && p.getInt(key, ~n) == n) return;
+                if (expected instanceof String s && s.equals(p.getString(key,null))) return;
+            }
+            recent.changed(host.userId, p.getAll());
+        } catch (RuntimeException invalid) { forget(); }
+    };
+
+    static void watch(MakuSettingsActivity host) {
+        MakuSettingsActivity old = watching.get();
+        if (old != null) unwatch(old);
+        if (observed != null) observed.unregisterOnSharedPreferenceChangeListener(listener);
+        observed = null;
+        if (!host.accountValid() || host.content == null || host.getCurrentAccount() != UserConfig.selectedAccount) return;
+        try {
+            SharedPreferences p = HiddenStore.prefs(host.content.getContext(), host.userId);
+            recent.open(host.userId, p.getAll());
+            watching = new WeakReference<>(host);
+            observed = p;
+            p.registerOnSharedPreferenceChangeListener(listener);
+        } catch (RuntimeException invalid) { forget(); }
+    }
+
+    static void unwatch(MakuSettingsActivity host) {
+        if (watching.get() != host) return;
+        if (observed != null) observed.unregisterOnSharedPreferenceChangeListener(listener);
+        observed = null;
+        watching = new WeakReference<>(null);
+    }
+
+    static void forget() { recent.reset(); }
+
+    static void forget(long owner) {
+        MakuSettingsActivity host = watching.get();
+        if (host != null && host.userId == owner) unwatch(host);
+        if (recent.last(owner) != null) forget();
+    }
+
     private static final class Session {
         final long owner;
         final WeakReference<View> page;
@@ -56,31 +109,31 @@ public final class VentryBackup {
     private VentryBackup() {}
 
     public static void render(MakuSettingsActivity host) {
-        VentryBackupData.Edit edit = previous.get(host);
-        if (edit != null && edit.owner == host.userId) {
-            Session page = new Session(host, LOCAL, null);
-            host.button(host.tr("Отменить последнее изменение", "Undo last change"),
-                    () -> commit(host, page, edit, true));
-            host.label(host.tr("Отмена доступна до закрытия страницы, пока настройки не изменились.",
-                    "Undo is available until you leave this page or the settings change."), false);
-        }
-        host.label(host.tr("Что сохраняется", "What gets saved"), true);
-        host.label(host.tr("Тема Studio, быстрые кнопки, закреплённые разделы, настройки меню, медиа и производительности.",
-                "Studio theme, shortcuts, pinned sections, menus, media and performance settings."), false);
+        SharedPreferences p = MakuSettings.prefs(host.content.getContext(), host.userId);
+        host.button(host.tr("Готовые профили", "Built-in profiles"), () -> profiles(host)).setTag("back-options");
+        host.button(host.tr("Недавние изменения", "Recent changes"), () -> history(host)).setTag("back-recent");
+        host.label(host.tr("В памяти остаются до восьми изменений настроек из копии. История очищается при смене аккаунта или перезапуске.",
+                "The last eight portable settings changes stay in memory until account switch or restart."), false);
+        int start = host.content.getChildCount();
+        host.label(host.tr("Тема Studio, быстрые кнопки, закрепления, меню, медиа и производительность.",
+                "Studio theme, shortcuts, pins, menus, media and performance."), false);
         host.button(host.tr("Сохранить в файл", "Save to file"), () -> pick(host, EXPORT));
         host.button(host.tr("Восстановить из файла", "Restore from file"), () -> pick(host, IMPORT));
         host.button(host.tr("Проверить копию без сохранения", "Test backup without saving"), () -> pick(host, VERIFY));
-        host.label(host.tr("Мои наборы", "My presets"), true).setTag("back-presets");
-        host.label(host.tr("Сохраните до трёх наборов для быстрого переключения. Перед применением можно сверить изменения и выбрать разделы.",
-                "Save up to three presets for quick switching. Compare changes and choose sections before applying."), false);
-        SharedPreferences p = MakuSettings.prefs(host.content.getContext(), host.userId);
+        host.label(host.tr("Файл не зашифрован. Храните его в надёжном месте и открывайте только свои копии.",
+                "The file is unencrypted. Store it safely and open only your own backups."), false);
+        host.fold(start, "back-files", host.tr("Экспорт и импорт", "Export and import"));
+        start = host.content.getChildCount();
+        host.label(host.tr("До трёх наборов с просмотром изменений перед применением.",
+                "Up to three presets. Review changes before applying."), false);
         for (int i = 0; i < PRESETS; i++) {
             int slot = i;
             host.button((slot + 1) + "   " + (p.contains(COPY + slot)
                     ? title(host, p, slot) : host.tr("Сохранить текущие настройки", "Save current settings")),
                     () -> slot(host, p, slot));
         }
-        host.label(host.tr("Автокопии", "Automatic backups"), true).setTag("back-auto");
+        host.fold(start, "back-presets", host.tr("Мои наборы", "My presets"));
+        start = host.content.getChildCount();
         host.toggle(host.tr("Копировать раз в сутки", "Back up daily"), p.getBoolean(AUTO, false))
                 .setOnCheckedChangeListener((box, on) -> {
                     if (!active(host)) return;
@@ -95,7 +148,8 @@ public final class VentryBackup {
             int slot = i;
             host.button(title(host, p, slot), () -> slot(host, p, slot));
         }
-        host.label(host.tr("Точка восстановления", "Restore point"), true).setTag("back-recovery");
+        host.fold(start, "back-auto", host.tr("Автокопии", "Automatic backups"));
+        start = host.content.getChildCount();
         host.label(host.tr("Перед восстановлением или сбросом на устройстве сохраняется одна предыдущая конфигурация. Её можно вернуть даже после перезапуска.",
                 "The last configuration is saved on this device before a restore or reset. You can recover it even after restarting."), false);
         if (p.contains(COPY + RECOVERY)) host.button(title(host,p,RECOVERY), () -> slot(host,p,RECOVERY));
@@ -104,11 +158,70 @@ public final class VentryBackup {
             if (!active(host) || pending.containsKey(host)) return;
             preview(host, new Session(host, RESET, null), VentryBackupData.defaults());
         });
-        host.label(host.tr("Приватность", "Privacy"), true);
+        host.fold(start, "back-recovery", host.tr("Восстановление и сброс", "Restore and reset"));
         host.label(host.tr("Аккаунты, переписка, статистика, расписания и настройки приватности в копию не входят. Восстановление затронет только текущий аккаунт.",
                 "Accounts, messages, usage data, schedules and privacy settings are excluded. Only this account will change."), false);
-        host.label(host.tr("Экспортируемый файл не зашифрован. Храните его в надёжном месте и открывайте только свои копии.",
-                "The exported file is unencrypted. Store it safely and open only your own backups."), false);
+    }
+
+    static void profiles(MakuSettingsActivity host) {
+        if (!active(host)) return;
+        Session session = new Session(host, LOCAL, null);
+        String[] names = {host.tr("Баланс", "Balanced"), host.tr("Экономия заряда", "Battery saver"),
+                host.tr("Плавная прокрутка", "Smooth scrolling")};
+        int count = android.os.Build.VERSION.SDK_INT >= 35 ? 3 : 2;
+        host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                .setTitle(host.tr("Готовые профили", "Built-in profiles"))
+                .setItems(java.util.Arrays.copyOf(names, count), (d, i) -> AndroidUtilities.runOnUIThread(() -> {
+                    if (!owns(host,session) || i < 0 || i >= count) return;
+                    try {
+                        Map<String,Object> before = snapshot(host);
+                        Map<String,Object> profile = VentryTuning.preset(i);
+                        if (count < 3) profile.remove("v3HighRefresh");
+                        VentryBackupData.Edit edit = new VentryBackupData.Edit(host.userId, before, profile,
+                                EnumSet.allOf(VentryBackupData.Group.class));
+                        Map<String,Object> delta = edit.checkedDelta(host.userId, before, false);
+                        if (delta.isEmpty()) {
+                            toast(host, host.tr("Профиль уже применён", "Profile already applied"));
+                            return;
+                        }
+                        host.showDialog(new AlertDialog.Builder(host.getParentActivity())
+                                .setTitle(names[i]).setMessage(summary(host, edit, delta))
+                                .setPositiveButton(host.tr("Применить", "Apply"), (v,w) -> commit(host,session,edit,false))
+                                .setNegativeButton(android.R.string.cancel,null).create());
+                    } catch (RuntimeException invalid) {
+                        toast(host, host.tr("Проверьте текущие настройки", "Check existing settings"));
+                    }
+                })).setNegativeButton(android.R.string.cancel,null).create());
+    }
+
+    private static String summary(MakuSettingsActivity host, VentryBackupData.Edit edit, Map<String,Object> changes) {
+        ArrayList<VentryBackupData.Group> groups = new ArrayList<>();
+        for (String key : changes.keySet()) {
+            VentryBackupData.Group group = VentryBackupData.group(key);
+            if (!groups.contains(group)) groups.add(group);
+        }
+        boolean[] show = new boolean[groups.size()];
+        java.util.Arrays.fill(show, true);
+        return comparison(host, edit.before, changes, groups, show);
+    }
+
+    private static void history(MakuSettingsActivity host) {
+        if (!active(host)) return;
+        Session page = new Session(host, LOCAL, null);
+        VentryBackupData.Edit latest = recent.last(host.userId);
+        StringBuilder text = new StringBuilder();
+        for (VentryBackupData.Edit edit : recent.items(host.userId)) {
+            if (text.length() > 0) text.append("\n\n");
+            if (edit == latest) text.append(host.tr("Последнее изменение\n", "Last change\n"));
+            text.append(summary(host, edit, VentryBackupData.differences(edit.before, edit.after, true)));
+        }
+        AlertDialog.Builder dialog = new AlertDialog.Builder(host.getParentActivity())
+                .setTitle(host.tr("Недавние изменения","Recent changes"))
+                .setMessage(latest == null ? host.tr("Изменений пока нет", "No changes yet") : text.toString())
+                .setNegativeButton(host.tr("Закрыть", "Close"), null);
+        if (latest != null) dialog.setPositiveButton(host.tr("Отменить последнее изменение", "Undo last change"),
+                (v,i) -> commit(host,page,latest,true));
+        host.showDialog(dialog.create());
     }
 
     /** At most two local, versioned snapshots, scoped to this owner. No service or wake lock. */
@@ -217,7 +330,6 @@ public final class VentryBackup {
 
     public static void close(MakuSettingsActivity host) {
         pending.remove(host);
-        previous.remove(host);
     }
 
     private static void toast(MakuSettingsActivity host, String message) {
@@ -398,14 +510,14 @@ public final class VentryBackup {
     }
 
     private static void commit(MakuSettingsActivity host, Session session, VentryBackupData.Edit edit, boolean undo) {
-        if (!owns(host, session) || (undo && previous.get(host) != edit)) return;
+        if (!owns(host, session) || (undo && recent.last(host.userId) != edit)) return;
         try {
             SharedPreferences p = MakuSettings.prefs(host.content.getContext(), host.userId);
             Map<String,Object> delta = edit.checkedDelta(host.userId, p.getAll(), undo);
             if (delta == null) {
                 toast(host, host.tr("Настройки изменились. Операция отменена.", "Settings changed. Operation cancelled."));
                 if (undo) {
-                    previous.remove(host);
+                    forget();
                     host.refreshV3();
                 }
                 return;
@@ -425,23 +537,27 @@ public final class VentryBackup {
                 else editor.putString(item.getKey(), (String) value);
             }
             if (!owns(host, session)) return;
-            editor.apply();
-            if (undo) previous.remove(host);
-            else previous.put(host, edit);
+            restoring = true;
+            try { editor.apply(); } finally { restoring = false; }
+            if (undo) recent.undone(host.userId, edit);
+            else {
+                recent.open(host.userId, edit.before);
+                recent.changed(host.userId, edit.after);
+            }
         } catch (RuntimeException error) {
             toast(host, host.tr("Не удалось изменить настройки", "Could not change settings"));
             return;
         }
         toast(host, undo ? host.tr("Изменение отменено", "Change undone") : session.request == RESET
                 ? host.tr("Выбранные настройки сброшены", "Selected settings reset")
-                : host.tr("Настройки восстановлены. Некоторые изменения применятся после перезапуска.",
-                        "Settings restored. Some changes take effect after restart."));
+                : host.tr("Настройки применены. Для части изменений нужен перезапуск.",
+                        "Settings applied. Some changes take effect after restart."));
         VentryStyle.activate(host.getCurrentAccount());
         org.telegram.ui.ActionBar.Theme.refreshVentryStyleIfChanged();
         host.refreshV3();
         if (!undo && host.content != null && host.content.getParent() instanceof android.widget.ScrollView scroll) {
             scroll.post(() -> {
-                if (active(host) && host.content.getParent() == scroll && previous.get(host) == edit) scroll.scrollTo(0, 0);
+                if (active(host) && host.content.getParent() == scroll && recent.last(host.userId) != null) scroll.scrollTo(0, 0);
             });
         }
     }
@@ -478,6 +594,10 @@ public final class VentryBackup {
         if (value == null) return host.tr("по умолчанию", "default");
         if (value instanceof Boolean b) return b ? host.tr("вкл.", "on") : host.tr("выкл.", "off");
         if (value instanceof Integer i) {
+            if ("v30Tap".equals(key) || "v30Swipe".equals(key)) return VentryChatActions.gestures(host.tr("ru","en").equals("ru"))[i];
+            if ("v30Work.hold".equals(key)) return VentryChatActions.shortcuts(host.tr("ru","en").equals("ru"))[i];
+            if ("studioInTint".equals(key) || "studioOutTint".equals(key) || "studioNavTint".equals(key))
+                return i < 0 ? host.tr("как в теме", "theme default") : String.format(Locale.ROOT, "#%06X", i);
             if ("v33MenuPriority".equals(key)) return VentryPriority.label(host,i);
             if ("studioGlassMode".equals(key)) return i == 0 ? "Liquid Glass" :
                     i == 1 ? host.tr("Матовое", "Frosted") : host.tr("Сплошной фон", "Solid");
@@ -596,6 +716,16 @@ public final class VentryBackup {
             case "showMediaResolution": return host.tr("Разрешение медиа", "Media resolution");
             case "showUnreadFilterButton": return host.tr("Фильтр непрочитанных", "Unread filter");
             case "streamerShortcut": return host.tr("Кнопка стримера", "Streamer shortcut");
+            case "v30Tap": return host.tr("Двойное касание", "Double tap");
+            case "v30Swipe": return host.tr("Свайп для ответа", "Reply swipe");
+            case "v30Work.hold": return host.tr("Команда при удержании", "Long-press shortcut");
+            case "studioInTint": return host.tr("Фон входящих", "Incoming background");
+            case "studioOutTint": return host.tr("Фон исходящих", "Outgoing background");
+            case "studioNavTint": return host.tr("Цвет панели", "Bar color");
+            case "studioRowGap": return host.tr("Интервал чатов", "Chat spacing");
+            case "studioPreviewSize": return host.tr("Текст превью", "Preview text");
+            case "studioNavOrder": return host.tr("Порядок вкладок", "Tab order");
+            case "studioNavIcons": return host.tr("Значки панели", "Tab icons");
             case "studioAvatar": return host.tr("Размер аватара", "Avatar size");
             case "studioClock": return host.tr("Время и галочки", "Time and ticks");
             case "studioHex": return host.tr("Свой цвет", "Custom colour");
@@ -635,10 +765,15 @@ public final class VentryBackup {
     }
     private static String section(MakuSettingsActivity host, String key) {
         switch (key) {
+            case "FEED": return host.tr("Лента", "Feed");
+            case "FEEDS": return host.tr("Ленты и папки", "Feeds and folders");
+            case "FIND": return host.tr("Поиск и очистка", "Search and cleanup");
+            case "MENU": return host.tr("Меню и жесты", "Menus and gestures");
+            case "TRANSLATE": return host.tr("Перевод", "Translation");
             case "ABOUT": return host.tr("О клиенте", "About VentryGram");
             case "ACTIONS": return host.tr("Действия", "Actions");
             case "APPEARANCE": return host.tr("Внешний вид", "Appearance");
-            case "BACKUP": return host.tr("Перенос настроек", "Transfer settings");
+            case "BACKUP": return host.tr("Копии и профили", "Backups and profiles");
             case "CLEAN": return host.tr("Элементы интерфейса", "Interface elements");
             case "CONTEXT": return host.tr("Контекстное меню", "Context menu");
             case "CONTROL": return host.tr("Ventry Control", "Ventry Control");

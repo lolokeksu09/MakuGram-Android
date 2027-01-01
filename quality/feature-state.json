@@ -188,6 +188,15 @@
     }
   },
   "defects": {
+    "STREAMER_NOTICE_COPY": {
+      "feature": "STREAMER",
+      "status": "resolved",
+      "symptom": "The copy action of an older notification did not recheck its sender after hiding that user or switching the active account to streamer mode.",
+      "cause": "Delivery checked the MessageObject but click processing only knew the dialog and its account.",
+      "fix": "Carry the author with the immutable action. Recheck both identities, both hidden lists and account masking when building and handling copy. Reject missing identities or malformed lists.",
+      "regression": "tests/test_ventry35.py covers a previously allowed group sender, direct dialog, second hidden list, protected IDs, malformed state, missing author and account masking.",
+      "verification": "The production decision method passed the JVM scenarios. System notification delivery on an authenticated phone still needs observation."
+    },
     "CURRENCY_EXPIRY": {
       "feature": "CURRENCY",
       "status": "resolved",

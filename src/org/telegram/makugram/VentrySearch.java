@@ -9,7 +9,7 @@ final class VentrySearch {
     private VentrySearch() {}
 
     private static final class Entry {
-        final String page, ru, en, label, category, target, displayRu, displayEn;
+        final String page, ru, en, exactRu, exactEn, label, category, target, displayRu, displayEn;
 
         Entry(String page, String ru, String en) {
             this(page, ru, en, null);
@@ -20,17 +20,23 @@ final class VentrySearch {
             this.target = target;
             this.ru = ru;
             this.en = en;
+            exactRu = SettingsCategorySearch.normalize(ru);
+            exactEn = SettingsCategorySearch.normalize(en);
             displayRu = display(page, ru, true);
             displayEn = display(page, en, false);
             String variants = target == null ? "" : switch (target) {
+                case "v30Work.color." -> "цвета сообщений в чате входящие исходящие incoming outgoing bubble colors per chat";
                 case "v32-media" -> "медиа по размеру и дате галерея по размеру и дате media by size and date gallery by size and date";
                 case "studio-density" -> "компактный список чатов compact chat list row density";
                 case "vault-folders" -> "секретные папки в архиве secret archive folders";
+                case "back-recent" -> "история изменений отмена отменить последнее изменение history undo last change";
+                case "back-options" -> "наборы баланс экономия плавность режимы balanced battery smooth presets";
+                case "check-options" -> "проверка конфликты диагностика несовместимые настройки conflicts check diagnostics";
                 case "downloads-cache" -> "хранилище storage";
                 case "support-history" -> "список изменений changelog";
                 default -> "";
             };
-            label = SettingsCategorySearch.normalize(ru + " " + en + " " + variants
+            label = SettingsCategorySearch.normalize(ru + " " + en + " " + variants + (en.contains("AMOLED") ? " амолед" : "")
                     + (ru.equals(displayRu) ? "" : " " + displayRu + " " + displayEn));
             category = SettingsCategorySearch.normalize(SettingsCategorySearch.aliases(page));
         }
@@ -109,6 +115,9 @@ final class VentrySearch {
         new Entry("BACKUP", "Переключить набор", "Quick switch", "back-presets"),
         new Entry("SUPPORT", "Состояние подключения и режим производительности", "Connection and performance mode", "support-runtime"),
         new Entry("BACKUP", "Мои наборы", "My presets", "back-presets"),
+        new Entry("BACKUP", "Недавние изменения", "Recent changes", "back-recent"),
+        new Entry("BACKUP", "Готовые профили", "Built-in profiles", "back-options"),
+        new Entry("PERFORMANCE", "Конфликты настроек", "Settings conflicts", "check-options"),
         new Entry("BACKUP", "Автокопии", "Automatic backups", "back-auto"),
         new Entry("BACKUP", "Сброс настроек", "Reset settings", "back-reset"),
         new Entry("FOCUS", "Настройка режимов", "Customize modes", "focus-options"),
@@ -314,14 +323,17 @@ final class VentrySearch {
     };
 
     static List<String[]> hits(String query, boolean ru) {
-        SettingsCategorySearch.Query parsed = new SettingsCategorySearch.Query(query);
+        return ranked(new SettingsCategorySearch.Query(query), ru);
+    }
+
+    static List<String[]> ranked(SettingsCategorySearch.Query parsed, boolean ru) {
         List<String[]> result = new ArrayList<>(5);
         if (parsed.tokens.length == 0) return result;
         int[] scores = new int[5];
         for (Entry entry : INDEX) {
             int rank = parsed.rank(entry.label, entry.category);
             if (rank < 0) continue;
-            if (rank == 0 && (SettingsCategorySearch.normalize(entry.ru).equals(parsed.text) || SettingsCategorySearch.normalize(entry.en).equals(parsed.text))) rank = -1;
+            if (rank == 0 && (entry.exactRu.equals(parsed.text) || entry.exactEn.equals(parsed.text))) rank = -1;
             int pos = 0;
             while (pos < result.size() && scores[pos] <= rank) pos++;
             if (pos == scores.length) continue;

@@ -40,10 +40,10 @@ public class Probe {
             assert !VentryRelease.newer("3.0.0", tag);
             assert !VentryRelease.newer(tag, "3.0.0");
         }
-        assert VentryRelease.VERSION.equals("3.4");
+        assert VentryRelease.VERSION.equals("3.5");
         assert VentryRelease.candidate("2.1", "3.0", "v3.0");
-        for (String from : new String[]{"2.1", "3.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.1", "3.2", "3.3"}) {
-            assert VentryRelease.candidate(from, VentryRelease.VERSION, "v3.4");
+        for (String from : new String[]{"2.1", "3.0", "3.0.1", "3.0.2", "3.0.3", "3.0.4", "3.1", "3.2", "3.3", "3.4"}) {
+            assert VentryRelease.candidate(from, VentryRelease.VERSION, "v3.5");
             assert !VentryRelease.candidate(VentryRelease.VERSION, from, null);
         }
         assert !VentryRelease.candidate("3.0", VentryRelease.VERSION, "v3.0.1");

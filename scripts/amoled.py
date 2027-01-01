@@ -157,7 +157,13 @@ def apply(root):
     mark = '        org.telegram.makugram.VentryTools.rate(chatListView, currentAccount);'
     activity.write_text(once(activity.read_text(encoding='utf-8'), mark, mark + f"""
         {STYLE}.activate(currentAccount);
-        if (Theme.refreshVentryStyleIfChanged() && chatListView != null) {{
+        boolean ventryLocalChanged = false;
+        if (themeDelegate != null && parentThemeDelegate == null) {{
+            int local = org.telegram.makugram.VentryChatActions.theme(currentAccount, dialog_id);
+            ventryLocalChanged = themeDelegate.ventryPreset != local;
+            themeDelegate.ventryPreset = local;
+        }}
+        if ((Theme.refreshVentryStyleIfChanged() || ventryLocalChanged) && chatListView != null) {{
             if (themeDelegate != null) themeDelegate.updateCompactResources();
             chatListView.invalidateViews();
         }}"""), encoding='utf-8')

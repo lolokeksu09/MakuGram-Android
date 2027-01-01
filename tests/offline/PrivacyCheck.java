@@ -316,6 +316,10 @@ public final class PrivacyCheck extends Instrumentation {
                 check(!settings().contains("studioPreset"), "preview changed saved theme");
                 capturePersonalization(directory);
                 capturePage(directory, "HOME", "-expanded");
+                capturePage(directory, "GHOST", "-details");
+                capturePage(directory, "BACKUP", "-details");
+                capturePage(directory, "DOWNLOADS", "-details");
+                capturePage(directory, "HOME", "-typo");
                 capturePage(directory, "HOME", "-compact");
                 capturePage(directory, "HOME", "-search");
                 capturePage(directory, "HOME", "-currency");
@@ -489,6 +493,18 @@ public final class PrivacyCheck extends Instrumentation {
     private void capturePage(File directory, String name, String suffix) throws Exception {
         boolean compact = "-compact".equals(suffix);
         ScrollView scroll = settingsView(0, OWNER, name, true, "-dark".equals(suffix) || "-amoled".equals(suffix) || "-views".equals(suffix));
+        if ("-details".equals(suffix)) {
+            String[] tags = switch(name) {
+                case "GHOST" -> new String[]{"ghost-info"};
+                case "BACKUP" -> new String[]{"back-files","back-presets","back-auto","back-recovery"};
+                default -> new String[]{"downloads-storage","downloads-network"};
+            };
+            for(String tag : tags) check(scroll.findViewWithTag(tag).performClick(),tag);
+        }
+        if ("-typo".equals(suffix)) {
+            EditText input = scroll.findViewWithTag("section-search");
+            input.setText("канвертр валют");
+        }
         if ("-expanded".equals(suffix)) {
             check(scroll.findViewWithTag("section-expand").performClick(), "expand all settings");
         }
@@ -543,7 +559,7 @@ public final class PrivacyCheck extends Instrumentation {
             check(scroll.findViewWithTag("update-local").isClickable(), "local update control");
         }
         if ("HISTORY".equals(name)) {
-            check(scroll.findViewWithTag("v34-version") != null, "current release notes");
+            check(scroll.findViewWithTag("v35-version") != null && scroll.findViewWithTag("v34-version") != null, "current release notes");
             check(scroll.findViewWithTag("support-history") != null && scroll.findViewWithTag("v33-version") != null
                     && scroll.findViewWithTag("v32-version") != null, "version notes");
         }
@@ -686,7 +702,7 @@ public final class PrivacyCheck extends Instrumentation {
             check(found, "AMOLED category hit");
         }
         try {
-            if (!"-search".equals(suffix) && !"-currency".equals(suffix)) checkFirstScreen(scroll, name);
+            if (!"-search".equals(suffix) && !"-currency".equals(suffix) && !"-typo".equals(suffix)) checkFirstScreen(scroll, name);
             layoutSettings(scroll, true);
             checkSettingsCopy(scroll, name);
             check(((ViewGroup) scroll.getChildAt(0)).getChildCount() != 0, "empty settings page " + name);
@@ -781,7 +797,64 @@ public final class PrivacyCheck extends Instrumentation {
         check(rows(page(0, OTHER, "GHOST"), CheckBox.class).isEmpty(), "wrong owner");
         check(home.findViewWithTag("home-group-6") == null && home.findViewWithTag("shortcut-FEED") != null, "new structure");
         checkSettings34();
+        checkSettings35();
         report.putString("settings", "20 category rows in 5 groups, RU/EN, layout, clear, density, pins, limit, restore, account isolation");
+    }
+
+    private void checkSettings35() throws Exception {
+        requireOffline();
+        SharedPreferences p = settings();
+        LinearLayout form = page(0, OWNER, "BACKUP");
+        for (String id : new String[]{"back-options","back-recent"}) check(form.findViewWithTag(id).isClickable(),id);
+        View group = form.findViewWithTag("back-auto");
+        check(!group.isSelected() && group.performClick() && group.isSelected()
+                && group.performClick() && !group.isSelected(), "fold and reopen");
+        check(page(0, OWNER, "GHOST").findViewWithTag("ghost-info").performClick(), "privacy details");
+        EditText search = page(0, OWNER, "HOME").findViewWithTag("section-search");
+        search.setText("канвертр валют");
+        check(((ViewGroup)search.getRootView()).findViewWithTag("v3-hit-MESSAGES")!=null, "two edits");
+        search.setText("");
+        Map<String,?> prior = p.getAll();
+        String[] keys = {"v3Lite","v3HighRefresh","v30Work.color.1987","v30Work.tints.1987",
+                "streamerMode","hiddenUsersEntriesV1","fullHiddenUsersEntriesV1","hiddenUsersEnabled","fullHiddenUsersEnabled"};
+        try {
+            p.edit().putBoolean("v3Lite",true).putBoolean("v3HighRefresh",true)
+                    .putInt("v30Work.color.1987",1).putInt("v30Work.tints.1987",0x32).apply();
+            TextView conflicts = page(0, OWNER, "PERFORMANCE").findViewWithTag("check-options");
+            check(conflicts != null && conflicts.isClickable() && conflicts.getText().toString().endsWith("1"), "power conflict");
+            int local = org.telegram.makugram.VentryChatActions.theme(0,1987L);
+            check(local == 0x321 && org.telegram.makugram.VentryChatActions.theme(1,1987L) == 0, "local tones");
+            for (boolean night : new boolean[]{true,false}) {
+                int a = org.telegram.makugram.VentryChatActions.paint(local,Theme.key_chat_inBubble,0xff121212,night);
+                int b = org.telegram.makugram.VentryChatActions.paint(local,Theme.key_chat_outBubble,0xff121212,night);
+                check(a!=b && a!=org.telegram.makugram.VentryChatActions.paint(1,Theme.key_chat_inBubble,0xff121212,night),
+                        "independent chat tones");
+            }
+            Method checkCopy = Port120.class.getDeclaredMethod("copyAllowed", Context.class,int.class,long.class,long.class);
+            checkCopy.setAccessible(true);
+            check((boolean)checkCopy.invoke(null,context,0,-998L,1987L), "unmasked peer");
+            p.edit().putBoolean("hiddenUsersEnabled",true).putBoolean("fullHiddenUsersEnabled",true)
+                    .putString("hiddenUsersEntriesV1","1987\t1700000000")
+                    .putString("fullHiddenUsersEntriesV1","1988\t1700000000").apply();
+            check(!(boolean)checkCopy.invoke(null,context,0,-998L,1987L)
+                    && !(boolean)checkCopy.invoke(null,context,0,-998L,1988L), "reject stale notification copy");
+            p.edit().putBoolean("streamerMode",true).apply();
+            check(MakuSettings.maskAccount(context,0,1) && MakuSettings.maskAccount(context,1,0)
+                    && !(boolean)checkCopy.invoke(null,context,1,-998L,2001L)
+                    && org.telegram.makugram.VentryChatActions.theme(0,1987L)==0, "streamer switches");
+        } finally {
+            SharedPreferences.Editor restore=p.edit();
+            for(String key:keys) {
+                Object v=prior.get(key);
+                if(v==null)restore.remove(key);
+                else if(v instanceof Boolean b)restore.putBoolean(key,b);
+                else if(v instanceof Integer i)restore.putInt(key,i);
+                else restore.putString(key,(String)v);
+            }
+            restore.apply();
+        }
+        check(!MakuSettings.maskAccount(context,0,1) && !MakuSettings.maskAccount(context,1,0), "unmask on return");
+        report.putString("settings35","folds, typo, profile conflict, local bubble colors, two mask lists, streamer and stale copy");
     }
 
     private void checkSettings34() throws Exception {

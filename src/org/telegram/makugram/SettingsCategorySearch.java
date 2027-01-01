@@ -65,7 +65,7 @@ public final class SettingsCategorySearch {
             case "FIND" -> "поиск по чатам и каналам search chats and channels " + aliases("TOOLS");
             case "NOTICES" -> "ventry focus " + aliases("FOCUS");
             case "INSIGHTS" -> "ventry insights";
-            case "BACKUP" -> "перенос настроек transfer settings";
+            case "BACKUP" -> "перенос настроек копии настроек профили недавние изменения transfer settings settings backups profiles recent changes";
             case "PERFORMANCE" -> aliases("DIAGNOSTICS");
             case "ABOUT" -> "помощь и обратная связь help and feedback about ventrygram " + aliases("UPDATES") + " " + aliases("SUPPORT");
             default -> "";
@@ -93,28 +93,44 @@ public final class SettingsCategorySearch {
     }
 
     /** At most one insertion, deletion, substitution or adjacent transposition in a whole word. */
-    private static boolean near(String token, String text, int start, int end) {
-        int n = token.length(), len = end - start;
+    private static boolean near(String token, int offset, String text, int start, int end) {
+        int n = token.length() - offset, len = end - start;
         if (Math.abs(n - len) > 1) return false;
+        int i = 0;
+        while (i < n && i < len && token.charAt(offset + i) == text.charAt(start + i)) i++;
+        if (i == n || i == len) return true;
+        if (n == len && i + 1 < n && token.charAt(offset + i) == text.charAt(start + i + 1)
+                && token.charAt(offset + i + 1) == text.charAt(start + i)
+                && token.regionMatches(offset + i + 2, text, start + i + 2, n - i - 2)) return true;
+        int tail = i + (n >= len ? 1 : 0);
+        return token.regionMatches(offset + tail, text, start + i + (len >= n ? 1 : 0), n - tail);
+    }
+
+    // Two edits only in long words. Consume one mismatch, then use the bounded one-edit matcher.
+    // No substring allocation or edit-distance matrix while scrolling through the search index.
+    private static boolean second(String token, String text, int start, int end) {
+        int n = token.length(), len = end - start;
+        if (n < 8 || len < 7 || Math.abs(n - len) > 2) return false;
         int i = 0;
         while (i < n && i < len && token.charAt(i) == text.charAt(start + i)) i++;
         if (i == n || i == len) return true;
-        if (n == len && i + 1 < n && token.charAt(i) == text.charAt(start + i + 1)
-                && token.charAt(i + 1) == text.charAt(start + i)
-                && token.regionMatches(i + 2, text, start + i + 2, n - i - 2)) return true;
-        int tail = i + (n >= len ? 1 : 0);
-        return token.regionMatches(tail, text, start + i + (len >= n ? 1 : 0), n - tail);
+        return near(token, i+1, text, start+i+1, end)
+                || near(token, i+1, text, start+i, end)
+                || near(token, i, text, start+i+1, end)
+                || i+1 < n && i+1 < len && token.charAt(i) == text.charAt(start+i+1)
+                    && token.charAt(i+1) == text.charAt(start+i) && near(token, i+2, text, start+i+2, end);
     }
 
-    private static boolean typo(String text, String token) {
-        if (token.length() < 5) return false;
-        int start = 0;
+    private static int typo(String text, String token) {
+        if (token == null || token.length() < 5 || token.length() > 48) return -1;
+        int start = 0, rank = -1;
         for (int i = 0; i <= text.length(); i++) {
             if (i < text.length() && Character.isLetterOrDigit(text.charAt(i))) continue;
-            if (near(token, text, start, i)) return true;
+            if (near(token, 0, text, start, i)) return 3;
+            if (rank == -1 && second(token, text, start, i)) rank = 4;
             start = i + 1;
         }
-        return false;
+        return rank;
     }
 
     // One query per keystroke for the complete toggle index. No user data is indexed.
@@ -144,10 +160,13 @@ public final class SettingsCategorySearch {
                     rank = Math.max(rank, 1);
                 } else if (category != null && (category.contains(token) || (layout != null && category.contains(layout)))) {
                     rank = Math.max(rank, 2);
-                } else if (typo(label, token) || (layout != null && typo(label, layout))) {
+                } else {
+                    int distance = typo(label, token);
+                    if (distance == -1) distance = typo(label, layout);
+                    if (distance == -1) return -1;
                     found = true;
-                    rank = 3;
-                } else return -1;
+                    rank = Math.max(rank, distance);
+                }
             }
             return found ? rank : -1;
         }

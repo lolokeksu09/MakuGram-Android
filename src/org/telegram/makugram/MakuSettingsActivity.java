@@ -153,6 +153,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             return;
         }
         resumed = true;
+        VentryBackup.watch(this);
         VentryProfiles.watch(this);
         if (page == Page.CONTROL || page == Page.FOCUS || page == Page.INSIGHTS || page == Page.VAULT) refreshV3();
         if (page == Page.HOME && content != null && accountValid()) {
@@ -186,6 +187,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public void onPause() {
         stopHiddenObservation();
+        VentryBackup.unwatch(this);
         resumed = false;
         VentryTools.pause(this);
         VentryProfiles.unwatch(this);
@@ -195,6 +197,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public void clearViews() {
         stopHiddenObservation();
+        VentryBackup.unwatch(this);
         resumed = false;
         VentryTools.pause(this);
         VentryProfiles.unwatch(this);
@@ -212,6 +215,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     @Override public void onFragmentDestroy() {
         stopHiddenObservation();
+        VentryBackup.unwatch(this);
         resumed = false;
         VentryTools.pause(this);
         VentryProfiles.unwatch(this);
@@ -290,6 +294,58 @@ public final class MakuSettingsActivity extends BaseFragment {
                     .create());
         }
         return false;
+    }
+
+    private final java.util.Set<String> openedPanels = new java.util.HashSet<>();
+
+    // Keep child views (including draft values and dynamic status visibility) intact when folded.
+    // A direct search result must open the enclosing panel before layout and scrolling.
+    void fold(int first, String tag, String title) {
+        LinearLayout form = content;
+        LinearLayout body = new LinearLayout(form.getContext());
+        body.setOrientation(LinearLayout.VERTICAL);
+        while (form.getChildCount() > first) {
+            View child = form.getChildAt(first);
+            form.removeViewAt(first);
+            body.addView(child);
+        }
+        TextView header = type(title, 16, ink(), true);
+        header.setTag(tag);
+        header.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        header.setPaddingRelative(dp(16), dp(12), dp(16), dp(12));
+        header.setMinHeight(dp(52));
+        header.setBackground(press(surface(), 16, 16));
+        header.setCompoundDrawablePadding(dp(10));
+        header.setFocusable(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) header.setAccessibilityHeading(true);
+        form.addView(header, controlLayout());
+        form.addView(body, new LinearLayout.LayoutParams(-1,-2));
+        if (tag.equals(jumpTag) || (jumpTag != null && body.findViewWithTag(jumpTag) != null)
+                || (jumpTo != null && findLabel(body, jumpTo) != null)) openedPanels.add(tag);
+        Runnable bind = () -> {
+            boolean open = openedPanels.contains(tag);
+            body.setVisibility(open ? View.VISIBLE : View.GONE);
+            header.setSelected(open);
+            header.setTextColor(open ? accent() : ink());
+            header.setContentDescription(title + (open ? tr(", развернуто", ", expanded") : tr(", свернуто", ", collapsed")));
+            android.graphics.drawable.Drawable icon = form.getContext().getDrawable(R.drawable.settings_arrow).mutate();
+            icon.setTint(open ? accent() : muted());
+            android.graphics.drawable.RotateDrawable arrow = new android.graphics.drawable.RotateDrawable();
+            arrow.setDrawable(icon);
+            arrow.setFromDegrees(open ? 90 : LocaleController.isRTL ? 180 : 0);
+            arrow.setToDegrees(arrow.getFromDegrees());
+            arrow.setLevel(10000);
+            arrow.setBounds(0,0,dp(9),dp(14));
+            header.setCompoundDrawablesRelative(null,null,arrow,null);
+        };
+        bind.run();
+        header.setOnClickListener(v -> {
+            if (form != content || !accountValid() || getCurrentAccount()!=UserConfig.selectedAccount) return;
+            if (!openedPanels.add(tag)) openedPanels.remove(tag);
+            feedback(header);
+            bind.run();
+            header.announceForAccessibility(header.getContentDescription());
+        });
     }
 
     private boolean compactAtOpen, liteAtOpen;
@@ -432,7 +488,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 group(tr("Медиа и данные", "Media and data"));
                 category(tr("Медиа и галерея", "Media and gallery"), R.drawable.msg_media, Page.MEDIA, 0xff6750ce);
                 category(tr("Загрузки и кеш", "Downloads and cache"), R.drawable.msg_download, Page.DOWNLOADS, 0xff356be0);
-                category(tr("Копии настроек", "Settings backups"), R.drawable.msg_saved, Page.BACKUP, 0xffb74f83);
+                category(tr("Копии и профили", "Backups and profiles"), R.drawable.msg_saved, Page.BACKUP, 0xffb74f83);
                 group(tr("Система", "System"));
                 category(tr("Производительность", "Performance"), R.drawable.msg_speed, Page.PERFORMANCE, 0xffca6034);
                 category(tr("Статистика", "Statistics"), R.drawable.msg_stats, Page.INSIGHTS, 0xff3765aa);
@@ -752,8 +808,10 @@ public final class MakuSettingsActivity extends BaseFragment {
             case GHOST:
                 ghostControls(prefs);
                 VentryGhost.render(this);
-                label(tr("Что остаётся видимым", "What stays visible"), true);
-                label(tr("Сообщения и другие устройства могут выдать вашу активность. В секретных чатах и у исчезающих медиа отметки сохраняются. После отключения чат может стать прочитанным.", "Messages and other devices can reveal your activity. Secret chats and disappearing media still use receipts. Turning this off may mark chats as read."), false);
+                label(tr("Другие устройства могут показать вашу активность. В секретных чатах и у исчезающих медиа отметки сохраняются.",
+                        "Other devices may reveal activity. Secret chats and disappearing media still use receipts."), false);
+                int ghostDetails = content.getChildCount();
+                label(tr("Отправка сообщения может выдать активность. После отключения режима чат может стать прочитанным.", "Sending a message can reveal activity. Turning this off may mark chats as read."), false);
                 label(tr("Последняя активность и время прочтения", "Last seen and read time"), true);
                 label(tr("Эта настройка Telegram меняет видимость времени, но не отключает отметки о прочтении.", "This Telegram setting controls timestamps. Read receipts still apply."), false);
                 button(tr("Настройки приватности Telegram", "Telegram privacy settings"), () -> {
@@ -771,6 +829,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     showDialog(new org.telegram.ui.Stories.StealthModeAlert(getParentActivity(), 0,
                             org.telegram.ui.Stories.StealthModeAlert.TYPE_FROM_DIALOGS, getResourceProvider()));
                 });
+                fold(ghostDetails, "ghost-info", tr("Ограничения и настройки Telegram", "Limits and Telegram settings"));
                 break;
             case STREAMER:
                 boolean storedStreamerInvalid;
@@ -1256,12 +1315,12 @@ public final class MakuSettingsActivity extends BaseFragment {
         return group + " › " + destination;
     }
 
-    private int searchOptions(CharSequence query) {
+    private int searchOptions(SettingsCategorySearch.Query query) {
         LinearLayout list = content.findViewWithTag("v3-search-results");
         list.removeAllViews();
         list.setVisibility(View.GONE);
-        if (query.toString().trim().length() < 2) return 0;
-        for (String[] hit : VentrySearch.hits(query.toString(), ru)) {
+        if (query.text.length() < 2) return 0;
+        for (String[] hit : VentrySearch.ranked(query, ru)) {
             Page section = Page.valueOf(hit[0]);
             TextView label = type("", 16, ink(), true);
             android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(hit[3]);
@@ -2020,7 +2079,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case SUPPORT: return tr("Помощь и обратная связь", "Help and feedback");
             case DESIGN: return tr("Стиль VentryGram", "VentryGram style");
             case CLEAN: return tr("Элементы интерфейса", "Interface elements");
-            case BACKUP: return tr("Копии настроек", "Settings backups");
+            case BACKUP: return tr("Копии и профили", "Backups and profiles");
             case DOWNLOADS: return tr("Загрузки и кеш", "Downloads and cache");
             case DIAGNOSTICS: return tr("Производительность", "Performance");
             case PERFORMANCE: return tr("Производительность", "Performance");
@@ -2184,7 +2243,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     private void applyDensity(ImageView button, boolean compact) {
         button.setSelected(compact);
-        button.setImageResource(compact ? R.drawable.msg_viewchats : R.drawable.msg_list);
+        button.setImageResource(compact ? R.drawable.msg_viewchats : R.drawable.msg_info);
         String action = compact ? tr("Показать описания", "Show descriptions")
                 : tr("Скрыть описания", "Hide descriptions");
         button.setContentDescription(action);
@@ -2490,7 +2549,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 position++;
             }
         }
-        int controls = searchOptions(query);
+        int controls = searchOptions(compiled);
         View pinHint = content.findViewWithTag("pin-hint");
         pinHint.setVisibility(filtering ? View.GONE : View.VISIBLE);
         status.setVisibility(filtering ? View.VISIBLE : View.GONE);
@@ -2534,7 +2593,7 @@ public final class MakuSettingsActivity extends BaseFragment {
             case SUPPORT: return tr("Отчёт об ошибке", "Issue report");
             case DESIGN: return tr("AMOLED, акцент, стекло", "AMOLED, accent, glass");
             case CLEAN: return tr("Истории, кнопки и подсказки", "Stories, buttons and hints");
-            case BACKUP: return tr("Экспорт и восстановление", "Export and restore");
+            case BACKUP: return tr("Профили, отмена и восстановление", "Profiles, undo and restore");
             case DOWNLOADS: return tr("Кеш, очередь и трафик", "Cache, queue and data usage");
             case DIAGNOSTICS: return tr("Подключение и плавность", "Connection and rendering");
             case PERFORMANCE: return tr("Плавность, энергосбережение и диагностика", "Rendering, power saving and diagnostics");

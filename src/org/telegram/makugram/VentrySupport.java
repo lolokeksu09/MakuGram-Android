@@ -80,6 +80,9 @@ final class VentrySupport {
     }
 
     static void recentHistory(MakuSettingsActivity page) {
+        page.label(page.tr("3.5 · Профили и цвета чатов", "3.5 · Profiles and chat colors"), true).setTag("v35-version");
+        page.label(page.tr("В «Копиях и профилях» можно выбрать готовый профиль и отменить недавние изменения. В «Производительности» есть проверка конфликтов. В Studio для каждого чата можно раздельно настроить цвета входящих и исходящих сообщений.",
+                "Choose a preset or undo recent changes in Backups and profiles. Check for conflicts in Performance. Studio can now set incoming and outgoing colors separately for each chat."), false);
         page.label(page.tr("3.4 · Настройки", "3.4 · Settings"), true).setTag("v34-version");
         page.label(page.tr("Пять групп вместо семи. Оформление собрано в Studio. Поиск показывает путь и понимает старые названия. Валюты и правила спама сохраняются независимо.",
                 "Settings now have five groups. Appearance is in Studio. Search shows paths and recognizes earlier names. Currencies and spam rules save independently."), false);

@@ -44,6 +44,8 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     private TextView network, memory, battery, frames, failures, policy, windowStats, measureButton;
     private VentryDownloads downloads;
     private FrameProbe probe;
+    private VentryPowerWatch powerWatch;
+    private android.widget.Button conflicts;
 
     private VentryTools(MakuSettingsActivity host, String page) {
         super(host.content.getContext());
@@ -62,7 +64,10 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     // Do not start a widget renderer in background-only processes, during a slow first
     // frame, or on memory-constrained devices. The first widget still initializes normally.
     public static boolean canPrewarm(Context context, int account) {
-        if (context == null || firstDrawMs < 0 || lite(account)) return false;
+        if (context == null || firstDrawMs < 0 || firstDrawMs > 700 || account != UserConfig.selectedAccount
+                || ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isScreenOn || lite(account)) return false;
+        PowerManager pm = power(context);
+        if ((pm != null && pm.isPowerSaveMode()) || thermal(pm) >= 2) return false;
         android.app.ActivityManager manager = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         if (manager == null || manager.isLowRamDevice()) return false;
         android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
@@ -72,6 +77,7 @@ public final class VentryTools extends View implements Runnable, NotificationCen
     private static int sampledAccount = -1;
     public static void switchedTo(int account) {
         leaveWindow();
+        VentryBackup.forget();
         lastCapture = null;
         sessionAccount = -1;
         sessionOwner = 0;
@@ -152,16 +158,17 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         switch (page) {
             case "DOWNLOADS":
                 tools.downloads = new VentryDownloads(host);
-                tools.downloads.render();
+                int networkStart = tools.downloads.render();
                 host.button(host.tr("Статистика трафика", "Data usage"), () -> tools.open(new DataUsage2Activity()));
                 host.button(host.tr("Данные и память", "Data and storage"), () -> tools.open(new DataSettingsActivity()));
+                host.fold(networkStart,"downloads-network", host.tr("Сеть и хранилище", "Network and storage"));
                 break;
             case "DIAGNOSTICS": tools.diagnostics(); break;
             case "PERFORMANCE": tools.performance(); break;
             default: throw new IllegalArgumentException(page);
         }
-        tools.refresh();
         if (!host.isPaused() && tools.isAttachedToWindow()) tools.start();
+        else tools.refresh();
     }
 
     private void open(BaseFragment fragment) {
@@ -208,11 +215,32 @@ public final class VentryTools extends View implements Runnable, NotificationCen
             }
         }
         if (downloads != null) downloads.restart();
+        if (policy != null) {
+            // The options screen is static. Power Saver and thermal changes already have callbacks.
+            watchPolicy();
+            refreshConflicts();
+            refresh();
+            return;
+        }
         run();
     }
+    private void watchPolicy() {
+        boolean listen = running && policy != null && watchPower(account);
+        if (!listen && powerWatch != null) {
+            powerWatch.close();
+            powerWatch = null;
+        }
+        if (listen && powerWatch == null) powerWatch = new VentryPowerWatch(getContext(), () -> {
+            if (!running || !current() || host.isPaused()) return;
+            nextSample = 0;
+            refresh();
+        });
+    }
+
     private void stop() {
         if (!running) return;
         running = false;
+        watchPolicy();
         ui.removeCallbacks(this);
         if ("DIAGNOSTICS".equals(page)) {
             NotificationCenter.getInstance(account).removeObserver(this, NotificationCenter.fileLoadFailed);
@@ -242,12 +270,67 @@ public final class VentryTools extends View implements Runnable, NotificationCen
         option.setOnCheckedChangeListener((box, on) -> {
             if (!current()) return;
             prefs.edit().putBoolean(key, on).apply();
+            watchPolicy();
+            refreshConflicts();
             nextSample = 0;
             refresh();
         });
     }
 
+    private int conflicts() {
+        SharedPreferences p = HiddenStore.prefs(getContext(), host.userId);
+        int flags = VentryTuning.conflicts(p.getAll(), VentryPriority.preferredAction(p));
+        return Build.VERSION.SDK_INT >= 35 ? flags : flags & ~1;
+    }
+
+    private void refreshConflicts() {
+        if (conflicts == null || !current()) return;
+        int n = Integer.bitCount(conflicts());
+        conflicts.setText(tr("Конфликты настроек", "Settings conflicts") + "  ·  "
+                + (n == 0 ? tr("нет", "none") : n));
+    }
+
+    private void explainConflicts() {
+        if (!current() || host.isPaused() || host.getParentActivity() == null) return;
+        int flags = conflicts();
+        android.app.AlertDialog.Builder box = new android.app.AlertDialog.Builder(host.getParentActivity())
+                .setTitle(tr("Конфликты настроек", "Settings conflicts"))
+                .setNegativeButton(android.R.string.cancel,null);
+        if (flags == 0) {
+            box.setMessage(tr("Проверены частота, архив, первое действие и стиль списка. Конфликтов не найдено.",
+                    "Checked refresh rate, archive, first action and list styling. No conflicts found."));
+        } else {
+            java.util.List<String> rows = new java.util.ArrayList<>();
+            java.util.List<Runnable> links = new java.util.ArrayList<>();
+            if ((flags & 1) != 0) {
+                rows.add(tr("Облегчённый режим отключает высокую частоту", "Lite mode overrides high refresh"));
+                links.add(() -> host.openSetting("PERFORMANCE", tr("Облегчённый режим","Lite mode"), MANUAL));
+            }
+            if ((flags & 2) != 0) {
+                rows.add(tr("Включённый ярлык архива скрыт в Studio", "Studio hides the enabled archive shortcut"));
+                links.add(() -> host.openSetting("CLEAN", tr("Убрать архив из панели","Remove archive shortcut"), "v3CleanArchive"));
+            }
+            if ((flags & 4) != 0) {
+                rows.add(tr("Первое действие скрыто в меню сообщений", "Your preferred action is hidden in the message menu"));
+                links.add(() -> host.openSetting("CONTEXT", tr("Первое действие","First action"), "v33-menu-first"));
+            }
+            if ((flags & 8) != 0) {
+                rows.add(tr("Стиль списка выключен. Размер превью или интервал не применяется", "Preview size or spacing is inactive while chat list styling is off"));
+                links.add(() -> host.openSetting("STUDIO", tr("Стиль списка чатов","Chat list style"), "v3ChatStyle"));
+            }
+            box.setItems(rows.toArray(new String[0]), (d,i) -> {
+                if (!current() || host.isPaused() || i < 0 || i >= links.size()) return;
+                if (conflicts() != flags) { refreshConflicts(); return; }
+                links.get(i).run();
+            });
+        }
+        host.showDialog(box.create());
+    }
+
     private void performance() {
+        conflicts = host.button(tr("Конфликты настроек", "Settings conflicts"), this::explainConflicts);
+        conflicts.setTag("check-options");
+        refreshConflicts();
         host.label(tr("Нагрузка", "Resource use"), true);
         option(MANUAL, "Облегчённый режим", "Lite mode");
         host.label(tr("Приостанавливает живые обои и анимации реакций. В списке чатов загружает небольшие превью и статичные аватары.",

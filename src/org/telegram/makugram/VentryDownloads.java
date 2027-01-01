@@ -65,7 +65,7 @@ final class VentryDownloads {
         return host.accountValid() && UserConfig.selectedAccount == account && host.content != null
                 && files.getParent() == host.content && !MakuSettings.streamerForAccount(context, account);
     }
-    void render() {
+    int render() {
         host.label(tr("Скорость загрузки", "Download speed"), true);
         speed = host.label("—", false);
         speed.setTextSize(25);
@@ -76,12 +76,12 @@ final class VentryDownloads {
         host.button(tr("Действия с очередью", "Queue actions"), this::bulk);
         Button limit = host.action(R.drawable.msg_speed, limitTitle(), this::chooseLimit);
         limit.setTag("downloads-bandwidth");
-        host.label(tr("Общий лимит для файлов из сообщений этого аккаунта. Просмотр видео онлайн, голосовые и миниатюры не ограничиваются.",
-                "Shared limit for files from messages on this account. Streaming, voice notes and thumbnails are excluded."), false);
+        host.label(tr("Лимит не затрагивает стриминг, голосовые и миниатюры.",
+                "Streaming, voice notes and thumbnails are exempt."), false);
         host.label(tr("Очередь и недавние файлы", "Queue and recent files"), true);
         empty = host.label("", false);
         host.content.addView(files, new LinearLayout.LayoutParams(-1, -2));
-        host.label(tr("Анализ файлов", "File analysis"), true).setTag("downloads-storage");
+        int analysis = host.content.getChildCount();
         host.action(R.drawable.msg_search, tr("Медиагалерея", "Media gallery"),
                 () -> VentryFeed.open(host, true)).setTag("downloads-gallery");
         scanButton = host.action(R.drawable.msg_stats, scanTitle(), this::inspect);
@@ -92,7 +92,8 @@ final class VentryDownloads {
         budget = host.action(R.drawable.msg_speed, budgetTitle(), () -> budget(budget));
         budget.setTag("downloads-budget");
         host.action(R.drawable.msg_settings, tr("Управление кешем", "Manage cache"), () -> open(new CacheControlActivity())).setTag("downloads-cache");
-        host.label(tr("Сеть и хранилище", "Network and storage"), true);
+        host.fold(analysis, "downloads-storage", tr("Файлы и кеш", "Files and cache"));
+        int network = host.content.getChildCount();
         host.toggle(tr("Продолжать только по Wi-Fi или кабелю", "Resume only on Wi-Fi or Ethernet"), wifiOnly())
                 .setOnCheckedChangeListener((view, on) -> {
                     if (ready()) MakuSettings.prefs(context, host.userId).edit().putBoolean(WIFI, on).apply();
@@ -105,6 +106,7 @@ final class VentryDownloads {
                     .setItems(new String[]{tr("Мобильная сеть", "Mobile data"), "Wi-Fi", tr("Роуминг", "Roaming")},
                             (dialog, index) -> open(new DataAutoDownloadActivity(index))).create());
         });
+        return network;
     }
     private static int cacheLimit() {
         return SharedConfig.getPreferences().getInt("cache_limit", Integer.MAX_VALUE);
@@ -142,7 +144,7 @@ final class VentryDownloads {
             final int suggested = StorageBudget.suggest(capacity, free);
             AndroidUtilities.runOnUIThread(() -> {
                 button.setEnabled(true);
-                if (!ready() || button.getParent() != host.content) return;
+                if (!ready() || host.content.findViewWithTag("downloads-budget") != button) return;
                 if (suggested == 0 || cacheLimit() != prior || !TextUtils.equals(volume, SharedConfig.storageCacheDir)) {
                     android.widget.Toast.makeText(context, tr("Проверьте хранилище и повторите попытку",
                             "Check storage and try again"), android.widget.Toast.LENGTH_SHORT).show();
@@ -159,7 +161,7 @@ final class VentryDownloads {
                         .setTitle(tr("Умная очистка кеша", "Smart cache cleanup"))
                         .setMessage(message).setNegativeButton(tr("Отмена", "Cancel"), null);
                 if (stricter) dialog.setPositiveButton(tr("Установить ", "Set ") + cacheName(suggested), (d, w) -> {
-                    if (!ready() || button.getParent() != host.content || cacheLimit() != prior
+                    if (!ready() || host.content.findViewWithTag("downloads-budget") != button || cacheLimit() != prior
                             || !TextUtils.equals(volume, SharedConfig.storageCacheDir)) return;
                     SharedConfig.getPreferences().edit().putInt("cache_limit", suggested).apply();
                     button.setText(budgetTitle());

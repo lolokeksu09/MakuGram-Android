@@ -35,6 +35,9 @@ class ReleaseSurface(unittest.TestCase):
                     'FEEDS': 'VentryChatActions', 'DESIGN': 'MakuSettingsActivity', 'CLEAN':'MakuSettingsActivity',
                     'ABOUT': 'MakuSettingsActivity', 'HISTORY':'VentrySupport', 'DIAGNOSTICS':'VentryTools'}
         delegated = {
+            ('PERFORMANCE', 'check-options'): 'VentryTools',
+            ('BACKUP', 'back-options'): 'VentryBackup',
+            ('BACKUP', 'back-recent'): 'VentryBackup',
             ('CONTEXT', 'v33-menu-first'): 'VentryPriority',
             ('FEEDS', 'v32-feed'): 'VentryDiscovery',
             ('FEEDS', 'v31-subscriptions'): 'VentryDiscovery',

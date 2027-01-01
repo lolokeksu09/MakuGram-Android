@@ -19,12 +19,34 @@ public final class UpgradeCheck extends Activity {
 
     private void seed(long account, String mask, String full, boolean enabled) {
         check(getSharedPreferences("makugram_user_" + account, MODE_PRIVATE).edit()
+                .putString("pinnedSettingsSections", enabled ? "STUDIO,DESIGN,APPEARANCE,CLEAN" : "FEEDS,FIND,TRANSLATE,MENU")
+                .putString("v21Shortcuts", enabled ? "CONTROL,GHOST,STUDIO,ACTIONS" : "CONTROL,GHOST,STUDIO,FEED")
+                .putInt("v30Work.color.74", enabled ? 2 : 5)
                 .putString("hiddenUsersEntriesV1", mask).putString("fullHiddenUsersEntriesV1", full)
                 .putBoolean("hiddenUsersEnabled", enabled).putBoolean("fullHiddenUsersEnabled", !enabled)
                 .commit(), "write legacy preferences");
     }
 
-    private void verify(boolean restart) {
+    private void verify(boolean restart) throws Exception {
+        for (long user : new long[]{101,202}) {
+            android.content.SharedPreferences prefs = HiddenStore.prefs(this,user);
+            java.util.Map<String,?> all = prefs.getAll();
+            byte[] copy = VentryBackupData.encode(all);
+            java.util.Map<String,Object> read = VentryBackupData.decode(new java.io.ByteArrayInputStream(copy));
+            check((user==101 ? "STUDIO,DESIGN,APPEARANCE,CLEAN" : "FEEDS,FIND,TRANSLATE,MENU")
+                    .equals(read.get("pinnedSettingsSections")), "pins after upgrade");
+            check((user==101 ? "CONTROL,GHOST,STUDIO,ACTIONS" : "CONTROL,GHOST,STUDIO,FEED")
+                    .equals(read.get("v21Shortcuts")), "quick buttons after upgrade");
+            check(!read.containsKey("v30Work.color.74") && prefs.getInt("v30Work.color.74",0)==(user==101 ? 2:5), "local colors");
+            VentryTuning.Recent journal = new VentryTuning.Recent();
+            journal.open(user,all);
+            java.util.Map<String,Object> proposed = new java.util.LinkedHashMap<>(read);
+            proposed.putAll(VentryTuning.preset(1));
+            journal.changed(user,proposed);
+            check(journal.last(user).checkedDelta(user,proposed,true).size()==5
+                    && journal.last(user+1)==null, "grouped profile undo");
+        }
+        Log.i("MakuUpgrade", "PASS legacy pins, feed, local styles, profile undo, restart=" + restart);
         String stored = getSharedPreferences("makugram_user_101", MODE_PRIVATE)
                 .getString("hiddenUsersEntriesV1", "");
         String expected = MASK_DATA + (restart ? "404\t1700000002\n" : "");

@@ -65,6 +65,7 @@ grep -Fq 'INSTRUMENTATION_RESULT: editor=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: shapes=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: settingsDesign=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: profiles=' "$work/status"
+grep -Fq 'INSTRUMENTATION_RESULT: settings35=' "$work/status"
 grep -Fq 'INSTRUMENTATION_RESULT: backup=' "$work/status"
 # Only the explicit offline renders drawn by PrivacyCheck. Never capture the device screen.
 mkdir "$work/ventry-ui"
@@ -76,6 +77,7 @@ pages=(
   menu translate feeds find history home-currency messages-currencies messages-spam
   focus-week insights-week insights-views insights-month insights-hours
   studio-graphite studio-midnight studio-obsidian studio-glacier studio-glass
+  home-typo ghost-details downloads-details backup-details
   home-dark ghost-dark design-dark updates-dark home-compact home-amoled home-search profiles-timed
 )
 for page in "${pages[@]}"; do
@@ -105,6 +107,9 @@ for page, baseline in [('home-amoled', 'home-dark'), ('profiles-timed', 'profile
         raise SystemExit('Expected a distinct capture: ' + page)
 if len({f.read_bytes() for f in directory.glob('studio-*.png')}) != 5:
     raise SystemExit('Studio presets must produce five distinct previews')
+for key in ('ghost','backup','downloads'):
+    if sizes[key+'-details'] <= sizes[key]:
+        raise SystemExit('Panel did not expand: ' + key)
 if sizes['home-search'] >= sizes['home']:
     raise SystemExit('Search did not filter the settings page')
 if sizes['home-expanded'] <= sizes['home']:

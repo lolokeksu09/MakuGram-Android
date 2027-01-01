@@ -45,7 +45,7 @@ class SealFixture {
 JAVA
 (cd "$work" && java SealFixture.java)
 javac --release 17 -encoding UTF-8 -cp "$sdk" -d "$work/classes" \
-  src/org/telegram/makugram/{HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity,DesktopOptions,UpdatePackage,PortPolicy,QuoteBoard,TelegramAppConfig}.java \
+  src/org/telegram/makugram/{VentryBackupData,VentryShortcuts,VentryTuning,HiddenStore,HiddenUsers,StreamerPreferences,StreamerIdentity,DesktopOptions,UpdatePackage,PortPolicy,QuoteBoard,TelegramAppConfig}.java \
   src/org/telegram/makugram/Currency{Amounts,Snapshot,Dialogs,Rates,TargetsDialog,InlineSpan,Source}.java \
   tests/org/telegram/makugram/CurrencyAmountsTest.java tests/android/CurrencySnapshotTest.java \
   tests/currency-ui/*.java

@@ -69,6 +69,15 @@ public final class VentryBackupData {
         return true;
     }
 
+    static boolean portable(String key) {
+        if (key == null) return false;
+        if (FLAGS.contains(key) || GESTURES.contains(key) || key.equals(FIRST) || key.equals(ACCENT)
+                || key.equals(PINS) || key.equals(VentryShortcuts.KEY)) return true;
+        for (String name : STUDIO) if (name.equals(key)) return true;
+        for (String name : EXTRAS) if (name.equals(key)) return true;
+        return false;
+    }
+
     // Import the entire theme or none of it. V1 documents may contain the accent alone.
     private static boolean validTheme(Map<String,?> data) {
         int count = 0;

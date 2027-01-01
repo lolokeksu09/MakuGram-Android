@@ -95,10 +95,30 @@ public final class Port120 {
                 && !SharedConfig.isWaitingForPasscodeEnter && SharedConfig.passcodeHash.length()==0;
     }
     private static final String PREFIX="org.telegram.makugram.ACTION_";
-    private static PendingIntent action(int a,int id,String type,String value,long did){
+    // A notification can outlive a change of identity, masking policy or account.
+    // Re-check the sender as well as the dialog (they differ in groups) at click time.
+    static boolean copyAllowed(Context c, int a, long did, long author) {
+        long user = owner(a);
+        if (user <= 0 || did == 0 || author == 0 || did == 777000 || did == UserObject.VERIFY || did == UserObject.OAUTH
+                || author == 777000 || author == UserObject.VERIFY || author == UserObject.OAUTH) return false;
+        try {
+            if (MakuSettings.maskAccount(c, UserConfig.selectedAccount, a)) return false;
+            for (HiddenUsers.Mode mode : HiddenUsers.Mode.values()) {
+                if (!MakuSettings.hiddenUsersEnabled(c, user, mode)) continue;
+                HiddenUsers list = MakuSettings.hiddenUsers(c, user, mode);
+                if (MakuSettings.matchesHiddenPeer(list, a, user, did)
+                        || MakuSettings.matchesHiddenPeer(list, a, user, author)) return false;
+                if (list.containsUsernames() && ((author > 0 && MessagesController.getInstance(a).getUser(author) == null)
+                        || (did > 0 && MessagesController.getInstance(a).getUser(did) == null))) return false;
+            }
+            return owner(a) == user;
+        } catch (RuntimeException invalid) { return false; }
+    }
+
+    private static PendingIntent action(int a,int id,String type,String value,long did,long author){
         Intent i=new Intent(app(),NotificationDismissReceiver.class).setAction(PREFIX+type+"."+a);
         i.putExtra("currentAccount",a).putExtra("owner",owner(a)).putExtra("did",did);
-        if(value!=null)i.putExtra("copy",value);
+        if(value!=null)i.putExtra("copy",value).putExtra("sender",author);
         return PendingIntent.getBroadcast(app(),id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
     }
     public static int actions(NotificationCompat.Builder builder,int a,int id,MessageObject msg,boolean preview,CharSequence rendered){
@@ -107,14 +127,14 @@ public final class Port120 {
         int n=0;
         long did=msg.getDialogId();
         if(flag(a,"muteButton",false)){
-            builder.addAction(android.R.drawable.ic_lock_silent_mode,tr("Тишина 30 мин","Mute 30 min"),action(a,id,"MUTE",null,did));n++;
+            builder.addAction(android.R.drawable.ic_lock_silent_mode,tr("Тишина 30 мин","Mute 30 min"),action(a,id,"MUTE",null,did,0));n++;
         }
         if(flag(a,"copyButton",false) && preview && rendered!=null && rendered.length()>0 && rendered.length()<=4096
-                && did!=777000 && did!=UserObject.VERIFY && did!=UserObject.OAUTH && !msg.messageOwner.noforwards
+                && copyAllowed(app(),a,did,msg.getFromChatId()) && !msg.messageOwner.noforwards
                 && !msg.isEphemeral() && !msg.isSecretMedia() && !msg.isHiddenSensitive() && !msg.needDrawBluredPreview()
                 && !MessagesController.getInstance(a).isPeerNoForwards(did) && unlocked(app())
                 && !MakuSettings.shouldConcealMessage(app(),a,msg) && !MakuSettings.isFullyHiddenIncomingMessage(app(),a,msg)){
-            builder.addAction(android.R.drawable.ic_menu_save,tr("Копировать","Copy"),action(a,id,"COPY",rendered.toString(),did));n++;
+            builder.addAction(android.R.drawable.ic_menu_save,tr("Копировать","Copy"),action(a,id,"COPY",rendered.toString(),did,msg.getFromChatId()));n++;
         }
         return n;
     }
@@ -128,7 +148,7 @@ public final class Port120 {
         }else if(op.equals(PREFIX+"COPY."+a) && unlocked(c) && flag(a,"copyButton",false) && !MakuSettings.streamerForAccount(c,a)){
             String text=i.getStringExtra("copy");
             long did=i.getLongExtra("did",0);
-            if(text!=null && text.length()<=4096 && did!=0 && !MakuDialogs.isSecret(a,did) &&
+            if(text!=null && text.length()>0 && text.length()<=4096 && copyAllowed(c,a,did,i.getLongExtra("sender",0)) && !MakuDialogs.isSecret(a,did) &&
                     !MessagesController.getInstance(a).isPeerNoForwards(did)) AndroidUtilities.addToClipboard(text);
         }
         return true;

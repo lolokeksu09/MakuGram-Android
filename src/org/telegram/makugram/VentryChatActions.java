@@ -54,7 +54,7 @@ import org.telegram.ui.ChatActivity;
 public final class VentryChatActions {
     private static final String PREFIX = "v30Work.";
     private static final String REPLIES = PREFIX + "templates", BOOKS = PREFIX + "bookmarks",
-            FOLDERS = PREFIX + "filters", COLOR = PREFIX + "color.", PROVIDER = PREFIX + "translator",
+            FOLDERS = PREFIX + "filters", COLOR = PREFIX + "color.", TINT = PREFIX + "tints.", PROVIDER = PREFIX + "translator",
             LANGUAGE = PREFIX + "target", TAP = "v30Tap", SWIPE = "v30Swipe", HOLD = PREFIX + "hold";
     private static final String[] LANGUAGES = {"ru", "en", "ar", "de", "es", "fr", "it", "pt", "tr", "uk",
             "uz", "kk", "ka", "az", "zh", "ja", "ko", "hi", "fa", "id"};
@@ -181,18 +181,29 @@ public final class VentryChatActions {
                 || !DialogObject.isUserDialog(did) && !DialogObject.isChatDialog(did)) return 0;
         SharedPreferences p = VentryControl.prefs(account);
         if (p == null || StreamerPreferences.enabled(p)) return 0;
-        return number(p, COLOR + did, VentryStudioData.NAMES.length, 0);
+        int base = number(p, COLOR + did, VentryStudioData.NAMES.length, 0);
+        return base == 0 ? 0 : VentryTuning.chat(base, number(p, TINT + did, 0x55, 0));
     }
 
     /** Called only by the local dialog's provider. No preferences, I/O or allocations in the draw path. */
     public static int paint(int preset, int key, int fallback, boolean dark) {
+        int tints = preset >>> 4;
+        preset &= 15;
         if (preset < 1 || preset > VentryStudioData.NAMES.length) return fallback;
         if (key == Theme.key_chat_outBubbleGradient1 || key == Theme.key_chat_outBubbleGradient2
                 || key == Theme.key_chat_outBubbleGradient3 || key == Theme.key_chat_outBubbleGradientAnimated) return 0;
         final int index = preset - 1;
         final int accent = (dark ? VentryStyle.NIGHT : VentryStyle.DAY)[index];
         int color;
-        if (key == Theme.key_chat_inBubble || key == Theme.key_chat_messagePanelBackground) {
+        boolean incoming = key == Theme.key_chat_inBubble || key == Theme.key_chat_inBubbleSelected;
+        boolean outgoing = key == Theme.key_chat_outBubble || key == Theme.key_chat_outBubbleSelected;
+        int choice = incoming ? tints & 15 : outgoing ? tints >>> 4 : 0;
+        if (choice > 0 && choice <= VentryStyle.DAY.length) {
+            int surface = VentryStyle.palette(preset, dark, VentryStyle.SURFACE, 100, index);
+            boolean selected = key == Theme.key_chat_inBubbleSelected || key == Theme.key_chat_outBubbleSelected;
+            color = androidx.core.graphics.ColorUtils.blendARGB(surface, (dark ? VentryStyle.NIGHT : VentryStyle.DAY)[choice-1],
+                    selected ? (dark ? .29f : .23f) : (dark ? .18f : .12f));
+        } else if (key == Theme.key_chat_inBubble || key == Theme.key_chat_messagePanelBackground) {
             color = VentryStyle.palette(preset, dark, VentryStyle.SURFACE, 100, index);
         } else if (key == Theme.key_chat_outBubble || key == Theme.key_chat_inBubbleSelected
                 || key == Theme.key_chat_outBubbleSelected) {
@@ -371,14 +382,14 @@ public final class VentryChatActions {
         dialog(box(title).setMessage(detail).setPositiveButton(accept, (d, i) -> later(action)));
     }
 
-    private static String[] gestures(boolean ru) {
+    static String[] gestures(boolean ru) {
         return ru ? new String[]{"Как в Telegram", "Добавить закладку", "Шаблоны ответов", "Инструменты чата",
                     "Перевод", "Напомнить", "История правок", "Открыть закладки"}
                 : new String[]{"Telegram default", "Add bookmark", "Reply templates", "Chat tools",
                     "Translate", "Remind me", "Edit history", "Open bookmarks"};
     }
 
-    private static String[] shortcuts(boolean ru) {
+    static String[] shortcuts(boolean ru) {
         return ru ? new String[]{"Только обычное меню", "Добавить закладку", "Перевести", "Напомнить", "История правок", "Шаблоны ответов", "Открыть закладки", "Умные папки"}
                 : new String[]{"Default menu only", "Add bookmark", "Translate", "Remind me", "Edit history", "Reply templates", "Open bookmarks", "Smart folders"};
     }
@@ -1308,6 +1319,7 @@ public final class VentryChatActions {
 
     public static synchronized void logout(long owner) {
         if (owner <= 0 || ApplicationLoader.applicationContext == null) return;
+        AndroidUtilities.runOnUIThread(() -> VentryBackup.forget(owner));
         SharedPreferences p = HiddenStore.prefs(ApplicationLoader.applicationContext, owner);
         SharedPreferences.Editor change = p.edit();
         for (String key : p.getAll().keySet()) if (key.startsWith(PREFIX) || TAP.equals(key) || SWIPE.equals(key)) change.remove(key);
@@ -1350,21 +1362,87 @@ public final class VentryChatActions {
         });
     }
 
+    private Spinner styleField(LinearLayout form, String label, String[] choices, int current) {
+        TextView caption = paragraph(form, label, true);
+        Spinner field = new Spinner(activity);
+        field.setId(View.generateViewId());
+        caption.setLabelFor(field.getId());
+        field.setSaveEnabled(false);
+        field.setMinimumHeight(AndroidUtilities.dp(48));
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_item, choices);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        field.setAdapter(adapter);
+        field.setSelection(current);
+        form.addView(field, new LinearLayout.LayoutParams(-1,-2));
+        return field;
+    }
+
     private void chooseTheme(long did) {
-        String title = title(did);
-        if (title.isEmpty()) return;
+        if (!valid()) return;
+        String name = title(did);
+        if (name.isEmpty()) return;
+        int original = theme(account, did);
+        LinearLayout form = form();
         List<String> choices = new ArrayList<>(Arrays.asList(VentryStudioData.NAMES));
         choices.add(0, tr("Общая тема", "App default"));
-        dialog(box(title).setSingleChoiceItems(choices.toArray(new String[0]), theme(account, did), (d, i) -> {
-            d.dismiss();
-            if (!valid() || title(did).isEmpty()) return;
+        Spinner base = styleField(form, tr("Тема чата", "Chat theme"), choices.toArray(new String[0]), original & 15);
+        String[] shades = tr("Как в теме|Индиго|Ирис|Ягода|Янтарь|Бирюза", "Theme default|Indigo|Iris|Berry|Amber|Teal").split("[|]");
+        Spinner incoming = styleField(form, tr("Входящие", "Incoming"), shades, (original >>> 4) & 15);
+        Spinner outgoing = styleField(form, tr("Исходящие", "Outgoing"), shades, (original >>> 8) & 15);
+        TextView sampleIn = paragraph(form, tr("Когда встречаемся?", "When shall we meet?"),false);
+        TextView sampleOut = paragraph(form, tr("В семь у метро", "At seven by the station"),false);
+        paragraph(form, tr("Выберите отдельную тему для настройки цветов. Общая тема сбросит их. Изменения видны только на этом устройстве. Тема Telegram и режим AMOLED имеют приоритет.",
+                "Choose a local theme to change colors. App default resets them. Only this device changes. Telegram themes and AMOLED take priority."),true);
+        Runnable preview = () -> {
+            int selected = base.getSelectedItemPosition();
+            boolean enabled = selected > 0;
+            incoming.setEnabled(enabled);
+            outgoing.setEnabled(enabled);
+            int packed = VentryTuning.chat(selected, VentryTuning.tint(incoming.getSelectedItemPosition(), outgoing.getSelectedItemPosition()));
+            bubbleSample(sampleIn, packed, false);
+            bubbleSample(sampleOut, packed, true);
+        };
+        android.widget.AdapterView.OnItemSelectedListener listen = new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> v, View row, int pos, long id) { preview.run(); }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> v) { preview.run(); }
+        };
+        for (Spinner field : new Spinner[]{base, incoming, outgoing}) field.setOnItemSelectedListener(listen);
+        preview.run();
+        editor(box(name), form, () -> {
+            if (!valid() || title(did).isEmpty()) return true;
+            if (original != theme(account,did)) {
+                toast(tr("Тема уже изменилась. Откройте настройки снова.", "Theme changed. Reopen this chat's settings."));
+                return true;
+            }
+            int selected = base.getSelectedItemPosition();
+            if (selected < 0 || selected > VentryStudioData.NAMES.length) return false;
+            int tones = VentryTuning.tint(incoming.getSelectedItemPosition(), outgoing.getSelectedItemPosition());
             SharedPreferences.Editor edit = prefs.edit();
-            if (i == 0) edit.remove(COLOR + did);
-            else edit.putInt(COLOR + did, i);
+            if (selected == 0) edit.remove(COLOR + did);
+            else edit.putInt(COLOR + did, selected);
+            if (selected == 0 || tones == 0) edit.remove(TINT + did);
+            else edit.putInt(TINT + did, tones);
             edit.apply();
             if (bridge != null && did == peer) bridge.recolor();
-            toast(tr("Сохранено на устройстве. Тема Telegram имеет приоритет.",
-                    "Saved on this device. A Telegram chat theme takes priority."));
-        }));
+            toast(tr("Сохранено на этом устройстве", "Saved on this device"));
+            return true;
+        });
+    }
+
+    private static void bubbleSample(TextView row, int packed, boolean out) {
+        int bubble = out ? Theme.key_chat_outBubble : Theme.key_chat_inBubble;
+        int ink = out ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn;
+        boolean dark = Theme.isCurrentThemeDark();
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(AndroidUtilities.dp(15));
+        bg.setColor(paint(packed, bubble, Theme.getColor(bubble), dark) | 0xff000000);
+        row.setBackground(bg);
+        row.setTextColor(paint(packed, ink, Theme.getColor(ink), dark) | 0xff000000);
+        int inset = AndroidUtilities.dp(12);
+        row.setPaddingRelative(inset, inset, inset, inset);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-2,-2);
+        layout.gravity = out ? android.view.Gravity.END : android.view.Gravity.START;
+        layout.topMargin = AndroidUtilities.dp(6);
+        row.setLayoutParams(layout);
     }
 }

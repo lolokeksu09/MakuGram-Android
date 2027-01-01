@@ -35,6 +35,10 @@ public final class VentryPriority {
         } catch (ClassCastException invalid) { return 0; }
     }
 
+    static int preferredAction(SharedPreferences p) {
+        return ACTIONS[read(p)];
+    }
+
     static void render(MakuSettingsActivity host) {
         SharedPreferences p = MakuSettings.prefs(host.content.getContext(), host.userId);
         View page = host.content;
