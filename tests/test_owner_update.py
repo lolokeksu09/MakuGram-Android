@@ -5,12 +5,24 @@ import subprocess as sp
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import owner_update as owner
 
 
 class SigningTest(unittest.TestCase):
+    def setUp(self):
+        # Hosted runners install the SDK without adding the build-tools to PATH.
+        directory = Path(os.environ["ANDROID_HOME"]) / "build-tools"
+        for tools in sorted(directory.glob("*"), key=lambda p: tuple(
+                int(x) for x in p.name.split("-")[0].split(".") if x.isdigit()), reverse=True):
+            if all(os.access(tools / binary, os.X_OK) for binary in ("aapt2", "aapt", "apksigner")):
+                sdk_path = patch.dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
+                sdk_path.start()
+                self.addCleanup(sdk_path.stop)
+                break
+
     def test_two_versions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
