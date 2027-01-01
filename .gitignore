@@ -1,5 +1,5 @@
 __pycache__/
-*.pyc
+*.py[cod]
 *.class
 *.apk
 *.keystore
@@ -8,3 +8,35 @@ local.properties
 google-services.json
 checkout/
 .env
+
+# Private signing and local owner configuration
+.ventry-sign/
+.env.*
+*.p12
+*.pfx
+*.pk8
+*.pem
+*.idsig
+owner-api.json
+owner_api.json
+signing.properties
+keystore.properties
+
+# Local build and test output
+.gradle/
+.idea/
+candidate/
+preview/
+ventry-ui/
+/ventry-ui-*/
+/build/
+/out/
+*.aab
+*.apks
+.pytest_cache/
+.venv/
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db

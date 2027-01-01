@@ -1,171 +1,36 @@
-# MakuGram Android — bootstrap / Port 004
+<p align="center">
+  <img src="docs/brand/cover.jpg" width="100%" alt="VentryGram для Android">
+</p>
 
-Независимая адаптация MakuGram на базе Telegram Android. Это исходный overlay-проект, **не готовый APK**. Не связан с официальным Telegram или авторами MakuGram.
+<p align="center">
+  <a href="CHANGELOG.md"><strong>Версия 1.0v</strong></a>　·　<a href="docs/SETTINGS.md">Настройки</a>　·　<a href="docs/PRIVACY.md">Конфиденциальность</a>
+</p>
 
-## Создание репозитория из Termux
+**VentryGram** — независимый клиент Telegram для Android от Ventry Lab. Соберите каналы в ленты по интересам, переводите сообщения прямо в переписке и оформляйте каждый чат по-своему.
 
-Распакуйте архив в новую папку внутри `$HOME` (не в общей памяти Android) и выполните `bash scripts/create-repo.sh`. Нужны git и gh с авторизацией на github.com, правом создания репозитория и записи workflow. Скрипт создаёт приватный `MakuGram-Android` у авторизованного пользователя, не меняет существующие репозитории и не выполняет force push. При наличии одноимённого репозитория прекращает работу. Внутри репозитория находятся только исходники портирования и конфигурации CI; полный Telegram Android загружается отдельно по фиксированному SHA.
+<p align="center">
+  <img src="docs/screens/home-compact.png" width="28%" alt="Главное меню VentryGram с поиском и быстрыми действиями">
+  <img src="docs/screens/studio-midnight.png" width="32%" alt="Настройка цветов и формы сообщений в Ventry Studio">
+  <img src="docs/screens/insights-week.png" width="33%" alt="Статистика активности за неделю на тестовых данных">
+</p>
 
-## Источники и лицензия
+## Возможности
 
-- [MakuGram 1.1.0](https://github.com/MarkAdderly/MakuGram/tree/v1.1.0), commit `d66b02157f6402bb1da3c80b4f3efbfac9e0ed11` — оригинальные авторы и GPLv3 с исключением OpenSSL.
-- [Telegram Android 13.4.4](https://github.com/TelegramMessenger/Telegram-Android/tree/7606ec2c479e52973bb7f6bee76ce30dfa925370) — базовый commit `7606ec2c479e52973bb7f6bee76ce30dfa925370`.
-- [MakuGram settings](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/settings_makugram.cpp), [filter](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_filter.cpp), [settings logic](https://github.com/MarkAdderly/MakuGram/blob/v1.1.0/Telegram/SourceFiles/makugram/makugram_settings.cpp).
-- [Android SettingsActivity](https://github.com/TelegramMessenger/Telegram-Android/blob/7606ec2c479e52973bb7f6bee76ce30dfa925370/TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java), blob `58639adf6146a6918c05a362f6baeb18bd579944`.
-- [Android build instructions](https://github.com/TelegramMessenger/Telegram-Android/blob/7606ec2c479e52973bb7f6bee76ce30dfa925370/README.md).
+- **Ленты каналов.** Читайте публикации нескольких каналов по времени и переходите к оригиналу одним нажатием.
+- **Перевод в чате.** Смотрите перевод под сообщением и возвращайтесь к оригиналу повторным нажатием.
+- **Ventry Studio.** Подбирайте цвета, форму сообщений и фон. Оцените результат в предпросмотре перед сохранением.
+- **Фокус.** Задавайте тихие часы по дням недели и выбирайте, какие чаты могут вас побеспокоить.
+- **Ventry Vault.** Закрывайте доступ к выбранным чатам и при желании добавьте отдельный PIN.
 
-Код overlay — GPL-3.0-only; лицензии и уведомления upstream сохраняются. Перед любым распространением APK необходимо обеспечить предоставление полного соответствующего исходного кода и соблюдение лицензий, включая зависимости; права на бренд и графику проверяются отдельно. Не использовать оригинальный логотип Telegram для публичного продукта.
+## <img src="docs/brand/icon.svg" width="26" alt=""> Установка и обновление
 
-## Что добавлено
+Откройте `VentryGram-1.0v-arm64.apk` в приложении «Файлы». Если VentryGram уже установлен, выберите «Обновить». При несовпадении подписи не удаляйте приложение и его данные.
 
-- `SpamFilter.java`: перенесён фильтр из Port 001 с нормализацией регистра, ё, русским стеммингом, масками и правилами поиска. Маски реализованы без regex-бэктрекинга; есть ограничения на длину правил и текста. Точное соответствие всем Qt-особенностям не установлено.
-- `MakuSettings.java`: диалог в светлой/тёмной теме, сохранение параметров отдельно по Telegram user ID, проверка фильтра на введённом тексте, скрытие номера в **шапке** экрана настроек (не в других разделах). Текст примера не сохраняется. Фильтрация реальных чатов и результатов поиска ещё не подключена.
-- `scripts/apply_overlay.py`: добавляет строку MakuGram в реальный SettingsActivity, обработчик открытия и проверку скрытия телефона. Отказывается работать на другой ревизии, при изменении blob или неоднозначности анкоров. Android-код не компилировался и не запускался.
-- `prepare.sh`: получает фиксированный checkout и подмодули, применяет overlay. Не перезаписывает существующую директорию.
-- `.github/workflows/verify.yml`: проверяет локальные тесты и применимость патча к реальному исходнику. Сеть и GitHub Actions здесь не проверены.
-- `.github/workflows/android-debug.yml`: ручная сборка отдельного APK на GitHub Actions; SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, CMake 3.22.1, JDK17, Gradle wrapper 9.9.2. Команда: `:TMessagesProj_AppStandalone:assembleAfatDebug`. Проверяет package ID, подпись и SHA-256 APK. Это **кандидат debug**, не релиз. Каждая CI-сборка подписывается новым временным ключом, поэтому обновление поверх предыдущего APK может быть невозможно; постоянный ключ подписи требуется для дальнейших релизов.
+<p align="center">
+  <a href="docs/brand/"><img src="docs/brand/splash.svg" width="94" alt="Заставка VentryGram"></a><br>
+  <strong>Ventry Lab</strong>
+</p>
 
-## Настройка сборки
-
-Получить собственные Telegram API ID/hash: https://my.telegram.org/apps . Создать Firebase Android app с package `dev.ventry.makugram.web`, включить Firebase Messaging и скачать конфигурацию. Добавить GitHub Actions secrets `MAKU_API_ID`, `MAKU_API_HASH`, `MAKU_FIREBASE_JSON` (полный JSON); не размещать секреты в Git, чате или общих архивах. `gh secret set MAKU_API_ID` и `gh secret set MAKU_API_HASH` запрашивают ввод; `gh secret set MAKU_FIREBASE_JSON < /path/to/google-services.json` — из файла. Затем вручную запустить `gh workflow run android-debug.yml` в репозитории. Upstream BuildVars содержит тестовые/официальные значения; скрипт заменяет API ID/hash, отключает флаги CHECK_UPDATES, SUPPORTS_PASSKEYS, SUPPORTS_FPNV и Play billing для кандидата. Полный аудит внешних сервисов, идентификаторов и обновлений ещё не сделан. Не использовать кандидат для реального аккаунта до проверки безопасности и авторизации.
-
-## Проверки
-
-Локально: `bash test.sh` (23 сценария), `python3 tests/test_overlay.py` (5 проверок), синтаксис shell/Python и YAML. Проверки Python используют анкоры, а не полный Android runtime. Все четыре анкора в исходнике проверены через GitHub API, конфликт ID 19001 не найден. Реальная сборка, установка, скриншоты и сетевые тесты **NOT RUN**.
-
-## Последующие этапы
-
-1. Получить зелёный CI базовой сборки, установить на тестовый Android, проверить вход с тестовым аккаунтом, переключение аккаунтов и восстановление настроек.
-2. Воссоздать UI категорий MakuGram и графические ресурсы с учётом мобильной компоновки; перенести дизайн по оригинальным исходникам/скриншотам. Пока используется простой нативный диалог, не воспроизведение всего интерфейса.
-3. Подключить фильтрацию к реальным сообщениям и поиску с сохранением пагинации, скрытие пользователей, локальную маскировку и уведомления, режим стримера, модерацию с подтверждением, профиль, компактный список, медиа, конвертер. Не удалять историю и не менять серверное состояние ради локальных фильтров.
-4. Пересмотреть функции Ghost Mode и обхода защиты контента с учётом условий Telegram API и прав пользователей; не обещать полную эквивалентность несовместимых механизмов.
-5. Отдельный постоянный ключ подписи, тесты интеграции, аудит внешних сервисов и обновления с проверкой подписи, полноценный релиз APK.
-
-## Port 003 — profile details
-
-Adds the original MakuGram-style numeric identifier to the profile overflow menu with a copy action. User IDs are positive; chat IDs are negative internal peer IDs (not Bot API IDs). No estimated registration date is shown: the desktop thresholds are heuristic and cannot establish a real date. The patch checks the pinned ProfileActivity blob `0211b26bcabe4cae63ff00aed806d636e125eeff`; verification checks both real upstream files and five new profile-anchor tests. Android compilation and device acceptance are separate gates.
-
-## Port 004 — native settings and local search
-
-Replaces the prototype dialog with a native fragment and the ten desktop category names. Messages, Privacy, Profile and About are implemented; other categories are explicitly marked not ported. Global message search applies a snapshot of the enabled account-scoped text rules to original message text, retaining the raw upstream result list for pagination and offering an explicit continuation when every result is hidden. Forum search, hashtag posts, translations, notification text and chat history are not filtered yet. No server state is changed. The profile menu can now be disabled per account. UI is a mobile adaptation using Telegram theme colors, not a verified pixel-identical replica. Six pure-Java projection checks and the pinned overlay verification cover source and pagination separation; APK/device checks remain required.
-
-## Port 011 — filter draft validation
-
-Typed validation distinguishes raw input, normalized rule length and rule count overflow. Editing rules or sample invalidates the displayed preview; invalid drafts do not update saved settings. The existing matcher and per-account persistence contract are unchanged. Port verification is green for `879f5d9a7aeb497f3b68828d39b46159ed739266` (run 47882515050). This does not establish Android compilation or device behavior.
-
-## Port 012 — Android build gate
-
-The existing Android debug workflow additionally runs on changes to its own file on `autodev/makugram-personal-01`. Manual dispatch remains available. When all three MAKU secrets exist, it builds the separately configured debug APK, verifies package/signature and uploads the candidate. When all are absent, it runs `:TMessagesProj:compileDebugJavaWithJavac` against the pinned upstream overlay: no installable artifact, no app login or runtime test. Partial configuration fails closed. Compile-only mode retains upstream build fixtures solely for compilation; it never packages or distributes an app using upstream service credentials. Both Gradle tasks use bounded worker count and heap for the hosted runner. A green compile-only run is not an APK acceptance result. Debug signing still uses an ephemeral key; do not treat it as an update-compatible release.
-
-## Port 014 — private arm64 test APK
-
-With all three MAKU secrets absent, Android CI now builds an installable private test candidate instead of compilation only. Uses the sample API ID provided by Telegram upstream, permitted only for testing per https://core.telegram.org/api/obtaining_api_id/. No production credentials, no public release, no primary account recommended. Disables Google Services processing in the library and standalone module, Firebase push token requests, Firebase initialization provider and inherited optional Google auth configuration. Firebase libraries remain as compile dependencies; Firebase-dependent functions and login are not verified. ARM64 only, separate package `dev.ventry.makugram.web`, label MakuGram Test, temporary debug key. If secrets are configured, existing full configured APK path is retained; partial secrets still fail closed. No update-compatible signing key or device acceptance claimed.
-
-## Port 015 — build performance
-
-Baseline: run 47889150649 (Port 014) executed 322 Gradle tasks, `BUILD SUCCESSFUL in 45m 17s`. Despite the app's arm64 filter, the upstream Telegram library compiled arm64-v8a, armeabi-v7a, x86 and x86_64. This patch constrains the library as well as the app to arm64 for the private test mode and verifies the APK's actual native entries. It adds a 3 GiB content-addressed C/C++ cache and a separate Gradle dependency/wrapper cache keyed to the pinned source/toolchain. Caches are restricted to the private no-Firebase test path; no APK, keystore, build output directory, or configured app credentials are cached. Native cache effectiveness is printed after the build. The existing worker/heap budget remains unchanged until measurements justify altering it. First optimized build is a cold-cache run; warm-cache speedup requires a subsequent run. No measured improvement claimed before CI. Signing remains temporary and no design changes are included.
-
-## Port 016 — original desktop category design and exact message time
-
-Reference: MakuGram v1.1.0, commit `d66b02157f6402bb1da3c80b4f3efbfac9e0ed11`, `Telegram/SourceFiles/makugram/settings_makugram.cpp`, `Telegram/SourceFiles/ui/menu_icons.style`, `Telegram/SourceFiles/settings/settings.style`. The ten original @3x menu icon masks are copied byte-for-byte from `Telegram/Resources/icons/menu/`; their upstream Git blob hashes are enforced by the overlay and regression test. Copyright and license remain with original contributors (see repository LICENSE and source attribution). Android converts the desktop luminance masks to alpha for the current Telegram theme. Category rows retain the original ordering and labels; incomplete categories remain noninteractive and explicitly identified. Checkbox controls follow the desktop convention, with mobile touch targets and existing per-account save behavior. This is a source-based mobile adaptation, not claimed pixel-identical.
-
-Messages now includes the original showExactTime option (default false). Two ordinary timestamp paths in pinned ChatMessageCell are hooked, preserving the original formatter when disabled; special scheduled/sponsored, saved/repost and edit-date branches remain unchanged. The setting is per account and takes effect on re-opening the chat. Nine JVM clock tests and three overlay/resource checks were added; actual Android compilation and on-device layout are separate gates. Source/resource changes now trigger the existing optimized APK workflow on the working branch. Signing remains temporary; updating the previously installed APK may require uninstalling it (loses local data), so do not uninstall solely for this patch.
-
-## Port 017 — compact chat list (mobile adaptation)
-
-Source: desktop v1.1.0 `dialogs/dialogs_row.cpp` (42px row, 32px avatar), `settings_makugram.cpp` (Appearance), `makugram_settings.h` (compactChatList default false). Adds an account-scoped Appearance setting, default off. After restart the default main list uses 60dp/66dp rows instead of 70dp/76dp, with 44dp/48dp avatars and hidden sender/last-message/media previews. Native name, date, unread counts, mentions, delivery marks, selection, gestures and accessibility metadata are retained; hidden previews are not read out in compact mode. Adapter height estimates, filler and scroll-gap adjustments use the same height policy. Archives, folders, forums, communities, special/selection/transition layouts and premium folder-tag mode retain native behavior. This is intentionally a conservative first mobile adaptation, not the desktop 42px geometry. Verified patch anchors against pinned upstream blobs before commit; focused JVM and overlay tests added, runtime and visual QA pending. Existing signing and cache remain unchanged.
-
-
-## Port 018 — chat reaction effect suppression (candidate)
-
-Reference: MakuGram v1.1.0, `settings_makugram.cpp`, `ShowAppearanceBox`, original disableReactionAnimations setting. Android adds a default-off, user-ID-scoped switch under Appearance. The verified overlay anchor in `ReactionsEffectOverlay.show` skips creation of the large emoji and particle overlays before the normal global animation check, without changing reaction sending, accessibility announcements or server data. This first Android adaptation covers that shared chat overlay only; it does not claim independent confetti suppression or cover story constructors, quiz/dice celebrations, or all inline reaction animations. Source blob and single-anchor checks fail closed. Regression tests cover guard placement, invalid anchors and preference wiring. Android compilation and physical-device acceptance remain separate gates.
-
-## Port 019 — hidden user lists and global message search
-
-Two independent account-local lists (mask/full) with default-enabled switches, normalized positive IDs and usernames, insertion dates, add/remove settings and profile menu actions. Profile adds stable numeric user IDs and removes matching aliases. Full mode filters cached user identities of dialog and author from ordinary global message search, preserving raw pagination; legacy dialog search settings remain separate. Mask mode only has management UI, not masking. Other search modes, chat/history/participant list, replies, typing and notification suppression remain unimplemented. No Telegram block/server state changes. Source and unit tests added; APK and device QA pending.
-
-### Port 019 follow-up — main list and notification projection
-
-Full hidden mode removes matched positive user dialogs and suggested contacts from the normal expanded main chat list using a local copy. Reordering resolves visible item IDs back to native indices. Both modes suppress ordinary incoming message notifications through a copied queue input; security/service, FCM synthetic, story/reaction and outgoing notifications retain upstream handling. Existing notifications are not purged. No server blocking, read/unread mutation or history changes. Archives, folders, selection, collapsed/transition, other search modes, members, typing, chat messages and visual masking remain pending. Device and APK checks required.
-
-### Port 019 follow-up — local identity masking
-
-MASK projects the localized hidden-user label and deleted-account placeholder in ordinary private DialogCell rows and ProfileSearchCell rows; search subtitle and covered accessibility identity are suppressed. Original TLRPC.User and image data remain unchanged. Other screens, status adornments, message previews, text/media spoiler, archived summary, participant lists and live refresh are not fully covered. Existing visible rows may require restarting. No claim of global privacy protection or device acceptance.
-
-### Port 019 follow-up — local concealed content
-
-MASK hides incoming ordinary text and single-photo ChatMessageCell content behind a tap-to-reveal local cover (not native animated spoilers). Reveal is per bound message object and resets on detach/rebinding. It suppresses the cell content/outbounds/children render path, ordinary touch actions and virtual accessibility while covered. Existing native spoiler flags and original message data remain unchanged. Ordinary main-list incoming previews use a localized placeholder without thumbnails. Grouped media, video/audio, rich/secret/service/sponsored content, external render paths, quotes, notifications beyond prior scope and other surfaces are not covered. Physical UI acceptance and compilation pending; not a privacy/security boundary.
-
-### Port 019 follow-up — hidden ordinary history rows and loaded replies
-
-FULL projects eligible incoming ungrouped contentType=0 messages in ordinary chat history into an inert 1-pixel row with the original stable ID and adapter position. Original history, pagination and server messages are untouched. It removes the loaded reply header to a matched incoming hidden author from ChatMessageCell presentation. Grouped media, encrypted chats, special modes, service messages, unresolved quotes and other reply surfaces remain native. Existing rows require rebind/reopen. This is a conservative presentation-only adaptation, not complete Desktop disappearance. Source anchors and regression tests added; compile and device QA pending.
-
-### Port 019 follow-up — inline group members and incoming typing
-
-FULL projects only the inline group-profile member list, remapping sorted indices and using the same projected member for binding, tap, long press and diff. Source participant records, counts, moderation screens and shared-media participant tabs remain unchanged. Incoming typing display omits fully hidden users before formatting, keeps other typists and per-topic strings, and masks names in group typing labels in MASK mode. No outgoing typing events or membership are changed. Encrypted typing filtering, already displayed labels until refresh, separate member/search/admin screens and device QA remain outside this slice.
-
-### Port 019 follow-up — parsed-list cache and audit
-
-Decode builds an immutable list in one pass instead of copying on each item. Bounded account/mode cache validates exact stored input; numeric matches avoid username lookups. Invalid stored lists are retained; rendering uses an empty list for the affected mode, the manager warns and blocks editing. This is fail-open for display, not a privacy guarantee. Full parity remains pending for mentions, live refresh, manager cards and uncovered surfaces. Tests cover 1000 entries, duplicates, cache hits, isolation, eviction, changes and malformed input.
-
-### Port 019 — manager cards, mention concealment and resume refresh
-
-Separate paginated manager cards show cached names, identifiers and insertion dates, with per-entry removal and local identifier search. Explicit incoming mention entities use the existing whole-message local cover/preview mask, not a span-level spoiler. Chat and profile screens compare account-scoped active-list snapshots on resume and rebind after changes; native dialogs resume refresh remains in use. No network resolution, avatar cards, active global-search invalidation, free-text name matching or global live-event coverage. Storage and server data unchanged. Regression tests added; device QA pending.
-
-### Port 019 — standalone media concealment and shared-media search
-
-MASK extends the local tap-to-reveal cover to standalone video/GIF/file/voice/music/round-video/sticker/animated-sticker/emoji cells and guards selected external text/name/caption draw methods. Grouped, secret, paid and other special types remain native. No claim of stopping background playback, downloads or external viewers. FULL projects ordinary incoming file/link/music search results in SharedMediaLayout from separate raw local/server snapshots, keeping original order and cursor, and refreshes on resume. Existing music playlist consumes the visible local results. Main shared gallery, global peer search and other surfaces remain unfiltered. Regression tests added; compilation and device QA pending.
-
-### Port 019 — peer search and photo/video grid cover
-
-FULL uses the existing ordinary DialogsSearchAdapter filter for local, supported server and regenerated recent peer results; local name indices are removed with their result. Native recent history, top hints, phone search, selection modes and already-open results are unchanged. The ordinary photo/video grid gets an opt-in local tile cover; MASK first tap reveals only the cover and a subsequent tap retains the native sensitive/media checks, FULL direct tap and covered long press are blocked. Tiles retain positions; viewer swipes from visible media, other surfaces and existing playback are not filtered. No claim of global privacy or device acceptance.
-
-### Port 019 — bounded gallery viewer
-
-Ordinary photo/video grid opens an opt-in PhotoViewer session when hidden lists are active. Its loaded snapshot preserves the explicitly selected revealed MASK item, excludes other concealed candidates and rejects direct FULL entry. Native sensitive filtering stays in place. The selected index is remapped against the immutable source index. The session intentionally disables unfiltered page/count events and shows only already loaded visible media. Other entry points, chat album cells, live list changes while viewing and device QA remain outside this slice.
-
-### Port 019 — grouped photo/video history cover
-
-Ordinary grouped photo/video cells retain native album layout; a local tile cover uses image receiver coordinates. MASK can reveal the tile, FULL cannot reveal it. Parent clicks, long presses and selected deferred draw paths check cover state. Group collections, positions and server history are unchanged. Secret/paid/special media and document albums remain native. FULL keeps tile space; chat viewer entry, all external draw paths, playback and device QA are not covered.
-
-### Port 019 — ordinary chat media viewer
-
-The main chat photo/video viewer opening path now uses a bounded loaded-history snapshot when hidden lists are active, keeping ChatActivity context and the explicitly revealed selected item. Concealed neighboring media, hidden-sensitive and per-message noforwards neighbors are omitted; other accounts/dialogs and special message types are excluded. Existing stream cancellation and native selected-object restrictions remain. Other viewer entries, rotation of already-playing video, document albums, remote pagination and device QA are not covered.
-
-### Port 019 — desktop-style manager card identity
-
-Both hidden-user managers now render a native 42dp round avatar for locally known users (standard account-scoped Telegram image loading), or an identifier-based placeholder. Cards show the known name, public username, numeric user ID, stored identifier and date; unknown users retain their identifier. Search also matches cached display metadata without resolving unknown users over the network. The add field supports the IME Done action. Removal still uses the stored key, not the displayed identity; storage and server state are unchanged. Desktop source: `ShowHiddenUsersManagerBox` at pinned v1.1.0; Android APIs checked at pinned upstream. Remote username resolution, live peer-update refresh and device QA remain open. No full parity claim.
-
-### Port 019 — reactive manager refresh
-
-The two manager pages observe their own account/mode preferences and native account profile/name/avatar updates while resumed. Refreshes coalesce over 120 ms, preserve query and clamp the current page; checkbox synchronization does not write preferences. Observers and scheduled callbacks are removed on pause, view clearing and destruction. Returning to the page refreshes its current state. Invalid enabled/list values show an error without rewriting saved data. No remote username lookup or global chat refresh is introduced. Structural lifecycle assertions are not Android runtime tests.
-
-
-## Port 020 — локальные фильтры истории
-
-Desktop v1.1.0 `makugram_filter.cpp`: `IsSpamKeywordMessageHidden` и `IsBlockedMessageHidden`. Android: два независимых переключателя, default false, по user ID. Используется существующая неинтерактивная строка 1px для обычной истории без изменения сообщений, индексов, пагинации или серверных блокировок. Фильтр спама проверяет исходный текст входящих сообщений; поиск остаётся отдельной настройкой. Фильтр блокировок проверяет известные клиенту блокировки положительных ID автора и via-bot только в группах/каналах; частичный кеш не считается полным списком. При возврате с настроек сравнивается состояние, при штатном blockedUsersDidLoad обновляется адаптер. Кеш правил ограничен восемью аккаунтами. Не фильтруются альбомы, специальные режимы, уведомления, цитаты или отдельные viewer; нативные ограничения не меняются. JVM и overlay-регрессии добавлены; CI/APK/device QA новой ревизии требуют проверки. Port 019 остаётся частичным.
-
-
-## Port 021 — кнопка непрочитанных
-
-Desktop v1.1.0 `settings_makugram.cpp`: `showUnreadFilterButton` default true; `unreadOnlyActive` — временное состояние. Android: отдельная account-scoped настройка видимости, кнопка в обычном основном списке. Повторно использует нативные `sortDialogs`, `dialogsUnreadOnly`, проверку unread_count, unread_mark, упоминаний и форумов, сохранение открытого диалога на планшете, штатную пагинацию/события. Отдельное временное поле поддерживает режим без папок, не сохраняет включение в native prefs, очищается при logout. Если пользователь явно выключает активный режим кнопкой, также снимается нативный режим All chats при его наличии; настройки других папок не меняются. Отключение видимости очищает только временный режим при возврате на основной экран. Поиск, выбор получателей, архив и папки не получают эту кнопку. CI с точным pinned blob и новые overlay-регрессии; визуальное поведение, жесты и физическая QA ещё не доказаны. Лимит выделения 1000 не менялся: необходимо отдельно проверить пакетные операции и их ограничения.
-
-
-## Port 022 — профиль и информация
-
-Desktop v1.1.0 `settings_makugram.cpp`: `showProfileDetails` true, `disableStories` false, `autoRefreshChannelSubscribers` true. Android: отдельная копируемая строка ID обычного пользователя/чата с нативной ячейкой и существующей политикой Streamer Mode, стабильный ключ строки; оценка даты регистрации не добавляется. Верхняя панель историй скрывается локально в основном списке и архиве через штатный расчёт видимости; кольца аватаров, профиль, архивный ряд и прочие точки входа пока не изменены. Обновление подписчиков в видимом профиле канала, где аккаунт состоит: `loadFullChat` через нативную дедупликацию и разрешения, интервал 10 с, при отсутствии нового результата интервал 60 с; отмена отложенной задачи на pause/hidden/destroy. Нативный запрос, уже отправленный до ухода, обрабатывается штатно; шапка открытой переписки и каналы без членства не охвачены. Параметры изолированы по аккаунтам, добавлены overlay-регрессии; CI, APK, физическая приёмка и поведение API ещё требуют проверки.
-
-
-## Port 023 — медиа и полноэкранный просмотрщик
-
-Desktop v1.1.0 `settings_makugram.cpp`: `videoVolumeWheel`, `sendMediaHighQuality`, `showMediaResolution` default false. Android: активирован раздел Media (RU/EN) с тремя account-scoped настройками. Обычный viewer сообщений дополняет штатный subtitle размером максимальной доступной версии фото или видео-атрибутом; неизвестный размер не выдумывается. Колесо внешней мыши управляет системным STREAM_MUSIC только при обычном видимом видео и выключенном mute; touch, аппаратные клавиши, редактор и специальные viewer остаются штатными. При выборе или съёмке обычного фото в обычном чате включается существующий HD только если явного качества ещё нет; ручное переключение, ограничения отправки и существующие настройки Telegram сохраняются. Видео/прочие picker, fullscreen selection и расширение окна отправки ещё не портированы. Отдельный toggle fit-to-screen не добавлен, поскольку Android уже пропорционально вписывает медиа, а семантика false требует отдельного аудита. Добавлены overlay-регрессии и проверка точного blob ChatAttachAlertPhotoLayout; CI/APK/device QA новой ревизии требуют проверки.
-
-
-## Port 024 — расширенный предпросмотр отправки
-
-Desktop v1.1.0 `settings_makugram.cpp`: `expandMediaSendDialog` default false. Android: account-scoped настройка в Media, нативная область preview занимает больше места в достаточно высоком портретном окне за счёт уменьшения верхнего отступа, без изменения ширины системного окна. Верхняя и нижняя подпись имеют до 8 строк только при достаточном пространстве после IME/emoji/insets/header, иначе сохраняются штатные 4. При смене типа вложения пересчитывается ограничение. Лимиты отправки, текст, форматирование, права и нативные действия не меняются. Port 023 `showMediaResolution` расширен на предпросмотр неизменённого локального PhotoEntry в обычном чате: показываются только известные исходные размеры, не итог кодирования; без чтения файлов и новых разрешений. Режимы редактирования и неизвестные размеры остаются штатными. Fullscreen selection уже отправленных сообщений требует отдельного безопасного связывания с action mode, пока N. CI с точными blob и три overlay-регрессии добавлены; APK и проверка устройства не подтверждены.
-
-
-## Port 025 — выделение медиа из просмотрщика
-
-Desktop v1.1.0 `fullscreenMediaSelection` default false. Android: отдельная account-scoped настройка. Пункты Select/Deselect в меню обычного полноэкранного viewer меняют настоящий native selection в исходном открытом чате; выделенные сообщения доступны после закрытия viewer. Общая функция входа в action mode выделена из нативного блока без изменения обычного long press. Выбор ограничен загруженными сообщениями текущего аккаунта и основного диалога с исходным photoViewerProvider. Проверяются актуальная запись messagesDict, native canForwardMessage, noforwards, ephemeral, sensitive, hidden/spam projection; альбомы выбираются по одному элементу. Не поддерживаются отдельные media tab, поиск, темы, секретные/платные/специальные viewer. Никаких автоматических отправок, нового хранилища или обхода ограничений. Пересылка остаётся в штатном action mode чата; прямой batch-forward в viewer ещё не добавлен. Лимит 100 не повышен до аудита всех native/API операций. Добавлены overlay-регрессии; CI/APK/device QA новой ревизии требуют проверки.
+<p align="center">
+  <a href="docs/PROTECTION.md">Защита данных</a> · <a href="docs/BUILD.md">Сборка</a> · <a href="LICENSE.txt">GPL-3.0</a> · <a href="docs/ATTRIBUTION.md">Авторы</a>
+</p>

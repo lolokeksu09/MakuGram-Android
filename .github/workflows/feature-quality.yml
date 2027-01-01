@@ -1,0 +1,27 @@
+name: Feature Quality Gate
+on:
+  push:
+    branches:
+      - port/026-forward-without-author
+      - qa/feature-quality-gate
+  pull_request:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  quality:
+    if: github.event_name == 'push' || github.event.pull_request.head.ref == 'port/026-forward-without-author' || github.event.pull_request.head.ref == 'qa/feature-quality-gate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gate regression tests
+        run: python3 tests/test_feature_quality.py
+      - name: Validate functional history and CI evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/feature_quality.py
