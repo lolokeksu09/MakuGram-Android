@@ -139,6 +139,10 @@ public final class WelcomeCheck extends Instrumentation {
                 swipe(false);
                 page(i);
             }
+            offline();
+            new FeedCheck(this).run();
+            offline();
+            report.putString("feedPicker", "PASS");
             report.putString("welcome", "PASS");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable t) {

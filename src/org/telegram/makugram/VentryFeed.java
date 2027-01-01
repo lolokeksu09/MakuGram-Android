@@ -227,73 +227,230 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
     private void choose() { choose(groups.active(),null); }
 
     private void choose(int group, String newName) {
-        if (!valid()) return;
+        if (valid()) new Picker(group,newName).open();
+    }
+
+    private void collectChannels(List<Long> ids, List<String> labels) {
         var visible = visibility();
-        var ids = new ArrayList<Long>();
-        var labels = new ArrayList<String>();
         var found = new HashSet<Long>();
-        Set<Long> original = groups.channels(group);
-        var picked = new LinkedHashSet<>(original);
         // The News tab can own subscriptions missing from both the main list and archive.
         for (var row : mc.getAllDialogs()) {
-            if (row == null || row instanceof TLGen_Dialog_dialogFolder || row.peer == null) continue;
-            long did = DialogObject.getPeerDialogId(row.peer);
+            if (row == null || row instanceof TLGen_Dialog_dialogFolder || !(row instanceof TLGen_Dialog_dialog)) continue;
+            // MessagesStorage restores dialog.id without a peer. Network rows can have only the peer.
+            long remote = DialogObject.getPeerDialogId(row.peer);
+            if (row.id != 0 && remote != 0 && remote != row.id) continue;
+            long did = row.id != 0 ? row.id : remote;
             if (!found.add(did) || !channel(did, visible)) continue;
             ids.add(did);
             labels.add(DialogObject.getName(account,did));
         }
-        String title = newName == null ? groups.name(group) : newName;
-        if (ids.isEmpty()) {
-            show(new AlertDialog.Builder(activity).setTitle(title)
-                    .setMessage(tr("Среди загруженных чатов нет доступных каналов", "No eligible channels in loaded chats"))
-                    .setNeutralButton(tr("Ленты","Feeds"),(d,i) -> later(this::manage))
-                    .setNegativeButton(android.R.string.cancel,null).create());
-            return;
+    }
+
+    /** Keep a draft by dialog ID while the shared controller populates the inbox and archive. */
+    private final class Picker implements NotificationCenter.NotificationCenterDelegate {
+        final int group;
+        final String newName;
+        final Set<Long> original, picked;
+        final Set<Long> unavailable = new HashSet<>();
+        final ArrayList<Long> ids = new ArrayList<>();
+        final ArrayList<String> labels = new ArrayList<>();
+        final Runnable refresh = this::refresh;
+        final Runnable timeout = this::timeout;
+        AlertDialog dialog;
+        ArrayAdapter<String> choices;
+        ListView channels;
+        TextView hint;
+        Button loadMore;
+        boolean waiting, timedOut, disposed;
+
+        Picker(int group, String newName) {
+            this.group = group;
+            this.newName = newName;
+            original = groups.channels(group);
+            picked = new LinkedHashSet<>(original);
         }
-        var unavailable = new HashSet<>(picked);
-        for (Long id : ids) unavailable.remove(id);
-        if (!unavailable.isEmpty()) labels.add(tr("Сохранить недоступные каналы", "Keep unavailable channels"));
-        boolean[] checks = new boolean[labels.size()];
-        if (!unavailable.isEmpty()) checks[ids.size()] = true;
-        for (int i=0;i<ids.size();i++) checks[i]=picked.contains(ids.get(i));
-        var dialog = new AlertDialog.Builder(activity).setTitle(title + tr(" · до 20 каналов", " · up to 20 channels"))
-                .setNeutralButton(tr("Ленты","Feeds"),(d,i) -> later(this::manage))
-                .setMultiChoiceItems(labels.toArray(new String[0]),checks,(d,i,on) -> {
-                    if (i == ids.size()) {
-                        if (!on) picked.removeAll(unavailable);
-                        else if (picked.size() + unavailable.size() <= FeedPolicy.SOURCES) picked.addAll(unavailable);
-                        else {
-                            ((AlertDialog)d).getListView().setItemChecked(i,false);
-                            toast(tr("Можно выбрать до 20 каналов", "Select up to 20 channels"));
-                        }
-                    } else if (!on) picked.remove(ids.get(i));
-                    else if (picked.size()<FeedPolicy.SOURCES) picked.add(ids.get(i));
-                    else {
-                        ((AlertDialog)d).getListView().setItemChecked(i,false);
-                        toast(tr("Можно выбрать до 20 каналов", "Select up to 20 channels"));
-                    }
-                }).setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(tr("Сохранить","Save"),(d,i)-> {
-                    if (!valid()) return;
-                    var safe = visibility();
-                    var saved = new HashSet<String>();
-                    boolean hasSource = false;
-                    for (long peer : picked) {
-                        if (channel(peer,safe)) hasSource = true;
-                        // Do not lose earlier choices if their permissions changed while editing.
-                        else if (!unavailable.contains(peer) && !original.contains(peer)) continue;
-                        saved.add(Long.toString(peer));
-                    }
-                    if (newName != null && !hasSource) {
-                        toast(tr("Выберите хотя бы один канал","Select at least one channel"));
-                        later(() -> choose(group,newName));
-                        return;
-                    }
-                    if (!groups.save(group,newName,saved)) { changedElsewhere(); return; }
-                    if (hasSource) later(this::start);
-                    else later(this::manage);
-                }).create();
-        show(dialog);
+
+        void open() {
+            var builder = new AlertDialog.Builder(activity);
+            var context = builder.getContext();
+            var header = new LinearLayout(context);
+            header.setOrientation(LinearLayout.VERTICAL);
+            header.setPadding(dp(20),dp(16),dp(20),dp(8));
+            var title = new TextView(context);
+            title.setText(newName == null ? groups.name(group) : newName);
+            title.setTextSize(20);
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            header.addView(title);
+            hint = new TextView(context);
+            hint.setTextSize(14);
+            hint.setPadding(0,dp(6),0,0);
+            hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            header.addView(hint);
+            loadMore = new Button(context,null,android.R.attr.borderlessButtonStyle);
+            loadMore.setAllCaps(false);
+            loadMore.setMinHeight(dp(48));
+            loadMore.setOnClickListener(v -> requestMore());
+            header.addView(loadMore,-1,-2);
+            choices = new ArrayAdapter<>(context,android.R.layout.simple_list_item_multiple_choice,labels);
+            dialog = builder.setCustomTitle(header).setAdapter(choices,null)
+                    .setNeutralButton(tr("Ленты","Feeds"),(d,i) -> later(VentryFeed.this::manage))
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(tr("Сохранить","Save"),null).create();
+            if (!VentryChatActions.protectDialog(dialog,prefs) || host.showDialog(dialog,d -> dispose()) == null) return;
+            channels = dialog.getListView();
+            channels.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+            channels.setSaveEnabled(false);
+            channels.setOnItemClickListener((parent,v,i,id) -> toggle(i));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> save());
+            NotificationCenter.getGlobalInstance().addObserver(this,NotificationCenter.activeAccountChanged);
+            NotificationCenter.getInstance(account).addObserver(this,NotificationCenter.appDidLogout);
+            NotificationCenter.getInstance(account).addObserver(this,NotificationCenter.dialogsNeedReload);
+            refresh();
+            if (ids.isEmpty() && canLoad()) requestMore();
+        }
+
+        boolean showing() {
+            return !disposed && dialog.isShowing() && valid();
+        }
+
+        boolean canLoad() {
+            for (int folder = 0; folder <= 1; folder++) {
+                if (mc.isLoadingDialogs(folder) || !mc.isDialogsEndReached(folder) ||
+                        !mc.isServerDialogsEndReached(folder)) return true;
+            }
+            return false;
+        }
+
+        void requestMore() {
+            if (!showing() || waiting) return;
+            waiting = true;
+            timedOut = false;
+            controls();
+            AndroidUtilities.runOnUIThread(timeout,12_000);
+            for (int folder = 0; folder <= 1; folder++) {
+                if (mc.isLoadingDialogs(folder)) continue;
+                boolean cache = !mc.isDialogsEndReached(folder);
+                if (cache || !mc.isServerDialogsEndReached(folder)) mc.loadDialogs(folder,-1,100,cache);
+            }
+            // An exhausted cursor may synchronously complete without adding a dialog.
+            scheduleRefresh();
+        }
+
+        void scheduleRefresh() {
+            AndroidUtilities.cancelRunOnUIThread(refresh);
+            AndroidUtilities.runOnUIThread(refresh,100);
+        }
+
+        void timeout() {
+            if (!showing() || !waiting) return;
+            waiting = false;
+            timedOut = true;
+            refresh();
+        }
+
+        void refresh() {
+            if (!showing()) return;
+            if (!mc.isLoadingDialogs(0) && !mc.isLoadingDialogs(1)) {
+                waiting = timedOut = false;
+                AndroidUtilities.cancelRunOnUIThread(timeout);
+            }
+            int first = channels.getFirstVisiblePosition();
+            long anchor = first >= 0 && first < ids.size() ? ids.get(first) : 0;
+            int top = channels.getChildCount() == 0 ? 0 : channels.getChildAt(0).getTop() - channels.getPaddingTop();
+            ids.clear();
+            labels.clear();
+            collectChannels(ids,labels);
+            unavailable.clear();
+            unavailable.addAll(original);
+            for (long id : ids) unavailable.remove(id);
+            if (!unavailable.isEmpty()) labels.add(tr("Сохранить недоступные каналы","Keep unavailable channels"));
+            picked.removeIf(id -> !original.contains(id) && !ids.contains(id));
+            channels.clearChoices();
+            choices.notifyDataSetChanged();
+            for (int i = 0; i < ids.size(); i++) if (picked.contains(ids.get(i))) channels.setItemChecked(i,true);
+            if (!unavailable.isEmpty()) channels.setItemChecked(ids.size(),picked.containsAll(unavailable));
+            int position = ids.indexOf(anchor);
+            if (position >= 0 && position != first) channels.setSelectionFromTop(position,top);
+            controls();
+        }
+
+        void controls() {
+            boolean more = canLoad();
+            loadMore.setVisibility(more ? View.VISIBLE : View.GONE);
+            loadMore.setEnabled(!waiting);
+            loadMore.setText(waiting ? tr("Загрузка каналов…","Loading channels…") :
+                    timedOut ? tr("Повторить","Retry") : tr("Загрузить ещё","Load more channels"));
+            String state = tr("Выбрано каналов · ","Channels selected · ") + picked.size() + " / " + FeedPolicy.SOURCES;
+            if (timedOut) state = tr("Список загружен не полностью. Проверьте подключение.",
+                    "Could not finish loading. Check your connection.");
+            else if (ids.isEmpty() && !waiting) state = more
+                    ? tr("Проверены не все чаты. Нажмите «Загрузить ещё», чтобы продолжить поиск в чатах и архиве.",
+                         "Tap “Load more channels” to check the remaining chats and archive.")
+                    : tr("Нет доступных подписок. Скрытые каналы и каналы с защитой контента не показываются.",
+                         "No eligible subscriptions. Hidden and content-protected channels are excluded.");
+            hint.setText(state);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(newName != null
+                    ? !Collections.disjoint(picked,ids) : !ids.isEmpty() || !picked.equals(original));
+        }
+
+        void toggle(int i) {
+            if (!showing() || i < 0 || i >= labels.size()) return;
+            Set<Long> change = i == ids.size() ? unavailable : Collections.singleton(ids.get(i));
+            if (!channels.isItemChecked(i)) picked.removeAll(change);
+            else {
+                var next = new LinkedHashSet<>(picked);
+                next.addAll(change);
+                if (next.size() <= FeedPolicy.SOURCES) picked.addAll(change);
+                else {
+                    channels.setItemChecked(i,false);
+                    toast(tr("Можно выбрать до 20 каналов","Select up to 20 channels"));
+                }
+            }
+            controls();
+        }
+
+        void save() {
+            if (!showing()) return;
+            var safe = visibility();
+            var saved = new HashSet<String>();
+            boolean hasSource = false;
+            for (long peer : picked) {
+                if (channel(peer,safe)) hasSource = true;
+                else if (!unavailable.contains(peer) && !original.contains(peer)) continue;
+                saved.add(Long.toString(peer));
+            }
+            if (newName != null && !hasSource) {
+                toast(tr("Выберите хотя бы один канал","Select at least one channel"));
+                refresh();
+                return;
+            }
+            dialog.dismiss();
+            if (!groups.save(group,newName,saved)) { changedElsewhere(); return; }
+            if (hasSource) later(VentryFeed.this::start);
+            else later(VentryFeed.this::manage);
+        }
+
+        @Override public void didReceivedNotification(int event,int a,Object... args) {
+            if (disposed) return;
+            if (event == NotificationCenter.activeAccountChanged || event == NotificationCenter.appDidLogout || !showing()) {
+                dialog.dismiss();
+            } else if (a == account && event == NotificationCenter.dialogsNeedReload) {
+                scheduleRefresh();
+            }
+        }
+
+        void dispose() {
+            if (disposed) return;
+            disposed = true;
+            // Loading belongs to MessagesController and may still be needed by the main list.
+            AndroidUtilities.cancelRunOnUIThread(refresh);
+            AndroidUtilities.cancelRunOnUIThread(timeout);
+            NotificationCenter.getGlobalInstance().removeObserver(this,NotificationCenter.activeAccountChanged);
+            NotificationCenter.getInstance(account).removeObserver(this,NotificationCenter.appDidLogout);
+            NotificationCenter.getInstance(account).removeObserver(this,NotificationCenter.dialogsNeedReload);
+        }
     }
 
     private EditText number(String hint) {

@@ -14,7 +14,11 @@ sdk="$ANDROID_HOME/platforms/android-36/android.jar"
 work=$(mktemp -d "$RUNNER_TEMP/welcome.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/classes" "$work/dex"
-javac --release 17 -encoding UTF-8 -proc:none -cp "$sdk" -d "$work/classes" tests/offline/WelcomeCheck.java
+# Only the disposable test package includes the offline feed fixtures.
+mapfile -t roots < <(find "$RUNNER_TEMP/telegram/TMessagesProj/build/intermediates/javac" -path '*/org/telegram/makugram/VentryFeed.class' -type f)
+[[ ${#roots[@]} == 1 ]]
+classes=${roots[0]%/org/telegram/makugram/VentryFeed.class}
+javac --release 17 -encoding UTF-8 -proc:none -cp "$sdk:$classes" -d "$work/classes" tests/offline/{WelcomeCheck,FeedCheck}.java
 jar cf "$work/tests.jar" -C "$work/classes" .
 "$tools/d8" --min-api 35 --lib "$sdk" --output "$work/dex" "$work/tests.jar"
 "$tools/aapt2" link -I "$sdk" --manifest tests/offline/WelcomeManifest.xml -o "$work/base.apk"
@@ -27,3 +31,5 @@ jar cf "$work/tests.jar" -C "$work/classes" .
 timeout 200s "${device[@]}" shell am instrument -w -r \
     dev.ventry.gram.welcomecheck/.WelcomeCheck > "$work/status"
 python3 tests/offline/welcome_frames.py "$work/status" "$1"
+grep -Fq 'INSTRUMENTATION_RESULT: feedPicker=PASS' "$work/status"
+echo 'Feed picker PASS: cached channel, protected exclusion, draft across reload, saved collection, synthetic post'
