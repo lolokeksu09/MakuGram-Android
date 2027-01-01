@@ -136,8 +136,12 @@ print('Intro swipe and return: unchanged foreground process')
 PY
 # A successful input command does not prove a page changed. Confirm each actual
 # pager index and visible title on this same test package in a fresh process.
-bash tests/offline/welcome.sh "$work"
+# Keep both independent results when an assertion fails in one of the two test packages.
+# Both checks remain mandatory. Neither test runs against a signed-in account.
+welcome_result=0
+bash tests/offline/welcome.sh "$work" || welcome_result=$?
 VENTRY_API=37 bash tests/offline/run.sh candidate
+if (( welcome_result != 0 )); then exit "$welcome_result"; fi
 test -s ventry-ui-37/home.png
 cp "$work"/intro-0[1-3].png ventry-ui-37/
 # Isolated read/upgrade and detached message checks on the already running device.

@@ -230,6 +230,7 @@ final class FeedCheck {
     private void press(String title) throws Exception {
         await(title, () -> {
             var d=host.getVisibleDialog();
+            if (d!=null && !d.isShowing()) return false;
             View root=d==null ? host.getFragmentView() : d.getWindow().getDecorView();
             var view=find(root,TextView.class,title);
             if (view==null || !view.isEnabled() || !view.isClickable()) return false;
@@ -281,13 +282,25 @@ final class FeedCheck {
             if (d==null) return false;
             var fields=new java.util.ArrayList<EditText>();
             collectFields(d.getWindow().getDecorView(),fields);
-            if (fields.size()!=2 || fields.get(0).getHeight()==0) return false;
+            if (fields.size()!=2 || fields.get(0).getHeight()==0 || fields.get(1).getHeight()==0 ||
+                    !d.getWindow().getDecorView().hasWindowFocus()) return false;
             if (submit) {
                 fields.get(0).setText(a);
                 fields.get(1).setText(b);
                 return d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             }
             check(a.contentEquals(fields.get(0).getText()) && b.contentEquals(fields.get(1).getText()),"Reopened editor");
+            return true;
+        });
+    }
+
+    private void saved(String key, String name, String value) throws Exception {
+        await("stored " + key, () -> {
+            if (host.getVisibleDialog()!=null || !host.getFragmentView().hasWindowFocus()) return false;
+            var rows=new org.json.JSONArray(prefs.getString("v30Work."+key, "[]"));
+            if (rows.length()!=1) return false;
+            var row=rows.getJSONArray(0);
+            check(name.equals(row.getString(0)) && value.equals(row.getString(1)), "Saved fields " + key);
             return true;
         });
     }
@@ -322,7 +335,16 @@ final class FeedCheck {
         press("Умные папки");
         select("Создать папку");
         fill("Подборка","News",true);
+        saved("filters","Подборка","News");
         press("Умные папки");
+        await("saved folder in list", () -> {
+            var d=dialog();
+            if (d==null || d.getListView()==null || !d.getListView().hasWindowFocus()) return false;
+            int index=position(d.getListView(),"Подборка");
+            check(index>=0,"Stored folder absent from picker");
+            d.getListView().setSelection(index);
+            return true;
+        });
         select("Подборка");
         await("folder result", () -> {
             var d=dialog();
@@ -364,6 +386,7 @@ final class FeedCheck {
         section("MESSAGES");
         press("Шаблоны ответов");
         fill("Шаблон","Тестовый ответ",true);
+        saved("templates","Шаблон","Тестовый ответ");
         press("Шаблоны ответов");
         select("Шаблон");
         fill("Шаблон","Тестовый ответ",false);

@@ -985,10 +985,13 @@ public final class VentryChatActions {
     private void editor(AlertDialog.Builder builder, LinearLayout form, java.util.function.BooleanSupplier commit) {
         if (!valid()) return;
         AlertDialog d = builder.setView((View) form.getParent()).setPositiveButton(tr("Сохранить", "Save"), null).create();
-        d.setOnShowListener(ignored -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (!valid() || commit.getAsBoolean()) d.dismiss();
-        }));
+        // A posted OnShowListener can run after a rapid first click. Bind Save
+        // synchronously, before the next UI event can dismiss an uncommitted form.
         showPrivate(d);
+        if (!d.isShowing()) return;
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!valid() || commit.getAsBoolean()) d.dismiss();
+        });
     }
 
     private void templates() {

@@ -146,7 +146,9 @@ final class VentryDiscovery {
                 .setTitle(subscriptions ? tr("Мои каналы", "My channels") : tr("Поиск в Telegram", "Search Telegram"))
                 .setView(form).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(subscriptions ? tr("Показать", "Show") : tr("Найти", "Search"), null).create();
-        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        show(dialog);
+        if (!dialog.isShowing()) return;
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (!ready()) return;
             String value = query.getText().toString().trim();
             if (!DiscoveryPolicy.canSearch(subscriptions, value, kind[0], day[0] != null)) {
@@ -159,8 +161,7 @@ final class VentryDiscovery {
                 if (subscriptions) channels(value, new int[]{0,30,90,180}[kind[0]]);
                 else search(value, kind[0] - 1, day[0]);
             });
-        }));
-        show(dialog);
+        });
     }
 
     private void search(String value, int filter, Calendar day) {
