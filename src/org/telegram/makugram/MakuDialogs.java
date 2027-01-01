@@ -736,10 +736,7 @@ public final class MakuDialogs {
     }
 
     private LinkedHashSet<Long> allPeers() {
-        LinkedHashSet<Long> result = new LinkedHashSet<>();
-        for (int i = 0; i <= 1; i++)
-            for (TLGen_Dialog dialog : mc.getDialogs(i)) if (dialog != null) result.add(dialog.id);
-        return result;
+        return new LinkedHashSet<>(LoadedDialogs.collect(mc).keySet());
     }
 
     private void favoriteMenu() {
@@ -1281,7 +1278,7 @@ public final class MakuDialogs {
         final long revision = prefs.getLong(REVISION, 0);
         Set<String> chosen = new HashSet<>(members(folder));
         Set<Long> archive = new HashSet<>();
-        for (TLGen_Dialog row : mc.getDialogs(1)) if (row != null) archive.add(row.id);
+        for (TLGen_Dialog row : mc.getDialogs(1)) archive.add(LoadedDialogs.id(row));
         Set<Long> candidates = allPeers();
         for (String token : chosen) {
             try { candidates.add(Long.parseLong(token)); } catch (NumberFormatException ignored) {}

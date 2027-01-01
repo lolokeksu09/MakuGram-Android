@@ -174,6 +174,11 @@ STUBS = {
             abstract CheckBox toggle(String t,boolean on);
             abstract android.app.Dialog showDialog(android.app.Dialog d);
         }
+        class LoadedDialogs {
+            static java.util.Map<Long,org.telegram.tlgen.TLGen_Dialog> collect(org.telegram.messenger.MessagesController mc){
+                return java.util.Collections.emptyMap();
+            }
+        }
         class Port120 {static long owner(int a) {return 1;}}
         class VentryChatActions {
             static class Visibility {

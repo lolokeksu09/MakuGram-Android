@@ -24,7 +24,7 @@ public final class CurrencyAmounts {
     private static final String SPACE = "[ \\t\\u00a0\\u202f]*";
     private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern SUFFIX = Pattern.compile(LEFT + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?" + SPACE + "(" + CURRENCY + ")" + RIGHT, FLAGS);
-    private static final Pattern PREFIX = Pattern.compile(LEFT + "(\\$|€|₽|£|₸|₴|₺|฿|₾|֏|Rp\\.?)" + SPACE + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?" + RIGHT, FLAGS);
+    private static final Pattern PREFIX = Pattern.compile(LEFT + "(\\$|€|₽|£|₸|₴|₺|฿|₾|֏|Rp\\.?)" + SPACE + "(" + NUMBER + ")" + "(?:" + SPACE + "(" + MULT + "))?" + RIGHT, FLAGS);
     private static final Pattern MANUAL_CODE = Pattern.compile("([A-Za-z]{3})" + SPACE + "(" + NUMBER + ")" + SPACE + "(" + MULT + ")?", FLAGS);
     private CurrencyAmounts() {}
 
@@ -134,9 +134,19 @@ public final class CurrencyAmounts {
         while (examined++ < 64 && m.find()) {
             if (partialOrNegative(text, m.start(), prefix)) continue;
             try {
-                BigDecimal value = number(m.group(prefix ? 2 : 1), m.group(prefix ? 3 : 2));
+                String multiplier = m.group(prefix ? 3 : 2);
+                int end = m.end();
+                // In "$20 к оплате" the separate Russian preposition belongs to
+                // the sentence. Keep "$20к" and a terminal "$20 к" as thousands.
+                if (prefix && "к".equalsIgnoreCase(multiplier) && m.start(3) > m.end(2)
+                        && end < text.length() && (Character.isSpaceChar(text.charAt(end))
+                        || Character.isWhitespace(text.charAt(end)))) {
+                    multiplier = null;
+                    end = m.end(2);
+                }
+                BigDecimal value = number(m.group(prefix ? 2 : 1), multiplier);
                 if (value.signum() > 0 && value.compareTo(new BigDecimal("1000000000000000")) <= 0)
-                    out.add(new Amount(m.start(), m.end(), value, code(m.group(prefix ? 1 : 3))));
+                    out.add(new Amount(m.start(), end, value, code(m.group(prefix ? 1 : 3))));
             } catch (NumberFormatException ignored) {}
         }
     }

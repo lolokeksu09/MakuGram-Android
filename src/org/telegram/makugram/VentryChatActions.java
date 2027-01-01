@@ -41,7 +41,6 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tlgen.TLGen_Chat;
-import org.telegram.tlgen.TLGen_Dialog;
 import org.telegram.tlgen.TLGen_User;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -675,12 +674,9 @@ public final class VentryChatActions {
         List<String> names = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         Visibility visibility = new Visibility(activity, account, owner);
-        Set<Long> added = new HashSet<>();
         var controller = mc.getTranslateController();
-        for (int section = 0; section <= 1; section++) for (TLGen_Dialog row : mc.getDialogs(section)) {
-            if (row == null) continue;
-            final long did = row.id;
-            if (!added.add(did) || !autoEligible(did, visibility)) continue;
+        for (long did : LoadedDialogs.collect(mc).keySet()) {
+            if (!autoEligible(did, visibility)) continue;
             boolean enabled = controller.isTranslatingDialog(did);
             names.add(title(did, visibility) + "  ·  " + (enabled ? tr("Вкл.", "On") : tr("Выкл.", "Off")));
             actions.add(() -> changeAutomatic(did, enabled));
@@ -1118,43 +1114,44 @@ public final class VentryChatActions {
     }
 
     private void browseFolder(JSONArray rule, Store data, int index) {
-        List<TLGen_Dialog> rows = new ArrayList<>();
+        List<Long> rows = new ArrayList<>();
         int period = rule.optInt(5, 0);
         long now = org.telegram.tgnet.ConnectionsManager.getInstance(account).getCurrentTime();
         java.util.Map<Long,String> labels = new java.util.HashMap<>();
         Visibility visibility = new Visibility(activity, account, owner);
         String[] tokens = Rules.words(rule.optString(1));
-        for (int section = 0; section <= 1; section++) {
-            for (TLGen_Dialog row : mc.getDialogs(section)) {
-                if (row == null || !Rules.activity(period, row.last_message_date, now)) continue;
-                long did = row.id;
-                if (labels.containsKey(did)) continue;
-                boolean unread = row.unread_count > 0 || row.unread_mark;
-                if (rule.optBoolean(3) && !unread) continue;
-                String name = title(did, visibility);
-                if (name.isEmpty()) continue;
-                int type = did > 0 ? (mc.getUser(did).bot ? 4 : 1)
-                        : ChatObject.isChannelAndNotMegaGroup(mc.getChat(-did)) ? 3 : 2;
-                if (!Rules.matches(name, tokens, type, rule.optInt(2, 0),
-                        rule.optBoolean(3), unread, rule.optBoolean(4), rule.optBoolean(4) && mc.isDialogMuted(did, 0))) continue;
-                rows.add(row);
-                labels.put(did, name + (unread ? "  ·  " + (row.unread_count > 0 ? row.unread_count : "●") : ""));
-            }
+        var loaded = LoadedDialogs.collect(mc);
+        for (var entry : loaded.entrySet()) {
+            long did = entry.getKey();
+            var row = entry.getValue();
+            if (!Rules.activity(period, row.last_message_date, now)) continue;
+            boolean unread = row.unread_count > 0 || row.unread_mark;
+            if (rule.optBoolean(3) && !unread) continue;
+            String name = title(did, visibility);
+            if (name.isEmpty()) continue;
+            int type = did > 0 ? (mc.getUser(did).bot ? 4 : 1)
+                    : ChatObject.isChannelAndNotMegaGroup(mc.getChat(-did)) ? 3 : 2;
+            if (!Rules.matches(name, tokens, type, rule.optInt(2, 0),
+                    rule.optBoolean(3), unread, rule.optBoolean(4), rule.optBoolean(4) && mc.isDialogMuted(did, 0))) continue;
+            rows.add(did);
+            labels.put(did, name + (unread ? "  ·  " + (row.unread_count > 0 ? row.unread_count : "●") : ""));
         }
         // Recent folders show newest first. Inactive folders show the oldest chats first.
-        rows.sort((a,b) -> period >= 4 ? Integer.compare(a.last_message_date,b.last_message_date)
-                : Integer.compare(b.last_message_date,a.last_message_date));
+        rows.sort((a,b) -> {
+            int order = Integer.compare(loaded.get(a).last_message_date, loaded.get(b).last_message_date);
+            return period >= 4 ? order : -order;
+        });
         List<String> names = new ArrayList<>();
         java.text.DateFormat format = java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT);
-        for (var row : rows) {
-            String date = period == 0 ? "" : "  ·  " + format.format(new java.util.Date(row.last_message_date * 1000L));
-            names.add(labels.get(row.id) + date);
+        for (long did : rows) {
+            String date = period == 0 ? "" : "  ·  " + format.format(new java.util.Date(loaded.get(did).last_message_date * 1000L));
+            names.add(labels.get(did) + date);
         }
         AlertDialog.Builder builder = box(rule.optString(0) + "  ·  " + rows.size());
         if (index >= 0) builder.setNeutralButton(tr("Изменить", "Edit"), (d, i) -> later(() -> editFolder(data, index)));
         if (names.isEmpty()) builder.setMessage(tr("Среди загруженных чатов совпадений пока нет.", "No matches in the chats loaded so far."));
         else builder.setItems(names.toArray(new String[0]), (d, i) -> later(() -> {
-            if (fresh(data)) go(rows.get(i).id, 0);
+            if (fresh(data)) go(rows.get(i), 0);
         }));
         dialog(builder);
     }
@@ -1350,12 +1347,11 @@ public final class VentryChatActions {
             List<String> labels = new ArrayList<>();
             List<Long> loaded = new ArrayList<>();
             Visibility visibility = new Visibility(activity, account, owner);
-            for (int section = 0; section <= 1; section++) for (TLGen_Dialog row : mc.getDialogs(section)) {
-                if (row == null) continue;
-                String name = title(row.id, visibility);
+            for (long did : LoadedDialogs.collect(mc).keySet()) {
+                String name = title(did, visibility);
                 if (!name.isEmpty()) {
                     labels.add(name);
-                    loaded.add(row.id);
+                    loaded.add(did);
                 }
             }
             if (loaded.isEmpty()) toast(tr("Нет доступных чатов", "No chats available"));

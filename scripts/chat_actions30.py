@@ -94,7 +94,13 @@ def chat(source):
                             && !isReport() && !isFiltered() && !isThreadChat());
 """ + mark)
     mark = '            ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];\n            long channelId = (Long) args[1];'
-    source = once(source, mark, mark + '\n            if (channelId == 0 || channelId == -dialog_id) { ventryEdits.removed(markAsDeletedMessages); ventryInline.removed(markAsDeletedMessages); }')
+    # Match ChatActivity.processDeletedMessages for messagesDict[0]. A channel's
+    # migrated history (channelId == 0) uses messagesDict[1] and can reuse IDs.
+    source = once(source, mark, mark + '''
+            if (ChatObject.isChannel(currentChat) ? channelId == -dialog_id : channelId == 0) {
+                ventryEdits.removed(markAsDeletedMessages);
+                ventryInline.removed(markAsDeletedMessages);
+            }''')
     mark = '        } else if (id == NotificationCenter.removeAllMessagesFromDialog) {'
     source = once(source, mark, mark + '\n            if ((Long) args[0] == dialog_id) { ventryEdits.clear(); ventryInline.clear(); }')
     # Switching whole-chat translation invalidates pending and displayed single-message translations.

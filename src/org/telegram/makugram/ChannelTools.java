@@ -528,9 +528,8 @@ public final class ChannelTools extends BaseFragment {
         ArrayList<Peer> available = new ArrayList<>(), shown = new ArrayList<>();
         HashSet<Long> visited = new HashSet<>();
         for (TLGen_Dialog dialog : mc.getAllDialogs()) {
-            if (dialog == null || dialog instanceof TLGen_Dialog_dialogFolder || dialog.peer == null) continue;
-            long id = DialogObject.getPeerDialogId(dialog.peer);
-            if (!visited.add(id) || !visible(id) || media() && mc.isPeerNoForwards(id)) continue;
+            long id = LoadedDialogs.id(dialog);
+            if (id == 0 || !visited.add(id) || !visible(id) || media() && mc.isPeerNoForwards(id)) continue;
             Peer p = new Peer();
             p.id = id;
             if (DialogObject.isChatDialog(id)) {

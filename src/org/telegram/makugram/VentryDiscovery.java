@@ -186,17 +186,18 @@ final class VentryDiscovery {
         var visible = visibility();
         var ids = new ArrayList<Long>();
         var labels = new ArrayList<String>();
-        var seen = new HashSet<Long>();
         String[] words = VentryChatActions.Rules.words(query);
-        for (int section = 0; section <= 1; section++) for (var row : mc.getDialogs(section)) {
-            if (row == null || !seen.add(row.id) || !channel(row.id, days, visible)) continue;
-            String name = VentryChatActions.Rules.single(mc.getChat(-row.id).title);
+        for (var entry : LoadedDialogs.collect(mc).entrySet()) {
+            long id = entry.getKey();
+            var row = entry.getValue();
+            if (!channel(id, days, visible)) continue;
+            String name = VentryChatActions.Rules.single(mc.getChat(-id).title);
             if (name.isEmpty() || !DiscoveryPolicy.matches(name, words)) continue;
-            ids.add(row.id);
+            ids.add(id);
             String date = row.last_message_date <= 0 ? "" : DateFormat.getDateInstance(DateFormat.SHORT)
                     .format(new java.util.Date(row.last_message_date * 1000L));
-            labels.add(name + "\n" + date + (section == 1 ? tr("  ·  Архив", "  ·  Archived") : "")
-                    + (mc.isDialogMuted(row.id,0) ? tr("  ·  Без звука", "  ·  Muted") : ""));
+            labels.add(name + "\n" + date + (row.folder_id == 1 ? tr("  ·  Архив", "  ·  Archived") : "")
+                    + (mc.isDialogMuted(id,0) ? tr("  ·  Без звука", "  ·  Muted") : ""));
         }
         AlertDialog.Builder box = new AlertDialog.Builder(host.getParentActivity())
                 .setTitle(tr("Загруженные каналы", "Loaded channels") + "  ·  " + ids.size())

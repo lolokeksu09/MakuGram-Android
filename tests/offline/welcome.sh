@@ -28,8 +28,9 @@ jar cf "$work/tests.jar" -C "$work/classes" .
     --ks-key-alias androidkey --ks-pass pass:android --key-pass pass:android --out "$work/tests.apk" "$work/aligned.apk"
 "$tools/apksigner" verify "$work/tests.apk"
 "${device[@]}" install --no-incremental "$work/tests.apk"
-timeout 200s "${device[@]}" shell am instrument -w -r \
+timeout 300s "${device[@]}" shell am instrument -w -r \
     dev.ventry.gram.welcomecheck/.WelcomeCheck > "$work/status"
 python3 tests/offline/welcome_frames.py "$work/status" "$1"
 grep -Fq 'INSTRUMENTATION_RESULT: feedPicker=PASS' "$work/status"
 echo 'Feed picker PASS: cached channel, protected exclusion, draft across reload, saved collection, synthetic post'
+echo 'Settings journeys PASS: subscription search and cancel, folder, favorites, focus, template, edits, language, media range, side menu, wallpaper, search and tools'

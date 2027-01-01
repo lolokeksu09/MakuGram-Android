@@ -37,7 +37,6 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tlgen.TLGen_Chat;
-import org.telegram.tlgen.TLGen_Dialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 
@@ -587,8 +586,7 @@ public final class VentryVault {
         Set<String> folders = prefs.getStringSet("localHidden120", Collections.emptySet());
         Set<Long> candidates = selected();
         MessagesController mc = MessagesController.getInstance(account);
-        for (int folder = 0; folder <= 1; folder++)
-            for (TLGen_Dialog row : mc.getDialogs(folder)) if (row != null) candidates.add(row.id);
+        candidates.addAll(LoadedDialogs.collect(mc).keySet());
         ArrayList<String> keys = new ArrayList<>();
         ArrayList<String> labels = new ArrayList<>();
         int unavailable = 0;

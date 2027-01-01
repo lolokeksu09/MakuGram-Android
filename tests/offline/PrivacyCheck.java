@@ -105,6 +105,7 @@ public final class PrivacyCheck extends Instrumentation {
         }
         if (failure == null) runOnMainSync(() -> {
             try {
+                repeatSettings();
                 checkGhost();
                 checkProfiles();
                 checkShapes();
@@ -972,6 +973,23 @@ public final class PrivacyCheck extends Instrumentation {
 
     // Simulate the teardown/rebuild used after Telegram passcode unlock. No device lock or real account.
     private void checkRebuiltSettings(SharedPreferences p) throws Exception {
+        MakuSettingsActivity home = new MakuSettingsActivity(0, OWNER, null);
+        ScrollView root = createSettingsView(home,"HOME");
+        ((EditText) root.findViewWithTag("section-search")).setText("курсы");
+        home.clearViews();
+        root = createSettingsView(home,"HOME");
+        check("курсы".contentEquals(((EditText) root.findViewWithTag("section-search")).getText()),
+                "Search query after rebuild");
+        MakuSettingsActivity legacy = MakuSettingsActivity.forSection(0, OWNER, null, "LEGACY_HIDDEN_DIALOGS");
+        ScrollView filter = createSettingsView(legacy,"LEGACY_HIDDEN_DIALOGS");
+        boolean stored = p.getBoolean("hideDialogsInSearch",false);
+        filter.findViewWithTag("hideDialogsInSearch").performClick();
+        ((EditText)filter.findViewWithTag("dialog-ids-draft")).setText("-112");
+        legacy.clearViews();
+        filter = createSettingsView(legacy,"LEGACY_HIDDEN_DIALOGS");
+        check(((CheckBox)filter.findViewWithTag("hideDialogsInSearch")).isChecked()!=stored &&
+                "-112".contentEquals(((EditText)filter.findViewWithTag("dialog-ids-draft")).getText())
+                && p.getBoolean("hideDialogsInSearch",false)==stored, "Legacy filter draft after rebuild");
         MakuSettingsActivity messages = MakuSettingsActivity.forSection(0, OWNER, null, "MESSAGES");
         ScrollView first = createSettingsView(messages, "MESSAGES");
         ((EditText) first.findViewWithTag("currency-draft")).setText("EUR,USD");
@@ -1015,6 +1033,109 @@ public final class PrivacyCheck extends Instrumentation {
                     && chat.getVisibility() == ("hideMenuReport".equals(tag) ? View.VISIBLE : View.GONE)
                     && !message.getContentDescription().equals(chat.getContentDescription()), "report setting target " + tag);
         }
+    }
+
+    // Traverse the real fragment views, including collapsed action groups and non-default tabs.
+    // These are preference round trips. Downstream server actions are intentionally separate.
+    private CheckBox revealSwitch(ScrollView screen, String section, String key) {
+        CheckBox option = screen.findViewWithTag(key);
+        check(option != null, "Missing " + section + "/" + key);
+        if (option.getVisibility() != View.VISIBLE && "CONTEXT".equals(section)) {
+            LinearLayout parent = (LinearLayout) option.getParent();
+            for (int i = parent.indexOfChild(option)-1; i >= 0; i--) {
+                View header = parent.getChildAt(i);
+                if ("menu-heading".equals(header.getTag())) {
+                    if (!header.isSelected()) header.performClick();
+                    break;
+                }
+            }
+        }
+        if ("MESSAGES".equals(section)) {
+            int tab = key.equals("currencyConverter") ? 1 :
+                    (key.equals("spamFilterEnabled") || key.equals("filterSpamInSearch")) ? 2 : 0;
+            screen.findViewWithTag("section-tab-messages-" + tab).performClick();
+        }
+        if (key.equals("v3ProfileStyle")) screen.findViewWithTag("studio-show-profile").performClick();
+        check(option.getVisibility() == View.VISIBLE && option.isEnabled() && option.isClickable(),
+                "Unreachable switch " + key);
+        return option;
+    }
+
+    private void roundTrip(String section, String keys) throws Exception {
+        SharedPreferences p = settings();
+        var original = p.getAll();
+        SharedPreferences other = context.getSharedPreferences("makugram_user_" + OTHER, Context.MODE_PRIVATE);
+        var second = other.getAll();
+        var before = new java.util.LinkedHashMap<String, Boolean>();
+        ScrollView first = settingsView(0, OWNER, section, true, false);
+        for (String key : keys.split(" ")) {
+            CheckBox item = revealSwitch(first, section, key);
+            boolean initial = item.isChecked();
+            before.put(key, initial);
+            item.performClick();
+            check(p.getBoolean(key, initial) != initial, "Not written " + key);
+            check(java.util.Objects.equals(second.get(key),other.getAll().get(key)), "Cross-account " + key);
+        }
+        ScrollView reopened = settingsView(0, OWNER, section, true, false);
+        for (var entry : before.entrySet()) {
+            String key = entry.getKey();
+            boolean initial = entry.getValue();
+            CheckBox item = revealSwitch(reopened, section, key);
+            check(item.isChecked() != initial, "Not restored " + key);
+            item.performClick();
+            check(p.getBoolean(key, !initial) == initial, "Not reverted " + key);
+        }
+        ScrollView last = settingsView(0, OWNER, section, true, false);
+        SharedPreferences.Editor restore = p.edit();
+        for (var entry : before.entrySet()) {
+            String key = entry.getKey();
+            CheckBox box = last.findViewWithTag(key);
+            check(box != null && box.isChecked() == entry.getValue(), "Reopen after reset " + key);
+            if (!original.containsKey(key)) restore.remove(key);
+        }
+        restore.apply();
+        report.putString("roundTrip_" + section, String.join(",", before.keySet()));
+    }
+
+    private void repeatSettings() throws Exception {
+        requireOffline();
+        roundTrip("MESSAGES",
+                "replyPrivatelyEnabled showUnreadFilterButton forwardWithoutAuthor increaseMessageSelectLimit " +
+                "showExactTime quickMassDeleteMyMessages currencyConverter spamFilterEnabled filterSpamInSearch");
+        roundTrip("MODERATION",
+                "showAdminLogButtonInTopBar showNewbieBadge newbieIdEstimate quickBanInRequests massBanSelectedMessages " +
+                "massJoinRequests searchUserMessagesInChat");
+        roundTrip("PRIVACY",
+                "hideMessagesFromBlocked hidePhoneNumberInSettings");
+        roundTrip("PROFILE",
+                "estimateRegistration showChannelForwards showProfileDetails disableStories " +
+                "autoRefreshChannelSubscribers");
+        roundTrip("MEDIA",
+                "alwaysZoomMediaToScreen showMediaResolution videoVolumeWheel fullscreenMediaSelection " +
+                "expandMediaSendDialog sendMediaHighQuality");
+        roundTrip("CONTEXT",
+                "menuHide8 menuHide3 menuHide2 menuHide19012 menuHide12 menuHide1 menuHide13 menuHide14 menuHide4 " +
+                "menuHide7 menuHide10 menuHide6 menuHide19013 menuHide19014 menuHide19122 menuHide19123 menuHide22 " +
+                "menuHide23 menuHide27 menuHide32 hideSelectionCopy hideSelectionShare hideSelectionDelete " +
+                "hideSelectionSave hideSelectionStar hideSelectionEdit hideMenuSearch hideMenuReport hideMenuClear " +
+                "hideMenuDelete hideMenuBoost hideMenuDirect hideMenuStories hideMenuTodo hideMenuRead hideMenuFolder " +
+                "hideMenuBlock hideMenuListClear format_undo format_redo format_cut format_copy format_paste " +
+                "format_delete format_selectAll promoteFormattingMenu format_quote format_spoiler format_bold " +
+                "format_italic format_strike format_mono format_underline format_link format_date format_regular");
+        roundTrip("NOTICES",
+                "muteButton copyButton hideReplyButton");
+        roundTrip("RECENT",
+                "recentReadPostsEnabled");
+        roundTrip("DESIGN",
+                "v3Amoled v3Glass v3Motion v3Haptics");
+        roundTrip("STUDIO",
+                "v3ChatStyle v21UnreadMark disableNewsFeed disableReactionNotifications disableReactionAnimations " +
+                "v3CleanStories v3CleanCompose v3CleanArchive v3CleanSearch v3ProfileStyle");
+        roundTrip("ABOUT",
+                "autoUpdate v20Beta");
+        roundTrip("PERFORMANCE",
+                "v3Lite v3AutoPower v3HighRefresh");
+        requireOffline();
     }
 
     private void checkSwitches(String page, String... keys) throws Exception {

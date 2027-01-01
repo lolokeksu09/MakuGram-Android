@@ -187,9 +187,21 @@ public class FeedCase {
         c.edit(current);
         c.edit(new MessageObject(-31,12,"stale preview"));
         assert c.rows.get(0).messageOwner.text.equals("updated") && c.rows.get(1)==other;
-        c.edit(new MessageObject(-31,14,"during load"));
+        // The outstanding history page may not have reached this message yet.
+        assert c.pageEdits.get("-31:12")==current : "stale preview replaced the pending edit";
+        var during=new MessageObject(-31,14,"during load");
+        during.messageOwner.edit_date=16;
+        var stale=new MessageObject(-31,14,"late thumbnail");
+        c.deliver(NotificationCenter.replaceMessagesObjects,-31L,List.of(during,stale));
         assert c.processing.accepted.get(0).messageOwner.text.equals("during load");
+        assert c.pageEdits.get("-31:14")==during;
+        var restricted=new MessageObject(-31,15,"protected");
+        restricted.messageOwner.allowed=false;
+        c.edit(restricted);
+        c.edit(new MessageObject(-31,15,"late preview"));
+        assert c.pageEdits.get("-31:15")==restricted : "late preview restored a protected row";
         c.gallery=true;c.kind=2;
+        pending.messageOwner.edit_date=17;
         c.edit(pending);
         assert c.processing.accepted.isEmpty();
         c.kind=1;

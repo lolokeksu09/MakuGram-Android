@@ -34,6 +34,7 @@ final class VentrySearch {
                 case "back-options" -> "наборы баланс экономия заряда плавность плавная прокрутка режимы balanced battery saver smooth scrolling presets";
                 case "check-options" -> "проверка конфликты диагностика несовместимые настройки conflicts check diagnostics";
                 case "downloads-cache" -> "хранилище storage";
+                case "streamerShortcut" -> "показывать переключатель в боковом меню show shortcut in side menu";
                 case "support-history" -> "список изменений changelog";
                 default -> "";
             };
@@ -159,6 +160,8 @@ final class VentrySearch {
         new Entry("UPDATES", "Проверить обновления", "Check for updates", "ventry-check-updates"),
         new Entry("CONTEXT", "Копировать выделенные сообщения", "Copy selected messages", "hideSelectionCopy"),
         new Entry("CONTEXT", "Удалить выделенные сообщения", "Delete selected messages", "hideSelectionDelete"),
+        new Entry("CONTEXT", "Поделиться выделенными сообщениями", "Share selected messages", "hideSelectionShare"),
+        new Entry("CONTEXT", "Редактировать выделенное сообщение", "Edit selected message", "hideSelectionEdit"),
         new Entry("CONTEXT", "Копировать в редакторе", "Copy in editor", "format_copy"),
         new Entry("MESSAGES", "Ответить лично из группы", "Reply privately from a group"),
         new Entry("MESSAGES", "Кнопка непрочитанных чатов", "Unread chats button"),
@@ -250,7 +253,6 @@ final class VentrySearch {
         new Entry("NOTICES", "Копировать видимый текст уведомления", "Copy visible notification text"),
         new Entry("NOTICES", "Скрыть быстрый ответ", "Hide quick reply"),
         new Entry("RECENT", "Сохранять историю на устройстве", "Save history on device"),
-        new Entry("STREAMER", "Показывать переключатель в боковом меню", "Show shortcut in side menu"),
         new Entry("MASK_USERS", "Включено", "Enabled"),
         new Entry("FULL_USERS", "Включено", "Enabled"),
         new Entry("SIDE", "Открывать чаты плитками", "Use grid as default chat view"),
@@ -263,7 +265,7 @@ final class VentrySearch {
         new Entry("SIDE", "Недавно прочитанные", "Recently read"),
         new Entry("SIDE", "Любимые чаты", "Favorite chats"),
         new Entry("SIDE", "Любимые каналы", "Favorite channels"),
-        new Entry("SIDE", "Переключатель стримера", "Streamer shortcut"),
+        new Entry("SIDE", "Переключатель стримера", "Streamer shortcut", "streamerShortcut"),
         new Entry("SIDE", "Переключатель невидимки", "Ghost shortcut"),
         new Entry("SIDE", "Создать канал", "Create channel"),
         new Entry("SIDE", "Ночной режим", "Night mode"),

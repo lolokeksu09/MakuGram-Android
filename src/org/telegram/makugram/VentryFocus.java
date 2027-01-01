@@ -17,7 +17,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
-import org.telegram.tlgen.TLGen_Dialog;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -162,19 +161,16 @@ public final class VentryFocus {
         int account = page.getCurrentAccount();
         if (!live(page, p) || MakuSettings.streamerForAccount(page.content.getContext(), account)) return;
         Set<String> before = new HashSet<>(exceptions(p)), updated = new HashSet<>(before);
-        Set<Long> known = new HashSet<>();
         ArrayList<String> names = new ArrayList<>();
         ArrayList<Long> peers = new ArrayList<>();
         VentryChatActions.Visibility visibility = new VentryChatActions.Visibility(page.content.getContext(), account, page.userId);
         MessagesController controller = MessagesController.getInstance(account);
-        for (int folder = 0; folder <= 1; folder++) {
-            for (TLGen_Dialog row : controller.getDialogs(folder)) {
-                if (row == null || !known.add(row.id) || !eligible(page.userId, row.id, visibility)) continue;
-                String name = DialogObject.getName(account, row.id);
-                if (name == null || name.isEmpty()) continue;
-                names.add(name);
-                peers.add(row.id);
-            }
+        for (long did : LoadedDialogs.collect(controller).keySet()) {
+            if (!eligible(page.userId, did, visibility)) continue;
+            String name = DialogObject.getName(account, did);
+            if (name == null || name.isEmpty()) continue;
+            names.add(name);
+            peers.add(did);
         }
         AlertDialog.Builder chooser = new AlertDialog.Builder(page.getParentActivity())
                 .setTitle(page.tr("Исключения для всех режимов", "Exceptions for all modes"))

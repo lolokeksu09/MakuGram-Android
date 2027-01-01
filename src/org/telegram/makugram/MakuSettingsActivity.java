@@ -261,10 +261,12 @@ public final class MakuSettingsActivity extends BaseFragment {
     private VentryStudioData retainedTheme;
     private int messagePane;
     private boolean repairPending;
+    private Boolean dialogFilterDraft;
 
     private void forgetDrafts() {
         retainedFields.clear();
         retainedTheme = null;
+        dialogFilterDraft = null;
         messagePane = 0;
     }
 
@@ -277,6 +279,11 @@ public final class MakuSettingsActivity extends BaseFragment {
         }
         if (content == null) return;
         retainedFields.clear();
+        // Keep the query in this fragment only. It is navigation state, not an unsaved setting.
+        if (page == Page.HOME) {
+            EditText search = content.findViewWithTag("section-search");
+            if (search != null && search.length() != 0) retainedFields.put("section-search", search.getText().toString());
+        }
         for (java.util.Map.Entry<EditText, String> field : drafts.entrySet()) {
             EditText input = field.getKey();
             if (input.getTag() instanceof String key && !field.getValue().contentEquals(input.getText())) {
@@ -298,7 +305,7 @@ public final class MakuSettingsActivity extends BaseFragment {
 
     private boolean dirty() {
         if (page == Page.STUDIO) return VentryStudio.isDirty(this);
-        if (repairPending) return true;
+        if (repairPending || dialogFilterDraft != null) return true;
         for (java.util.Map.Entry<EditText, String> field : drafts.entrySet()) {
             if (!field.getValue().contentEquals(field.getKey().getText())) return true;
         }
@@ -547,6 +554,11 @@ public final class MakuSettingsActivity extends BaseFragment {
                     }
                     @Override public void afterTextChanged(Editable s) {}
                 });
+                String query = retainedFields.remove("section-search");
+                if (query != null) {
+                    categorySearch.setText(query);
+                    categorySearch.setSelection(categorySearch.length());
+                }
                 break;
             case MESSAGES:
                 content.setFocusableInTouchMode(true);
@@ -706,7 +718,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                 persist(authorSearch, "searchUserMessagesInChat");
                 label(tr("Внутри темы поиск ограничен этой темой. Анонимные авторы и скрытые сообщения исключены.", "In a topic, results stay within that topic. Anonymous authors and hidden messages are excluded."), false);
                 button(tr("Сохранить период", "Save period"), () -> {
-                    if (!accountValid()) return;
+                    if (!accountValid() || getCurrentAccount() != UserConfig.selectedAccount || newbieDays.getParent() != content) return;
                     int days = NewbiePeriod.parse(newbieDays.getText().toString());
                     if (!NewbiePeriod.valid(days)) {
                         newbieDays.setError(tr("Введите от 1 до 36500 дней", "Enter 1 to 36500 days"));
@@ -763,6 +775,17 @@ public final class MakuSettingsActivity extends BaseFragment {
                 break;
             case LEGACY_HIDDEN_DIALOGS:
                 CheckBox hideDialogs = toggle(tr("Скрывать диалоги в глобальном поиске", "Hide dialogs in global search"), prefs.getBoolean("hideDialogsInSearch", false));
+                hideDialogs.setTag("hideDialogsInSearch");
+                hideDialogs.setSaveEnabled(false);
+                boolean filterAtOpen = hideDialogs.isChecked();
+                if (dialogFilterDraft != null) {
+                    hideDialogs.setChecked(dialogFilterDraft);
+                    if (dialogFilterDraft == filterAtOpen) dialogFilterDraft = null;
+                }
+                hideDialogs.setOnCheckedChangeListener((box, on) -> {
+                    if (box.getParent() != content || !accountValid() || getCurrentAccount() != UserConfig.selectedAccount) return;
+                    dialogFilterDraft = on == filterAtOpen ? null : on;
+                });
                 label(tr("Введите ID из профиля. Для чата поставьте минус перед числом. Фильтр скрывает диалог в поиске, но не удаляет сообщения.", "Enter the ID from the profile. Use a minus sign for chats. The filter hides search results without deleting messages."), false);
                 EditText dialogIds = field(tr("123, -456", "123, -456"), prefs.getString("hiddenDialogIds", ""), 16384);
                 dialogIds.setTag("dialog-ids-draft");
@@ -812,7 +835,7 @@ public final class MakuSettingsActivity extends BaseFragment {
                     }
                 });
                 button(tr("Сохранить", "Save"), () -> {
-                    if (!accountValid()) return;
+                    if (!accountValid() || getCurrentAccount() != UserConfig.selectedAccount || dialogIds.getParent() != content) return;
                     final String canonical;
                     try {
                         canonical = PrivacyPolicy.canonicalHiddenDialogs(dialogIds.getText().toString());
@@ -1179,6 +1202,7 @@ public final class MakuSettingsActivity extends BaseFragment {
     void refreshV3() {
         if (content == null || !accountValid() || !(content.getParent() instanceof ScrollView scroll)) return;
         int offset = scroll.getScrollY();
+        if (page == Page.HOME) retainDrafts();
         boolean jumping = jumpTo != null;
         VentryTools.pause(this);
         stopHiddenObservation();

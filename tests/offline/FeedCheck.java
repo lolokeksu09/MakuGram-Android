@@ -20,6 +20,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.telegram.makugram.VentryFeed;
+import org.telegram.makugram.MakuSettingsActivity;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
@@ -53,10 +54,14 @@ final class FeedCheck {
         while (SystemClock.elapsedRealtime() < limit) {
             FutureTask<Boolean> task = new FutureTask<>(step);
             test.runOnMainSync(task);
-            if (task.get(4,TimeUnit.SECONDS)) return;
+            try {
+                if (task.get(4,TimeUnit.SECONDS)) return;
+            } catch (java.util.concurrent.ExecutionException error) {
+                throw new AssertionError("Feed stage: " + stage, error.getCause());
+            }
             SystemClock.sleep(120);
         }
-        throw new AssertionError("Feed stage: " + stage);
+        throw new AssertionError("UI stage: " + stage);
     }
 
     private static <T extends View> T find(View root, Class<T> type, String value) {
@@ -80,12 +85,13 @@ final class FeedCheck {
         return d;
     }
 
-    private static void addChannel(long id, String label, boolean remote, boolean protectedChat) {
+    private static void addChannel(long id, String label, boolean remote, boolean protectedChat) throws Exception {
         var controller = MessagesController.getInstance(0);
         var chat = new TLGen_Chat_channel();
         chat.id = id;
         chat.title = label;
         chat.broadcast = true;
+        chat.in_news = id == CHANNEL + 3;
         chat.noforwards = protectedChat;
         controller.putChat(chat,true);
         var row = new TLGen_Dialog_dialog();
@@ -99,6 +105,14 @@ final class FeedCheck {
             row.peer = null;
         }
         controller.getAllDialogs().add(row);
+        // The instrumentation APK does not ship a second copy of AndroidX.
+        Object index=MessagesController.class.getField("dialogs_dict").get(controller);
+        index.getClass().getMethod("put",long.class,Object.class).invoke(index,-id,row);
+        if (!chat.in_news) {
+            if (controller.dialogsByFolder.get(row.folder_id)==null)
+                controller.dialogsByFolder.put(row.folder_id,new java.util.ArrayList<>());
+            controller.getDialogs(row.folder_id).add(row);
+        }
     }
 
     private static int position(ListView list, String title) {
@@ -129,9 +143,11 @@ final class FeedCheck {
             check(!prefs.contains(KEY + ".active"), "Unexpected feed state");
             addChannel(CHANNEL,"Offline A",false,false);
             addChannel(CHANNEL + 1,"Protected",false,true);
-            VentryFeed.open(host,false);
+
             return true;
         });
+        section("FEEDS");
+        press("Лента каналов");
         await("main picker", () -> {
             var d = dialog();
             if (d == null || d.getListView() == null || d.getListView().getChildCount() == 0) return false;
@@ -196,6 +212,211 @@ final class FeedCheck {
             d.dismiss();
             return true;
         });
+        moreJourneys();
+    }
+
+    private void section(String section) throws Exception {
+        await("navigate " + section, () -> {
+            if (host.isPaused() || host.getVisibleDialog()!=null) return false;
+            var next = MakuSettingsActivity.forSection(0, OWNER, null, section);
+            if (!host.presentFragment(next,host instanceof MakuSettingsActivity,true)) return false;
+            host=next;
+            return true;
+        });
+        await("display " + section, () -> !host.isPaused() && host.getFragmentView()!=null &&
+                host.getFragmentView().isShown() && host.getFragmentView().getHeight()>0);
+    }
+
+    private void press(String title) throws Exception {
+        await(title, () -> {
+            var d=host.getVisibleDialog();
+            View root=d==null ? host.getFragmentView() : d.getWindow().getDecorView();
+            var view=find(root,TextView.class,title);
+            if (view==null || !view.isEnabled() || !view.isClickable()) return false;
+            view.requestRectangleOnScreen(new android.graphics.Rect(0,0,view.getWidth(),view.getHeight()), true);
+            view.performClick();
+            return true;
+        });
+    }
+
+    private AlertDialog popup() {
+        return host.getVisibleDialog() instanceof AlertDialog d && d.isShowing() ? d : null;
+    }
+
+    private void select(String title) throws Exception {
+        await("select " + title, () -> {
+            var d=popup();
+            if (d==null) return false;
+            var list=d.getListView();
+            int i=position(list,title);
+            if (i<0) return false;
+            var row=list.getChildAt(i-list.getFirstVisiblePosition());
+            if (row==null || row.getHeight()==0) {
+                list.setSelection(i);
+                return false;
+            }
+            tap(list,i);
+            return true;
+        });
+    }
+
+    private void closePopup() throws Exception {
+        await("close popup", () -> {
+            var d=host.getVisibleDialog();
+            if (d==null || !d.isShowing()) return false;
+            d.dismiss();
+            return true;
+        });
+        await("closed", () -> host.getVisibleDialog()==null);
+    }
+
+    private static void collectFields(View view, java.util.List<EditText> fields) {
+        if (view instanceof EditText e && e.isShown()) fields.add(e);
+        if (view instanceof ViewGroup g) for (int i=0;i<g.getChildCount();i++) collectFields(g.getChildAt(i),fields);
+    }
+
+    private void fill(String a,String b,boolean submit) throws Exception {
+        await("form " + a, () -> {
+            var d=dialog();
+            if (d==null) return false;
+            var fields=new java.util.ArrayList<EditText>();
+            collectFields(d.getWindow().getDecorView(),fields);
+            if (fields.size()!=2 || fields.get(0).getHeight()==0) return false;
+            if (submit) {
+                fields.get(0).setText(a);
+                fields.get(1).setText(b);
+                return d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            }
+            check(a.contentEquals(fields.get(0).getText()) && b.contentEquals(fields.get(1).getText()),"Reopened editor");
+            return true;
+        });
+    }
+
+    private void moreJourneys() throws Exception {
+        await("news fixture", () -> {
+            addChannel(CHANNEL + 3,"News only",false,false);
+            return true;
+        });
+        press("Управление каналами");
+        await("subscriptions query", () -> {
+            var d=dialog();
+            if (d==null) return false;
+            var field=find(d.getWindow().getDecorView(),EditText.class,null);
+            if (field==null) return false;
+            field.setText("news");
+            return d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+        select("News only");
+        await("one result", () -> {
+            var d=dialog();
+            check(d!=null && d.getListView().getCount()==1,"Filtered subscriptions");
+            return d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        });
+        select("В архив");
+        await("cancel sync", () -> {
+            var d=dialog();
+            return d!=null && d.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        });
+
+        press("Умные папки");
+        select("Создать папку");
+        fill("Подборка","News",true);
+        press("Умные папки");
+        select("Подборка");
+        await("folder result", () -> {
+            var d=dialog();
+            if (d==null || position(d.getListView(),"News only")<0) return false;
+            check(d.getListView().getCount()==1, "Folder filter");
+            return true;
+        });
+        closePopup();
+
+        press("Любимые чаты и каналы");
+        press("Добавить канал");
+        select("News only");
+        select("Добавить в любимые");
+        await("favorite persisted", () -> {
+            var d=dialog();
+            return d!=null && find(d.getWindow().getDecorView(),TextView.class,"News only")!=null &&
+                    Long.toString(-CHANNEL-3).equals(prefs.getString("favoriteChannels120",""));
+        });
+        closePopup();
+        press("Любимые чаты и каналы");
+        press("News only");
+        select("Убрать");
+        await("favorite removed", () -> prefs.getString("favoriteChannels120","?").isEmpty());
+        closePopup();
+
+        section("FOCUS");
+        press("Исключения для всех режимов · 0");
+        select("News only");
+        await("save exception", () -> dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick());
+        press("Исключения для всех режимов · 1");
+        await("exception rechecked", () -> {
+            var d=dialog();
+            if (d==null || position(d.getListView(),"News only")<0) return false;
+            var l=d.getListView();
+            return l.isItemChecked(position(l,"News only"));
+        });
+        closePopup();
+
+        section("MESSAGES");
+        press("Шаблоны ответов");
+        fill("Шаблон","Тестовый ответ",true);
+        press("Шаблоны ответов");
+        select("Шаблон");
+        fill("Шаблон","Тестовый ответ",false);
+        closePopup();
+        press("История правок");
+        await("confirm edits", () -> dialog()!=null && dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick());
+        await("edits enabled", () -> {
+            TextView status=host.getFragmentView().findViewWithTag("edits-summary");
+            return status.getText().toString().startsWith("Включена");
+        });
+        press("История правок");
+        await("edits disabled", () -> {
+            TextView status=host.getFragmentView().findViewWithTag("edits-summary");
+            return status.getText().toString().startsWith("Выключена");
+        });
+
+        section("TRANSLATE");
+        press("Язык перевода");
+        select("English");
+        press("Язык перевода");
+        await("translation language", () -> popup()!=null && popup().getListView().isItemChecked(1));
+        closePopup();
+        section("MEDIA");
+        press("Медиагалерея");
+        fill("20","5",true);
+        await("inverted range", () -> {
+            var fields=new java.util.ArrayList<EditText>();
+            collectFields(dialog().getWindow().getDecorView(),fields);
+            return fields.get(1).getError()!=null;
+        });
+        closePopup();
+
+        section("MENU");
+        press("Боковое меню");
+        press("Мой профиль");
+        await("panel edit", () -> prefs.contains("panelProfile"));
+        closePopup();
+        section("DESIGN");
+        press("Живые обои");
+        select("Живые обои");
+        await("wallpaper off", () -> !prefs.getBoolean("liveWallpapersEnabled",true));
+        select("Живые обои");
+        await("wallpaper restored", () -> prefs.getBoolean("liveWallpapersEnabled",false));
+        closePopup();
+        section("FIND");
+        press("Сообщения, файлы и ссылки");
+        await("file search form", () -> dialog()!=null &&
+                find(dialog().getWindow().getDecorView(),EditText.class,null)!=null);
+        closePopup();
+        press("Поиск по чатам и каналам");
+        await("channel tools", () -> host.getVisibleDialog()!=null &&
+                host.getVisibleDialog().isShowing() && find(host.getVisibleDialog().getWindow().getDecorView(),
+                        TextView.class,"Поиск и очистка")!=null);
+        closePopup();
     }
 
     private static Field field(String name) throws Exception {

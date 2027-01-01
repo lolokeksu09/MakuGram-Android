@@ -651,18 +651,20 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             for (Object id:ids) stale.add(-Math.abs(channel.longValue())+":"+id);
         } else if (event==NotificationCenter.replaceMessagesObjects && args.length>=2 && args[0] instanceof Long did && args[1] instanceof List<?> edited) {
             if (!gallery && !offsets.containsKey(did)) return;
+            var visible = visibility();
             HashMap<Integer,MessageObject> changes = new HashMap<>();
             for (Object value : edited) {
                 if (!(value instanceof MessageObject m) || m.currentAccount != account || m.messageOwner == null
                         || m.getId() <= 0 || m.getDialogId() != did.longValue()) continue;
-                changes.put(m.getId(), m);
+                MessageObject edit = coalesce(changes.get(m.getId()), m, visible);
+                changes.put(m.getId(), edit);
                 if (loading && (gallery || loadingPeer == did)) {
-                    pageEdits.put(did+":"+m.getId(), m);
+                    String key = did+":"+m.getId();
+                    pageEdits.put(key, coalesce(pageEdits.get(key), edit, visible));
                     if (pageEdits.size() > 256) { window.dismiss(); return; }
                 }
             }
             if (changes.isEmpty()) return;
-            var visible = visibility();
             if (processing != null) replaceRows(processing.accepted, did, changes, visible);
             if (replaceRows(rows, did, changes, visible)) render();
             return;
@@ -675,6 +677,16 @@ public final class VentryFeed implements NotificationCenter.NotificationCenterDe
             metadata.remove(message);
             return true;
         })) render();
+    }
+
+    // A thumbnail callback may arrive after an edit, before the original page has rendered.
+    // Once a row has become unavailable, keep it excluded for this page.
+    private MessageObject coalesce(MessageObject previous, MessageObject incoming,
+                                   VentryChatActions.Visibility visible) {
+        if (previous == null || !permitted(incoming.messageOwner,visible) || !safe(incoming,visible)) return incoming;
+        if (previous.messageOwner.edit_date > incoming.messageOwner.edit_date
+                || !permitted(previous.messageOwner,visible) || !safe(previous,visible)) return previous;
+        return incoming;
     }
 
     private boolean replaceRows(ArrayList<MessageObject> list, long peer, Map<Integer, MessageObject> changes,
